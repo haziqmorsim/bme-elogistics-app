@@ -1124,7 +1124,7 @@
     const left = S.queue ? S.queue.items.length - S.queue.i - 1 : 0;
     return `<form class="qr-form" data-qform novalidate${S.busy === 'save' ? ' inert' : ''}>${S.stale ? staleHtml() : ''}<div id="qrQueue">${queueHtml()}</div><div class="qr-form-head"><h3>${f.id ? 'Change ' + esc(f.recordNo || 'quote record') : f.replaceOf ? 'Replace ' + esc(f.replaceNo || 'the quote record') + ' — the new quotation' : 'New quote record'}</h3>
       <p>${S.queue ? 'Read from the file. Check it against the original, then save: the next one opens.' : 'Scan the supplier’s quotation (PDF, Excel, an Outlook e-mail or a photo): the supplier, the route, the cargo and every fee are read for you. Check them against the original, then save.'}</p></div>
-      <label class="qr-drop big ${f.reading ? 'busy' : ''}"><input type="file" data-qfile accept="${ACCEPT}"><b>${f.reading ? esc(f.reading) : f.fileName ? '✓ ' + esc(f.fileName) + ' — scan another to read it again' : 'Scan the supplier’s quotation'}</b><small>${f.fileName && !f.reading ? (f.readBy === 'ai' ? 'Read by AI — ' : 'Read from the text — ') + 'check each fee against the original' : 'Drop the file here or click · everything below is filled in for you'}</small></label>
+      <label class="qr-drop big ${f.reading ? 'busy' : ''}"><input type="file" data-qfile accept="${ACCEPT}"><b>${f.reading ? esc(f.reading) : f.fileName ? '✓ ' + esc(f.fileName) + ' — scan another to read it again' : 'Scan the supplier’s quotation'}</b><small>${f.fileName && !f.reading ? (f.readBy === 'ai' ? 'Read by AI — ' : 'Read from the text — ') + 'check each fee against the original' + creditText(f.readCost) : 'Drop the file here or click · everything below is filled in for you'}</small></label>
       ${f.readErr && !f.reading ? `<div class="qr-aicheck bad" role="status"><b>${esc(f.readErrName || 'The file')} could not be read.</b> ${esc(f.readErr)} Type the quotation in below${S.queue ? ', or skip this one' : ', or try a clearer copy'}.</div>` : ''}
       ${f.aiCheck && f.fileName && !f.reading ? `<div class="qr-aicheck ${f.aiCheck.theirs == null || nearly(f.aiCheck) ? 'plain' : f.aiCheck.ok ? 'ok' : 'bad'}" role="status">${f.aiCheck.theirs == null ? 'No total is printed in this quotation — check each price against it' : nearly(f.aiCheck) ? `The fees read come to ${rm(f.aiCheck.mine)}, the supplier’s own total is ${rm(f.aiCheck.theirs)} — check each price` : f.aiCheck.ok ? `✓ The fees read add up to the supplier’s own total${f.aiCheck.theirs != null ? ' (' + rm(f.aiCheck.theirs) + ')' : ''}${f.aiCheck.terms ? ` — plus ${rm(f.aiCheck.terms)} of charges written only in their terms` : ''}` : `Check the fees: they do not add up to the supplier’s total${f.aiCheck.theirs != null ? ' (' + rm(f.aiCheck.theirs) + ')' : ''}`}${(f.aiCheck.fixed || []).length ? `<small>Corrected while reading: ${f.aiCheck.fixed.map(esc).join(' · ')}</small>` : ''}</div>` : ''}
       <div id="qrLump">${f.fileName && !f.reading ? lumpHtml(f) : ''}</div>
@@ -1210,10 +1210,11 @@
     const shaOf = async () => { try { const h = await crypto.subtle.digest('SHA-256', buf); return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join(''); } catch (_) { return ''; } };
     const adds = r => !!(r && r.check && r.check.ok && r.check.theirs != null);
     const draft = (r, by, sha) => ({ ...r, lines: formLines(r.lines), sstPercent: r.sstPercent != null ? String(r.sstPercent) : '', cargo: r.cargo || {}, quotedTotal: r.quotedTotal || {},
-      excludes: r.excludes || [], source: { sha, name: file.name, ai: by === 'ai' }, fileName: file.name, readBy: by, text: '' });
-    if (progress) progress('AI is reading ' + file.name + ' — the route, the cargo and every fee…');
+      excludes: r.excludes || [], source: { sha, name: file.name, ai: by === 'ai' }, fileName: file.name, readBy: by, readCost: ai && ai.cost || null, text: '' });
+    if (progress) progress('Reading ' + file.name + ' — the route, the cargo and every fee…');
     let ai = null; try { ai = await post('/api/quote-records/read'); } catch (_) { ai = null; }
-    if (ai && adds(ai.record)) return draft(ai.record, 'ai', await shaOf());
+    // 1D35: the server reads it itself when the file allows (no credit used); 'settled': nothing is left to ask
+    if (ai && (ai.settled || ai.readBy === 'text' || adds(ai.record))) return draft(ai.record, ai.readBy === 'text' ? 'text' : 'ai', ai.sha || await shaOf());
     // 1C87: without AI — or when the AI's fees do not add up to the supplier's own total — the server reads the
     // quotation's own text (tables, fees written as text, included / at cost / if incurred, charges in the terms, the
     // printed totals); the reading that adds up to their total is used
@@ -1250,6 +1251,7 @@
       sstPercent: L() && L().sst ? String(L().sst(text) || '') : '', source: { sha: d.sha || '', name: file.name, ai: false }, fileName: file.name, readBy: 'text', text: text.slice(0, 40000) };
   }
   /** 1D03 · the fees come near the supplier's own total, not to the cent (a digit misread, or their rounding) */
+  const creditText = c => !c ? '' : !c.calls ? ' · no AI credit used' : ` · AI credit used: ${c.usd < .01 ? 'less than US$0.01' : 'about US$' + Number(c.usd).toFixed(2)}`;
   const nearly = c => !!(c && c.ok && c.theirs != null && !c.terms && Math.abs(Number(c.diff) || 0) > 0.055);
   /** 1D03 · a scan's prices that are hard to read: marked on their fee until the price is typed or confirmed */
   const markDoubts = (lines, list) => { for (const u of list || []) { const l = lines.find(x => !x.doubt && String(x.type || '').slice(0, 80) === u.text && Number(x.rate) > 0) || lines.find(x => !x.doubt && String(x.type || '').slice(0, 80) === u.text); if (l) { l.doubt = u.other || []; if (u.amount === 'no price' && !l.rate) { l.unreadable = true; if (l.cond === 'tba') l.cond = ''; } } } return lines; };
@@ -1292,7 +1294,7 @@
     if (!String(f.sstPercent || '').trim() && got.sstPercent) { one.sstPercent = { was: '', now: got.sstPercent }; f.sstPercent = got.sstPercent; }
     f.cargo = { ...(got.cargo || {}), ...Object.fromEntries(Object.entries(f.cargo || {}).filter(([, v]) => String(v ?? '').trim())) };
     f.quotedTotal = { ...(got.quotedTotal || {}), ...Object.fromEntries(Object.entries(f.quotedTotal || {}).filter(([, v]) => String(v ?? '').trim())) };
-    f.source = got.source; f.fileName = got.fileName; f.readBy = got.readBy; f.readSupplier = got.supplier || ''; f.readDate = got.quoteDate || ''; f.readRef = got.quoteRef || ''; f.refOther = got.refOther || [];
+    f.source = got.source; f.fileName = got.fileName; f.readBy = got.readBy; f.readCost = got.readCost || null; f.readSupplier = got.supplier || ''; f.readDate = got.quoteDate || ''; f.readRef = got.quoteRef || ''; f.refOther = got.refOther || [];
     f.aiCheck = got.check || null; f.lump = !!got.lump; f.unread = got.unread || []; f.unprinted = got.unprinted || []; f.unsure = got.unsure || []; f.blur = !!got.blur; markDoubts(f.lines, f.unsure); f.validityCounted = got.validityCounted || '';
     const added = part => Object.fromEntries(Object.entries(f[part]).filter(([k]) => !String(was[part][k] ?? '').trim()));
     f._read = { one, cargo: added('cargo'), quotedTotal: added('quotedTotal') };

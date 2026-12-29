@@ -3622,15 +3622,11 @@ class Handler(SimpleHTTPRequestHandler):
                 # 1C85: the supplier's quotation file → a quote record draft read by Claude (nothing is stored)
                 try:
                     import ai_quote_read
-                    if not ai_quote_read.enabled():return self.respond(409,{'error':'The AI reading needs Claude (ANTHROPIC_API_KEY)'})
                     length=int(self.headers.get('Content-Length','0') or 0)
                     if not 0<length<=ai_quote_read.MAX_FILE:return self.respond(413,{'error':'File must be under 12 MB for the AI reading'})
                     name=unquote(self.headers.get('X-Original-Filename','')).strip()
-                    import ai_agent
-                    if ai_agent.paused():
-                        self.rfile.read(length);return self.respond(409,{'error':'Claude is not available right now — the system reads the file itself','system':True})   # 1C99
-                    import route_side
-                    return self.respond(200,route_side.fill_direction(ai_quote_read.read_record(self.rfile.read(length),name)))   # 1D19
+                    import route_side                    # 1D35: the system first (no credit), then the quick model, the dear one last
+                    return self.respond(200,route_side.fill_direction(ai_quote_read.read_saving(self.rfile.read(length),name)))   # 1D19
                 except ValueError as exc:return self.respond(422,{'error':str(exc)})
                 except Exception as exc:return self.respond(502,{'error':'AI reading not available: '+type(exc).__name__})
             try:

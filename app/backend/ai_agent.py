@@ -89,7 +89,7 @@ def _send(body, deadline, quick=False):
     _UNTIL.at = deadline
     while True:
         try:
-            return _post(body, timeout=max(15, min(60, deadline - time.time())), **({'quick': True} if quick else {}))
+            return _post(body, timeout=max(15, min(getattr(_UNTIL, 'most', None) or 60, deadline - time.time())), **({'quick': True} if quick else {}))
         except AIUnavailable as exc:
             if exc.status not in (400, 422):
                 raise

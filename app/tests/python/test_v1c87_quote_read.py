@@ -548,7 +548,7 @@ check('a CSV file: read, adds up, SST by its column, the terms charge', out['rea
 # ── the page uses the server's reading, and the form keeps the new fields ──
 qr = open(os.path.join(ROOT, 'web', 'quote_records.js'), encoding='utf-8').read()
 srv = open(os.path.join(ROOT, 'server.py'), encoding='utf-8').read()
-check('the scan: AI first, then the server reads the text; the reading that adds up is used', "post('/api/quote-records/read-text')" in qr and "if (ai && adds(ai.record))" in qr
+check('the scan: the server reads it (1D35: itself, then with AI), then the text; the reading that adds up is used', "post('/api/quote-records/read-text')" in qr and "adds(ai.record)))" in qr
       and "crypto.subtle.digest('SHA-256'" in qr and "url=='/api/quote-records/read-text'" in srv.replace(' ', ''))
 check('the form: kind, qty, % of, included, includes, from the terms, not included', all(w in qr for w in ('data-lf="kind"', 'data-lf="qty"', 'data-lf="pctOf"', "['incl', 'Included / free']",
       'data-lf="incl"', 'From the terms', 'name="excludes"')))

@@ -4502,7 +4502,9 @@ def best(blob, name='', ai=True):
         import ai_quote_read
         if not ai_quote_read.enabled() or ai_agent.paused():
             return mine
-        got = ai_quote_read.read_record(blob, name)
+        got = ai_quote_read.read_saving(blob, name)                        # 1D35: the quick model first
+        if got.get('readBy') == 'text':
+            return {**mine, 'asked': True}
     except Exception:  # noqa: BLE001 — the system's reading stands
         return mine
     mine['asked'] = True                       # 1D10: Claude has read this file: the page does not ask it a second time in another way

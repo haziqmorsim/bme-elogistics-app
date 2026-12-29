@@ -6,6 +6,9 @@ model and the instructions sent — a new prompt or another model asks again. On
 (a quotation reading that adds up to the supplier's own total, a packing check that answered), so a reading that did
 not add up is always asked again. Nothing about a person is kept here: only the AI's answer to a document.
 
+1D35: quotations are kept in the app's own database as well (bm_ai_answers): online every server starts with an empty temporary
+folder, and the same quotation scanned an hour later was paid for again.
+
 Kept in the computer's temporary folder (BM_AI_ANSWER_CACHE: another folder, or off). Invoice pages have their own
 store (ai_page_reader).
 """
@@ -17,6 +20,53 @@ import time
 
 KEEP_DAYS = {'quote': 60, 'quote_lines': 60, 'pack_load': 2, 'pack_combine': 2}
 MAX_FILES = 400
+SHARED = ('quote', 'quote_lines')
+_TABLE = {'ok': False}
+
+
+def _db():
+    """The app's database, with the table made once; None where there is none or it does not answer (then only the folder is used)."""
+    if not os.environ.get('BOILERMECH_DATABASE_URL'):
+        return None
+    import db_backend as db
+    c = db.connect(timeout=10)
+    if not _TABLE['ok']:
+        try:
+            c.execute('CREATE TABLE IF NOT EXISTS bm_ai_answers (k TEXT PRIMARY KEY, kind TEXT NOT NULL, at INTEGER NOT NULL, answer TEXT NOT NULL)')
+            if not db.is_mssql() and not c.execute("SELECT relrowsecurity FROM pg_class WHERE oid=to_regclass('bm_ai_answers')").fetchone()[0]:
+                c.execute('ALTER TABLE bm_ai_answers ENABLE ROW LEVEL SECURITY')      # only this app reads it, not the database's own web address
+            c.commit()
+            _TABLE['ok'] = True
+        except Exception:
+            c.close()
+            raise
+    return c
+
+
+def _db_get(kind, k):
+    try:
+        c = _db()
+        if c is None:
+            return None
+        with c:
+            row = c.execute('SELECT answer FROM bm_ai_answers WHERE k=? AND kind=? AND at>?', (k, kind, int(time.time()) - KEEP_DAYS.get(kind, 7) * 86400)).fetchone()
+        return json.loads(row[0]) if row else None
+    except Exception:  # noqa: BLE001 — asked again, as before
+        return None
+
+
+def _db_put(kind, k, value):
+    try:
+        c = _db()
+        if c is None:
+            return
+        now = int(time.time())
+        with c:
+            c.execute('DELETE FROM bm_ai_answers WHERE k=? OR at<?', (k, now - max(KEEP_DAYS.values()) * 86400))
+            c.execute('INSERT INTO bm_ai_answers(k,kind,at,answer) VALUES(?,?,?,?)', (k, kind, now, json.dumps(value, ensure_ascii=False)))
+            c.commit()
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _dir(kind):
@@ -36,6 +86,21 @@ def key(*parts):
 
 
 def get(kind, k):
+    got = _file_get(kind, k)
+    if got is None and k and kind in SHARED and _dir(kind):
+        got = _db_get(kind, k)
+        if got is not None:
+            _file_put(kind, k, got)
+    return got
+
+
+def put(kind, k, value):
+    _file_put(kind, k, value)
+    if k and kind in SHARED and _dir(kind):
+        _db_put(kind, k, value)
+
+
+def _file_get(kind, k):
     d = _dir(kind)
     if not d or not k:
         return None
@@ -49,7 +114,7 @@ def get(kind, k):
         return None
 
 
-def put(kind, k, value):
+def _file_put(kind, k, value):
     d = _dir(kind)
     if not d or not k:
         return
