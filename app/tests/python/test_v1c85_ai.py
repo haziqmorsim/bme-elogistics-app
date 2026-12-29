@@ -93,7 +93,7 @@ reply['v'] = dict(reply['v'], subtotal=999, total=1002)
 n = len(calls)
 AR.read(blob + b' wb2', 'q.pdf')
 AR.read(blob + b' wb2', 'q.pdf')
-check('Map supplier quote: lines that do not add up are asked again (1D35: the quick model, then the stronger one, each time)', len(calls) - n == 4)
+check('Map supplier quote: lines that do not add up are asked again', len(calls) - n == 2)
 
 for f in ('backend/packing_load_ai.py', 'backend/packing_combine_ai.py'):
     s = read(f)

@@ -1,5 +1,5 @@
-"""1D35 · a quotation costs as little AI credit as its file allows: read by the system when it can prove it, by the quick model next, by the
-dear one last. No call leaves this computer: the AI's answers are written here. Synthetic data only."""
+"""1D35 / 1D36 · a quotation costs as little AI credit as its file allows: read by the system when it can prove it, else by the strong model
+at once — never by a weaker one first. No call leaves this computer: the AI's answers are written here. Synthetic data only."""
 import io
 import json
 import os
@@ -10,7 +10,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path[:0] = [ROOT, os.path.join(ROOT, 'backend')]
 os.environ['BM_AI_ANSWER_CACHE'] = tempfile.mkdtemp()
 os.environ['ANTHROPIC_API_KEY'] = 'test-local'
-for k in ('BM_AI_MODEL', 'BM_AI_FAST_MODEL', 'BM_AI_QUOTE_FIRST', 'BM_AI_DISABLED', 'BM_AI_QUOTE_READ', 'BOILERMECH_DATABASE_URL', 'BM_AI_API_URL'):
+for k in ('BM_AI_MODEL', 'BM_AI_FAST_MODEL', 'BM_AI_DISABLED', 'BM_AI_QUOTE_READ', 'BOILERMECH_DATABASE_URL', 'BM_AI_API_URL'):
     os.environ.pop(k, None)
 import ai_agent            # noqa: E402
 import ai_quote_read as A  # noqa: E402
@@ -62,7 +62,7 @@ def answer(freight=1250, total=1620):
             'lines': [{'description': d, 'rate': r, 'unit': u, 'qty': 1, 'amount': r, 'currency': 'MYR'} for d, r, u in (('Ocean Freight', freight, 'BL'), ('Documentation Fee', 150, 'BL'), ('Forwarding Fee', 220, 'SET'))]}
 
 
-CALLS = []
+CALLS, SIZE = [], []
 
 
 def ai(**by):
@@ -72,6 +72,7 @@ def ai(**by):
     def post(body, timeout, quick=False):
         who = 'haiku' if 'haiku' in body['model'] else 'sonnet'
         CALLS.append((who, timeout))
+        SIZE.append(body['max_tokens'])
         a = by[who]
         a = a[min(sum(1 for c in CALLS if c[0] == who), len(a)) - 1] if isinstance(a, list) else a
         if isinstance(a, Exception):
@@ -85,59 +86,52 @@ def ai(**by):
 who = lambda: [c[0] for c in CALLS]      # noqa: E731
 right, wrong = answer(), answer(1260)
 
-ai(haiku=right, sonnet=right)
+ai(sonnet=right)
 g = A.read_saving(pdf(ROWS + TOTAL), 'a.pdf')
 check('typed, adds up to its total: no AI at all', who() == [] and g['settled'] and g['readBy'] == 'text' and g['cost'] == {'calls': 0, 'usd': 0.0}, (who(), g.get('settled'), g['record'].get('check'), g['record'].get('origin')))
 check('… and every fee is there', sorted(l['rate'] for l in g['record']['lines']) == [150, 220, 1250], g['record']['lines'])
 
+ai(sonnet=right)
 g = A.read_saving(pdf(ROWS + TOTAL, head=False), 'b.pdf')
-check('only the route is missing: the quick model says it, the fees stay the system\'s', who() == ['haiku'] and g['record']['origin'] and g['readBy'] == 'text' and g['settled'], (who(), g['record'].get('origin')))
+check('only the route is missing: that alone is asked, with a short answer; the fees stay the system\'s', who() == ['sonnet'] and SIZE[-1] == 3000 and g['record']['origin'] and g['readBy'] == 'text' and g['settled'], (who(), SIZE, g['record'].get('origin')))
 
-ai(haiku=answer(total=None), sonnet=answer(total=None))
+ai(sonnet=right)
+g = A.read_saving(pdf(ROWS + TOTAL + [('Storage after 3 free days RM 45.00 per day', '', '', '')]), 'b2.pdf')
+check('a charge in the terms: in a fee, or the file is read by the strong model', any(l['rate'] == 45 for l in g['record']['lines']) or who()[:1] == ['sonnet'], (who(), g['record']['lines']))
+
+ai(sonnet=answer(total=None))
 g = A.read_saving(pdf(ROWS), 'c.pdf')
-check('typed, no total printed: the quick model, every price found in the text', who() == ['haiku'] and g['settled'], (who(), g.get('settled'), {k: g['record'].get(k) for k in ('unread', 'unsure', 'unprinted', 'check')}))
-check('… for a fraction of a cent', g['cost']['calls'] == 1 and abs(g['cost']['usd'] - .0025) < 1e-6, g['cost'])
+check('typed, no total printed: the strong model, once', who() == ['sonnet'] and [l['rate'] for l in g['record']['lines']] == [1250, 150, 220], (who(), g['record']['lines']))
+check('… and what it came to is told', g['cost'] == {'calls': 1, 'usd': .05}, g['cost'])
 
-ai(haiku=answer(1290, None), sonnet=answer(total=None))
+ai(sonnet=[answer(1290, None), answer(total=None)])
 g = A.read_saving(pdf(ROWS), 'd.pdf')
-check('a price that is printed nowhere: not taken from the quick model', who()[-1] == 'sonnet' and who().count('sonnet') == 1 and 1250 in [l['rate'] for l in g['record']['lines']], (who(), [l['rate'] for l in g['record']['lines']]))
+check('a price that is printed nowhere is looked at again', who() == ['sonnet', 'sonnet'] and 1250 in [l['rate'] for l in g['record']['lines']] and 1290 not in [l['rate'] for l in g['record']['lines']], (who(), [l['rate'] for l in g['record']['lines']]))
 
-ai(haiku=right, sonnet=right)
+ai(sonnet=right)
 S = pdf(ROWS + TOTAL, scan=True)
 g = A.read_saving(S, 'e.pdf')
-check('a scan that adds up: the quick model alone', who() == ['haiku'] and g['settled'], (who(), g.get('settled'), g['record'].get('check')))
+check('a scan: the strong model at once, once', who() == ['sonnet'] and g['settled'], (who(), g.get('settled'), g['record'].get('check')))
+check('… waited for long enough (an answer nobody waits for is paid as well)', CALLS[-1][1] > 90, CALLS)
 g = A.read_saving(S, 'e.pdf')
-check('the same scan again: nothing is asked, nothing is paid', who() == ['haiku'] and g['settled'] and g['cost']['calls'] == 0, (who(), g['cost']))
+check('the same scan again: nothing is asked, nothing is paid', who() == ['sonnet'] and g['settled'] and g['cost']['calls'] == 0, (who(), g['cost']))
 
-ai(haiku=wrong, sonnet=right)
-g = A.read_saving(pdf(ROWS + TOTAL, scan=True), 'f.pdf')
-check('a scan the quick model reads wrong: the stronger one, once', who() == ['haiku', 'haiku', 'sonnet'] and g['settled'] and 1250 in [l['rate'] for l in g['record']['lines']], (who(), g.get('settled')))
-check('… waited for long enough', CALLS[-1][1] > 90, CALLS)
-
-ai(haiku=wrong, sonnet=wrong)
+ai(sonnet=wrong)
 g = A.read_saving(pdf(ROWS + TOTAL, scan=True), 'g.pdf')
-check('nobody gets it to the total: at most two dear calls, and it says so', who().count('sonnet') <= 2 and not g['settled'], (who(), g.get('settled')))
+check('never to the total: two calls at most, and it says so', len(who()) <= 2 and not g['settled'], (who(), g.get('settled')))
 
-ai(haiku=ai_agent.AIUnavailable('busy', 529), sonnet=right)
-g = A.read_saving(pdf(ROWS + TOTAL, scan=True), 'h.pdf')
-check('the quick model does not answer: the other one', who() == ['haiku', 'sonnet'] and g['settled'], who())
+ai(sonnet=ai_agent.AIUnavailable('busy', 529))
+g = A.read_saving(pdf(ROWS), 'h.pdf')
+check('the AI does not answer: the system\'s own reading, not called proven', g['readBy'] == 'text' and not g['settled'] and len(g['record']['lines']) == 3, g.get('settled'))
 
-os.environ['BM_AI_QUOTE_FIRST'] = '0'
-ai(haiku=right, sonnet=right)
-g = A.read_saving(pdf(ROWS + TOTAL, scan=True), 'i.pdf')
-check('switched off: the stronger one at once, as before', who() == ['sonnet'], who())
-os.environ.pop('BM_AI_QUOTE_FIRST')
-
-lines = lambda f, total: {'supplier': 'A', 'currency': 'MYR', 'lines': [{'description': 'Freight', 'quantity': 1, 'unitPrice': f, 'amount': f}, {'description': 'Doc', 'quantity': 1, 'unitPrice': 150, 'amount': 150}], 'subtotal': total, 'total': total}      # noqa: E731
-ai(haiku=lines(1250, 1400), sonnet=lines(1250, 1400))
-A.read(pdf(ROWS, scan=True), 'j.pdf')
-check('Map supplier quote: the quick model when it adds up', who() == ['haiku'], who())
-ai(haiku=lines(1251, 1400), sonnet=lines(1250, 1400))
-r = A.read(pdf(ROWS, scan=True), 'k.pdf')
-check('… one ringgit out is not good enough', who() == ['haiku', 'sonnet'] and r['reading']['lines'][0]['amount'] == 1250, who())
+DO = {'lines': [{'type': 'Freight', 'rate': 100, 'uom': 'BL'}], 'quotedTotal': {'total': 106}, 'check': {'ok': True, 'theirs': 106, 'diff': 0}}
+check('the total of another option and a date are no forgotten fee', A.settled(DO, {'text': 'Freight RM 100.00\nTailgate truck RM 1,072.00 + SST 6% = RM 1,136.32\nPrepared by AX RM 21.09.26'}), A._forgotten('Tailgate truck RM 1,072.00 + SST 6% = RM 1,136.32', DO))
+THREE = {**DO, 'lines': [{'type': 'THC', 'rate': 100, 'uom': 'SHPT', 'qty': 3}]}
+check('a quantity with no unit printed is left to the strong model', not A.settled(THREE) and A.settled(DO))
+check('a price in the terms is one', not A.settled(DO, {'text': 'Freight RM 100.00\nStorage RM 45.00 per day after three days'}))
 
 os.environ['BM_AI_DISABLED'] = '1'
-ai(haiku=right, sonnet=right)
+ai(sonnet=right)
 g = A.read_saving(pdf(ROWS), 'l.pdf')
 check('no AI at all: the system\'s own reading', who() == [] and len(g['record']['lines']) == 3, who())
 os.environ.pop('BM_AI_DISABLED')

@@ -4502,7 +4502,7 @@ def best(blob, name='', ai=True):
         import ai_quote_read
         if not ai_quote_read.enabled() or ai_agent.paused():
             return mine
-        got = ai_quote_read.read_saving(blob, name)                        # 1D35: the quick model first
+        got = ai_quote_read.read_saving(blob, name)                        # 1D35: with what it cost
         if got.get('readBy') == 'text':
             return {**mine, 'asked': True}
     except Exception:  # noqa: BLE001 — the system's reading stands

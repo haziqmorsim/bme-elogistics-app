@@ -3625,7 +3625,7 @@ class Handler(SimpleHTTPRequestHandler):
                     length=int(self.headers.get('Content-Length','0') or 0)
                     if not 0<length<=ai_quote_read.MAX_FILE:return self.respond(413,{'error':'File must be under 12 MB for the AI reading'})
                     name=unquote(self.headers.get('X-Original-Filename','')).strip()
-                    import route_side                    # 1D35: the system first (no credit), then the quick model, the dear one last
+                    import route_side                    # 1D36: the system when it can prove its reading (no credit), else the strong model at once
                     return self.respond(200,route_side.fill_direction(ai_quote_read.read_saving(self.rfile.read(length),name)))   # 1D19
                 except ValueError as exc:return self.respond(422,{'error':str(exc)})
                 except Exception as exc:return self.respond(502,{'error':'AI reading not available: '+type(exc).__name__})

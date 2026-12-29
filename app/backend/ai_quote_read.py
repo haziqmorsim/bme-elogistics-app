@@ -197,41 +197,15 @@ def _sheet_blocks(blob, name):
     return out
 
 
-def first_model():
-    """1D35 · the quick model, twenty times cheaper, reads a quotation first; the stronger one is asked only when that reading is not
-    proven. '' when there is none (BM_AI_QUOTE_FIRST=0 asks the stronger one at once, as before)."""
-    import ai_agent
-    m = ai_agent.fast_model() if os.environ.get('BM_AI_QUOTE_FIRST', '1') != '0' else ''
-    return m if m and m != ai_agent.model() else ''
-
-
 def read(blob, name=''):
-    """{'reading': {...}} — Claude's reading of the quotation, or raises ValueError. 1D35: the quick model's when its lines add up to the
-    total it saw, else the stronger model's."""
-    first, got = first_model(), None
-    if first:
-        try:
-            got = _read_lines(blob, name, first)
-        except Exception:  # noqa: BLE001
-            got = None
-        if got and _adds_up(got['reading'], .055):
-            return got
-    try:
-        return _read_lines(blob, name)
-    except Exception:
-        if got and got['reading']['lines']:
-            return got
-        raise
-
-
-def _read_lines(blob, name='', model=None):
+    """{'reading': {...}} — Claude's reading of the quotation, or raises ValueError."""
     if not enabled():
         raise ValueError('The AI reading needs Claude (ANTHROPIC_API_KEY)')
     if not blob or len(blob) > MAX_FILE:
         raise ValueError('File must be under 12 MB for the AI reading')
     import ai_agent
     content = _blocks_for(blob, name) + [{'type': 'text', 'text': PROMPT}]
-    body = {'model': model or ai_agent.model(), 'max_tokens': 16000, 'output_config': {'effort': 'low'},
+    body = {'model': ai_agent.model(), 'max_tokens': 16000, 'output_config': {'effort': 'low'},
             'messages': [{'role': 'user', 'content': content}]}
     # 1C85 (5): the same file read again costs nothing — a reading that added up is kept (ai_answer_cache)
     import ai_answer_cache as AC
@@ -275,12 +249,11 @@ def _read_lines(blob, name='', model=None):
     return {'reading': out}
 
 
-def _adds_up(out, within=None):
-    """The lines read (not the optional ones) come to the printed total before tax, or to the printed total (1D35: `within` so many sen
-    for the quick model, whose reading nobody else sees)."""
+def _adds_up(out):
+    """The lines read (not the optional ones) come to the printed total before tax, or to the printed total."""
     s = sum(l['amount'] for l in out.get('lines') or [] if not l.get('optional') and l.get('amount') is not None)
     for t in (out.get('subtotal'), out.get('total')):
-        if t is not None and s > 0 and abs(s - t) <= (within or max(1.0, abs(t) * 0.005)):
+        if t is not None and s > 0 and abs(s - t) <= max(1.0, abs(t) * 0.005):
             return True
     return False
 
@@ -454,7 +427,6 @@ def _ask(body, deadline, first=None):
 
 
 def _ask_once(body, deadline, first=None):
-    import ai_agent
     began = time.time()
     res = _paid(body, max(deadline, began + (ASK_LIMIT if first is None else 70)))
     _TOOK.__dict__.setdefault('ai', []).append(round(time.time() - began, 1))
@@ -543,20 +515,72 @@ def _asked_again(bad, gone):
     return ' '.join(out)
 
 
-def settled(rec):
-    """1D35 · nothing is left to ask: the fees come to the printed total to the cent, and no price stands beside them unread or in doubt."""
+def settled(rec, own=None):
+    """1D35 · nothing is left to ask: the fees come to the printed total to the cent, and no price stands beside them unread or in doubt.
+    1D36: own (the file's own text): a price written there that is in no fee — a charge in the terms — is something left to ask."""
     import quote_text_read as QT
-    return bool([l for l in rec.get('lines') or [] if l.get('rate')]) and QT.exact(rec) and not any(rec.get(k) for k in ('unsure', 'unread', 'unprinted', 'blur'))
+    if not [l for l in rec.get('lines') or [] if l.get('rate')] or not QT.exact(rec) or any(rec.get(k) for k in ('unsure', 'unread', 'unprinted', 'blur')):
+        return False
+    if any(l.get('uom') == 'SHPT' and (l.get('qty') or 0) > 1 for l in rec['lines']):      # "THC 685.00 x 3": three of what is not printed
+        return False
+    return not own or not _forgotten(own.get('text') or '', rec)
+
+
+def _forgotten(text, rec):
+    """The prices of the text in none of the fees, without the ones that are no fee: the totals, an option's own total written as a sum
+    ("RM 1,072.00 + SST 6% = RM 1,136.32"), a date after somebody's initials ("RM 21.09.26")."""
+    import quote_text_read as QT
+    qt = [v for v in (rec.get('quotedTotal') or {}).values() if v]
+    out = []
+    for u in QT.left_over(text, rec):
+        t, v = str(u.get('text') or ''), re.sub(r'[^\d.]', '', str(u.get('amount') or ''))
+        v = float(v) if re.fullmatch(r'\d+(?:\.\d+)?', v) else None
+        if v is not None and any(abs(v - q) < .006 for q in qt) or re.search(r'\+\s*(?:\d+\s*%\s*)?S\.?S\.?T\b[^=]*=', t, re.I) or re.search(r'\b\d{1,2}\.\d{1,2}\.\d{2,4}\b', t):
+            continue
+        out.append(u)
+    return out
 
 
 HEAD = ('supplier', 'quoteRef', 'quoteDate', 'validUntil', 'validityDays', 'origin', 'destination')
+PROMPT_HEAD = """The text of a supplier's quotation to BoilerMech (Malaysia). Return ONLY one JSON object:
+{"supplier": "company that quotes, never BoilerMech", "quotationNo": str, "date": "YYYY-MM-DD", "validUntil": "YYYY-MM-DD", "origin": "pick-up place or port",
+ "destination": "delivery place or port"}
+Leave out what the text does not say. Never guess. Dates are day first."""
+
+
+def _head(own, name):
+    """1D36 · the fees are proven, only the supplier or the route is not: that alone is asked, with the text alone (a tenth of a full reading)."""
+    import ai_agent
+    body = {'model': ai_agent.model(), 'max_tokens': 3000, 'output_config': {'effort': 'low'}, 'messages': [{'role': 'user', 'content': [
+        {'type': 'text', 'text': 'File name: %s\n\n%s\n\n%s' % (re.sub(r'\s+', ' ', str(name))[:160], str(own.get('text') or '')[:12000], PROMPT_HEAD)}]}]}
+    res = _paid(body, time.time() + 30)
+    r = _object(''.join(b.get('text') or '' for b in res.get('content') or [] if b.get('type') == 'text'))
+    return record_from(r) if isinstance(r, dict) else {}
+
+
+def _squares(block):
+    from PIL import Image
+    w, h = Image.open(io.BytesIO(base64.b64decode(block['source']['data']))).size
+    return -(-w // 28) * -(-h // 28)
+
+
+def _said_in_mail(blob, name, blocks):
+    """1D36 · an e-mail whose own words prove its fees: the pictures in it are the sender's logo and signature, not the quotation. A
+    picture of the size of a page or a table may be a newer one: then the pictures are looked at."""
+    import eml_files
+    import quote_text_read as QT
+    if not eml_files.is_mail(blob, name) or any(_squares(b) > 2000 for b in blocks if b.get('type') == 'image'):
+        return False
+    body = eml_files.read(blob, name).get('body') or ''
+    own = QT.exact_look(body.encode('utf-8'), 'mail.txt') if body.strip() else None
+    return bool(own) and settled(own['mine'], own)
 
 
 def read_saving(blob, name=''):
-    """1D35 · the same as read_record, for as little credit as the file allows:
-      1. a file with its own text is read by the system. Its fees come to the printed total to the cent: Claude is not asked.
-      2. else the quick model (a twentieth of the price) reads it, checked in every way the stronger one is;
-      3. the stronger model only when that reading is not proven — and looks a second time only when the printed total is missed.
+    """1D36 · right, quick, and for as little credit as the file allows. Two ways, never one after the other in vain:
+      · a file with its own text whose fees the system can prove (they come to the printed total to the cent, every price is in a fee):
+        the system's reading, in less than a second, without credit;
+      · everything else — a scan, a photo, no printed total, anything left open: straight to the strong model, checked as before.
     'cost': the calls of this file and what they came to in US$."""
     import ai_agent
     import ai_usage
@@ -565,81 +589,40 @@ def read_saving(blob, name=''):
         raise ValueError('File must be under 12 MB for the AI reading')
     began = time.time()
     ai_usage.begin()
-    said = lambda out: {**out, 'cost': ai_usage.spent(), 'seconds': round(time.time() - began, 1)}      # noqa: E731
-    look = _Shared()
+    said = lambda out, ok: {**out, 'settled': ok, 'cost': ai_usage.spent(), 'seconds': round(time.time() - began, 1)}      # noqa: E731
+    blocks = own = mine = None
     try:
-        look.blocks = _blocks_for(blob, name)
-        # (a scan is not read by Tesseract first: that takes ten seconds a page, and the quick model costs a quarter of a cent)
-        own = None if any(b.get('type') == 'image' for b in look.blocks) else QT.exact_look(blob, name)
+        blocks = _blocks_for(blob, name)
+        # (a scan is not read by Tesseract first: that takes ten seconds a page)
+        own = None if any(b.get('type') == 'image' for b in blocks) and not _said_in_mail(blob, name, blocks) else QT.exact_look(blob, name)
+        mine = QT.read(blob, name, doc=own['doc']) if own else None
     except Exception:  # noqa: BLE001 — a file only Claude can read
-        own = None
-    mine = None
-    if own:
-        try:
-            mine = QT.read(blob, name, doc=own['doc'])
-        except Exception:  # noqa: BLE001
-            mine = None
-        if mine and settled(mine['record']) and all(mine['record'].get(k) for k in ('supplier', 'origin', 'destination')):
-            return said({**mine, 'settled': True})
-    if not enabled() or ai_agent.paused():
-        if mine:
-            return said({**mine, 'settled': settled(mine['record'])})
-        raise ValueError('The AI reading needs Claude (ANTHROPIC_API_KEY)')
-    whole = mine is not None and settled(mine['record'])          # its fees are proven: only a name or a place is missing
-    first, got = first_model(), None
-    try:
-        for m in ([first] if first else []) + ([] if whole else [ai_agent.model()]):
-            cheap = m == first
+        pass
+    proven = bool(mine) and settled(mine['record'], own)
+    ai = enabled() and not ai_agent.paused()
+    if proven:
+        r = mine['record']
+        if ai and not all(r.get(k) for k in ('supplier', 'origin', 'destination')):
             try:
-                out = read_record(blob, name, model=m, look=look, own=own or False, once=not cheap and bool(first))
-            except Exception:  # noqa: BLE001 — the other reading stands
-                if not cheap and not got and not mine:
-                    raise
-                continue
-            if whole:
-                r = mine['record']
-                for k in HEAD:
-                    if not r.get(k) and out['record'].get(k):
-                        r[k] = out['record'][k]
-                return said({**mine, 'settled': True})
-            if not got or [l for l in out['record'].get('lines') or [] if l.get('rate')]:
-                got = out
-            if cheap and _sure(out, own):
-                break
-    finally:
-        look.done()
-    if whole or not got:
-        return said({**mine, 'settled': whole})
-    return said({**got, 'settled': _sure(got, own)})
+                more = _head(own, name)
+                r.update({k: more[k] for k in HEAD if not r.get(k) and more.get(k)})
+            except Exception:  # noqa: BLE001 — the person types it
+                pass
+        return said(mine, True)
+    if not ai:
+        if mine:
+            return said(mine, False)
+        raise ValueError('The AI reading needs Claude (ANTHROPIC_API_KEY)')
+    try:
+        got = read_record(blob, name, blocks=blocks, own=own)
+    except Exception:  # noqa: BLE001 — the system's reading stands
+        if mine and [l for l in mine['record'].get('lines') or [] if l.get('rate')]:
+            return said(mine, False)
+        raise
+    return said(got, settled(got['record']) or bool(got.get('seen')))
 
 
-def _sure(out, own):
-    """1D35 · may the quick model's reading stand? It comes to the printed total to the cent with nothing in doubt; or no total is printed, and
-    every price was seen a second time (a scan: by the other reader; a file with its own text: in its words and its rows)."""
-    rec = out['record']
-    if not [l for l in rec.get('lines') or [] if l.get('rate')] or any(rec.get(k) for k in ('unsure', 'unread', 'unprinted', 'blur')):
-        return False
-    import quote_text_read as QT
-    if QT.exact(rec):
-        return True
-    return (rec.get('check') or {}).get('theirs') is None and bool(out.get('seen') or out.get('confirmed') or own)
-
-
-class _Shared:
-    """1D35 · the second reader of a scan reads it once, whoever of the two models is asked."""
-    look = blocks = None
-
-    def of(self, blob, name, content):
-        if self.look is None:
-            self.look = _second_look(blob, name, content)
-        return self.look
-
-    def done(self):
-        if self.look is not None:
-            self.look.done()
-
-
-def read_record(blob, name='', model=None, look=None, own=None, once=False):
+def read_record(blob, name='', blocks=None, own=None):
     """{'record': {...}} — a quote record draft read by Claude from the supplier's file (nothing is stored).
     1C85 (second round): what was read is checked against the supplier's own printed total — the printed line amounts and
     taxes correct a unit, a minimum or an SST flag read wrong; when it still does not add up, Claude reads it once more,
@@ -652,9 +635,8 @@ def read_record(blob, name='', model=None, look=None, own=None, once=False):
     import ai_agent
     # 1C93: the file's name too — it often carries the quotation's reference or IMPORT / EXPORT
     named = [{'type': 'text', 'text': 'File name: ' + re.sub(r'[\r\n]+', ' ', str(name))[:160]}] if str(name or '').strip() else []
-    content = named + (look.blocks if look and look.blocks else _blocks_for(blob, name)) + [{'type': 'text', 'text': PROMPT_RECORD}]
-    model = model or ai_agent.model()
-    body = {'model': model, 'max_tokens': 16000, 'output_config': {'effort': 'low'},
+    content = named + (blocks or _blocks_for(blob, name)) + [{'type': 'text', 'text': PROMPT_RECORD}]
+    body = {'model': ai_agent.model(), 'max_tokens': 16000, 'output_config': {'effort': 'low'},
             'messages': [{'role': 'user', 'content': content}]}
     # 1C85 (5): the same quotation scanned again costs nothing — the AI's reading that added up to the supplier's own
     # total is kept (ai_answer_cache) and made into the record again with today's rules; one that did not is asked again
@@ -665,16 +647,14 @@ def read_record(blob, name='', model=None, look=None, own=None, once=False):
         rec = _put_right(reconcile(record_from(kept)), kept.get('_put'))
         if rec.get('check', {}).get('ok'):
             rec.update({k: v for k, v in (kept.get('_said') or {}).items() if v})      # 1D08: what was to be checked still is
-            return {'record': rec, 'seconds': 0.0, 'model': body['model'], 'rounds': 0, 'cached': True, 'confirmed': bool(kept.get('_sure'))}
+            return {'record': rec, 'seconds': 0.0, 'model': body['model'], 'rounds': 0, 'cached': True}
     started = time.time()
     _TOOK.ai, _TOOK.look = [], 0
-    shared = look
-    look = shared.of(blob, name, content) if shared else _second_look(blob, name, content)
+    look = _second_look(blob, name, content)
     r, text = _ask(body, started + TIME_LIMIT)
     rec = reconcile(record_from(r))
     raw = r
     rounds = 1
-    confirmed = False                                                  # 1D35: every price seen a second time by the thorough reading of the scan
     spare = first = None                                              # the reading of the two that was not taken
     if not rec.get('check', {}).get('ok') and time.time() - started < TIME_LIMIT * 0.55:
         why = rec.get('check', {}).get('why') or 'The fees do not add up to the printed total.'
@@ -713,7 +693,7 @@ def read_record(blob, name='', model=None, look=None, own=None, once=False):
                 b2, g2 = compared(spare)
                 if len(b2) + len(g2) < len(bad) + len(gone):               # neither comes to the printed total: the one the scan's second reader agrees with more
                     rec, raw, bad, gone = spare, first, b2, g2
-            if (bad or gone) and rounds == 1 and not once and time.time() - started < TIME_LIMIT * 0.8:
+            if (bad or gone) and rounds == 1 and time.time() - started < TIME_LIMIT * 0.8:
                 body['messages'] = [{'role': 'user', 'content': content}, {'role': 'assistant', 'content': text[:20000]}, {'role': 'user', 'content': PROMPT_RECHECK.format(why=_asked_again(bad, gone))}]
                 try:
                     r2, _ = _ask(body, started + TIME_LIMIT * 1.6, r)
@@ -730,7 +710,6 @@ def read_record(blob, name='', model=None, look=None, own=None, once=False):
                 rec['unread'] = gone
             if (bad or gone) and other.get('blur'):
                 rec['blur'] = True
-            confirmed = not bad and not gone and QT.confirms(other, rec)
     elif scan and len([l for l in rec.get('lines') or [] if l.get('rate')]) > 1:
         # 1D08: the total proves the figures, not that each stands on its own fee: two prices that changed places add up as well
         other = look.quick()
@@ -744,7 +723,7 @@ def read_record(blob, name='', model=None, look=None, own=None, once=False):
             other = look(min(LOOK_TIME if turned or gone else 2 * SWAP_WAIT, started + TIME_LIMIT * 1.15 - time.time())) or other
             turned, gone = both(rec) if other else ([], [])
         if turned or gone:
-            if rounds == 1 and not once and time.time() - started < TIME_LIMIT * 0.8:
+            if rounds == 1 and time.time() - started < TIME_LIMIT * 0.8:
                 body['messages'] = [{'role': 'user', 'content': content}, {'role': 'assistant', 'content': text[:20000]}, {'role': 'user', 'content': PROMPT_RECHECK.format(why=_asked_again(turned, gone))}]
                 try:
                     r2, _ = _ask(body, started + TIME_LIMIT * 1.6, r)
@@ -780,7 +759,7 @@ def read_record(blob, name='', model=None, look=None, own=None, once=False):
     said = _said_total(rec, own)
     if text_ or own:
         un, no, odd = doubts(rec)
-        if (un or no or odd or said) and rounds == 1 and not once and time.time() - started < TIME_LIMIT * 0.55:
+        if (un or no or odd or said) and rounds == 1 and time.time() - started < TIME_LIMIT * 0.55:
             why = ' '.join(x for x in (
                 said,
                 'These prices you gave are printed nowhere in the quotation: ' + '; '.join(no[:6]) + '.' if no else '',
@@ -805,12 +784,11 @@ def read_record(blob, name='', model=None, look=None, own=None, once=False):
     if own:
         rec = _by_own(rec, own, name)
     if rec.get('check', {}).get('ok'):
-        AC.put('quote', ck, dict(raw, _said={k: rec[k] for k in ('unsure', 'unread', 'unprinted', 'blur', 'headOther') if rec.get(k)}, _put=rec.pop('_put', None), _sure=bool(seen or confirmed)))
+        AC.put('quote', ck, dict(raw, _said={k: rec[k] for k in ('unsure', 'unread', 'unprinted', 'blur', 'headOther') if rec.get(k)}, _put=rec.pop('_put', None)))
     rec.pop('_put', None)
-    if not shared:
-        look.done()
-    out = {'record': rec, 'seconds': round(time.time() - started, 1), 'model': model, 'rounds': rounds,
-           'confirmed': confirmed, 'took': {'prep': round(started - entered, 1), 'ai': list(getattr(_TOOK, 'ai', [])), 'look': getattr(_TOOK, 'look', 0)}}
+    look.done()
+    out = {'record': rec, 'seconds': round(time.time() - started, 1), 'model': ai_agent.model(), 'rounds': rounds,
+           'took': {'prep': round(started - entered, 1), 'ai': list(getattr(_TOOK, 'ai', [])), 'look': getattr(_TOOK, 'look', 0)}}
     # 1D10: nothing proves these fees: the system's own reading goes with them — its pages were read already for the comparison, so the
     # page need not send the file a second time and wait for it
     if seen:
