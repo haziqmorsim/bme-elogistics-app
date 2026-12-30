@@ -47,6 +47,8 @@ def fam(load):
 
 
 def name(load):
+    if load == 'LORRY 40ft':
+        return 'Lorry 20T'                                      # 1D47: by its tonnes, like the others (loadName of quote_record_calc.js)
     v = _VEHICLE.fullmatch(str(load or ''))
     if v and ' ' in load:
         return ' '.join(x for x in ('Barge' if v.group(1) == 'BARGE' else {'low loader': 'Low loader', 'crane': 'Lorry crane'}.get(v.group(3), 'Lorry'), v.group(2)) if x)

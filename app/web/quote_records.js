@@ -170,7 +170,7 @@
   const sameLoad = (a, b) => C() && C().sameLoad ? C().sameLoad(a, b) : a === b, famOf = k => C() && C().loadFam ? C().loadFam(k) : String(k), isVehicle = k => /^(LORRY|BARGE)$/.test(famOf(k)), ANY = '*';   // '*LORRY': a lorry of any size
   /** the loads named in the search: "40hc jakarta" → 40HC, "10t penang" → a 10-tonne lorry */
   const saidLoads = memo(q => { if (!C()) return []; const b = C().boxes(q).map(k => k === '40' || k === '40GP' ? '40FT' : k), out = b.length ? b : /\bh[cq]\b|high\s*cube/i.test(q) ? ['40HC'] : [];
-    if (/\blcl\b/i.test(q)) out.push('LCL'); const sea = /\b(barge|lct|landing\s*craft)\b/i.test(q), v = q && C().vehicleOf ? C().vehicleOf({ type: `${sea ? 'barge' : 'lorry'} ${q}` }, sea ? 'BARGE' : 'LORRY') : ''; if (v) out.push(`${sea ? 'BARGE' : 'LORRY'} ${v}`); return out; });
+    if (/\blcl\b/i.test(q)) out.push('LCL'); const sea = /\b(barge|lct|landing\s*craft)\b/i.test(q), v = q && C().vehicleOf ? !sea && C().lorryOf ? C().lorryOf(`lorry ${q}`) : C().vehicleOf({ type: `${sea ? 'barge' : 'lorry'} ${q}` }, sea ? 'BARGE' : 'LORRY') : ''; if (v) out.push(`${sea ? 'BARGE' : 'LORRY'} ${v}`); return out; });
   const isSaid = (k, W) => W.some(w => k === w || isVehicle(w) && k.startsWith(w + ' '));   // "35t": a 35-tonne low loader too
   const isLoad = (k, w) => !w || k === w || w === ANYBOX && isBox(k) || w === ANY + famOf(k);
   /** several loads in words: "20ft, 40ft, 40HC", "Lorry 10T, 40ft, Low loader 35T" (the word lorry once) */
@@ -613,7 +613,7 @@
   /* 1D45 (asked) · Local Quotes: every lorry price on a line of its own, found by the project number or the place and the lorry (local_quotes.js) */
   const LQ = () => window.BMLocalQuotes;
   function localPage() {
-    return LQ().page(S, { esc, UI, rm, short, stKey, stWords, supKey, docLink, pjName, loadName: k => loadName(k), tripKey: routeKey, canJob: canJob(), scanBtn: scanBtn(), newBtn: canEdit() ? '<button type="button" class="ql-btn" data-qa="new">New quote record</button>' : '' });
+    return LQ().page(S, { esc, UI, rm, short, stKey, stWords, supKey, docLink, pjName, loadName: k => loadName(k), tripKey: x => { const p = String(x.project || '').trim(), k = routeKey(x); return p ? 'pj:' + pjKey(x) + '|' + k.slice(k.indexOf('>') + 1) : k; }, canJob: canJob(), scanBtn: scanBtn(), newBtn: canEdit() ? '<button type="button" class="ql-btn" data-qa="new">New quote record</button>' : '' });
   }
   function openLocal(q) { NAV.open({ p: 'loc' }); S.cur = null; S.ask = null; S.at = 0; if (q !== undefined) S.loc = { q: q || '', size: '', st: 'valid' }; put({ p: 'loc' }); render(); if (window.matchMedia && matchMedia('(pointer:fine)').matches) { const i = host.querySelector('[data-locq]'); if (i) i.focus({ preventScroll: true }); } if (window.BMQuoteFind && !window.BM_PLACES_DATA) window.BMQuoteFind.ready().then(ok => { if (ok && S.page === 'loc' && !S.cur && !S.form && S.loc.q) localAgain(); }); toTop(); }
   /** the list follows what is typed, the cursor stays */
@@ -1015,7 +1015,7 @@
   }
   /** the size a fee of a quotation is for, in words: "20ft, 40HC"; "Lorry 10T" when the quotation is by road; '' when it says none */
   const sizeWord = (l, x) => { const c = C(); if (!c || !c.boxesOf) return ''; const b = c.boxesOf(l); if (b.length) return b.map(k => loadName(k === '40' || k === '40GP' ? '40FT' : k)).join(', ');
-    const f = famOf(loads1(x)[0]), v = isVehicle(f) && c.vehicleOf(l, f); return v ? loadName(f + ' ' + v) : ''; };
+    const f = famOf(loads1(x)[0]), v = isVehicle(f) && (f === 'LORRY' && c.lorryOf ? c.lorryOf(l.type) || c.lorryOf(l.section) : c.vehicleOf(l, f)); return v ? loadName(f + ' ' + v) : ''; };
   /** 1D19 · the message that asks the supplier for new rates: written from the quotation, changed as you like, sent from
    *  WhatsApp or your own mail program (nothing is sent from here) */
   function askWords(x) {

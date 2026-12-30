@@ -117,6 +117,18 @@ def lorry(text):
             'sized': feet is not None or tonnes is not None or bool(container) or wheels is not None}
 
 
+def lorry_class(feet, tonnes):
+    """1D47: the class a lorry goes by, whatever each haulier writes (as lorryClass of quote_record_calc.js): "20T 40ft", "40 ft, below 22T" and "20T" are the 40ft
+    lorry; "10T 24ft", "24 ft, below 10T" and "24ft" the 10T; 17 and 15 ft a 5T, 14 and 13 ft a 3T, 11 and 10 ft a 1T"""
+    if feet in (40, 45):
+        return _g(feet) + 'ft' if not tonnes or tonnes >= 15 else '%sT %sft' % (_g(tonnes), _g(feet))      # (a "10T 40ft" stays for itself)
+    if tonnes:
+        return '40ft' if not feet and 20 <= tonnes <= 22 else _g(tonnes) + 'T'
+    if not feet:
+        return ''
+    return '10T' if 22 <= feet <= 26 else '5T' if 15 <= feet <= 18 else '3T' if feet in (13, 14) else '1T' if 9 <= feet <= 12 else _g(feet) + 'ft'
+
+
 def _same_kind(a, b):
     if a == b:
         return 0

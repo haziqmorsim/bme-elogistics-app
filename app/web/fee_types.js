@@ -197,6 +197,7 @@ const boxOf=t=>[...plain(t).matchAll(/(?:^|\s)(20|40|45)\s?(GP|HC|HQ|DC|DV|FT|FR
 const oneBox=(a,b,haul)=>!a.length||!b.length||a.some(x=>b.some(y=>x[0]===y[0]&&(haul||!x[1]||!y[1]||x[1]===y[1]))),LOOSE=/^(?:CBM|M3|W\/M|RT|KG|KGS|TON|TONS|MT)$/,BOX=/^(?:CONT|CNTR|CONTAINER|CTR|BOX)$/,oneUnit=(a,b)=>!(LOOSE.test(a)&&BOX.test(b)||BOX.test(a)&&LOOSE.test(b));
 /** 0: not one fee; from 45: may stand in one row; 70 and more: one fee */
 function rank(a,b){if(plain(a)&&plain(a)===plain(b))return 100;const x=boxOf(a),y=boxOf(b),r=sameFee(a,b),s=alike(a,b)*9,haul=classify(a).types[0]==='TRANSPORT';if(!oneBox(x,y,haul)||/\bLCL\b/.test(plain(a))&&y.length||/\bLCL\b/.test(plain(b))&&x.length)return 0;
+ const L=haul&&root.BMQuoteCalc&&root.BMQuoteCalc.sameLorry?root.BMQuoteCalc.sameLorry(a,b):null;if(L===false)return 0;if(L&&(r==='same'||r==='related'))return 90+s/9;
  if(r===null)return !classify(a).types.length&&!classify(b).types.length&&alike(a,b)>=.6?70:0;if(!r||r==='extra')return 0;const A=classify(a),B=classify(b);
  if((A.side==='DESTINATION')!==(B.side==='DESTINATION')&&!/^(CUSTOMS_|PERMIT|IMPORT_)/.test(A.types[0]))return 30+s/9;
  if(r==='same')return (A.side===B.side?80:72)+s;return A.types[0]===B.types[0]?50+s:0}

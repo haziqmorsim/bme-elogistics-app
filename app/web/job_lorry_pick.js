@@ -72,7 +72,7 @@ function fits(want,o){if(want.key===o.key)return 100;if(want.kind!==o.kind||(wan
   const a=words(want.label),b=new Set(words(o.label));if(!a.length)return 0;const hit=a.filter(w=>b.has(w)||(w.length>=3&&[...b].some(x=>x.startsWith(w)))).length;return hit===a.length?75:hit/a.length>=.5?55:0}
 
 const S={data:null,loading:null,err:'',text:'',whole:new Set(),wholeBy:(()=>{try{return localStorage.getItem('bm.lqp.wby')==='fee'?'fee':'kind'}catch(_){return 'kind'}})(),types:new Map(),basis:'Trip',days:'',any:false,on:new Set(),pick:new Map(),open:new Set(),find:'',kept:new Set(),load:'',fx:{},host:null,ctx:null,touched:false,autoDone:false};
-function reset(){S.text='';S.whole=new Set();S.types=new Map();S.basis='Trip';S.days='';S.any=false;S.on=new Set();S.pick=new Map();S.open=new Set();S.find='';S.kept=new Set();S.load='';S.fx={};S.airVol=false;S.touched=false;S.err='';S.autoDone=false;S.n=0;S.many=null;S.want=null;
+function reset(){S.text='';S.whole=new Set();S.types=new Map();S.basis='Trip';S.days='';S.any=false;S.on=new Set();S.pick=new Map();S.open=new Set();S.find='';S.kept=new Set();S.load='';S.fx={};S.airVol=false;S.touched=false;S.err='';S.autoDone=false;S.n=0;S.many=null;S.want=null;S.board=null;
   if(S.data&&Date.now()-S.data.at>20000)load(true).then(paint,()=>{})}   // 1D25: a new job: the quotes, and the lorries left, as they are now
 
 /** 1D25 · of the lorries the haulier can give, how many the jobs approved have not taken (null: it does not say how many it has) */
@@ -187,7 +187,7 @@ function rows(){const types=[...S.types.values()];const here=offersHere();
       reviewed:srcs.some(s=>(s.reviews||[]).length),units:[...new Set(priced.map(c=>c.unit))]})}
   return out.sort((a,b)=>(b.valid-a.valid)||(b.complete-a.complete)||(types.length?a.total-b.total:(b.rel-a.rel))||a.name.localeCompare(b.name))}
 /** 1C85 · every supplier the job takes from the quotes: the whole quotations ticked, then the suppliers ticked for items */
-function supNames(){const out=[];const seen=new Set();const leg=legSups();for(const r of [...(S.data?wholeRows().filter(w=>S.whole.has(w.r.id)).map(w=>({name:normTxt(w.r.supplier),key:normSup(w.r.supplier)})):[]),...ticked()]){if(seen.has(r.key)||leg.has(r.key)||out.length>=MAX)continue;seen.add(r.key);out.push(r.name)}return out}
+function supNames(){const out=[];const seen=new Set();const leg=legSups();for(const r of [...(S.board?S.board.chosen().suppliers.map(x=>({name:x.name,key:normSup(x.name)})):[]),...(S.data?wholeRows().filter(w=>S.whole.has(w.r.id)).map(w=>({name:normTxt(w.r.supplier),key:normSup(w.r.supplier)})):[]),...ticked()]){if(seen.has(r.key)||leg.has(r.key)||out.length>=MAX)continue;seen.add(r.key);out.push(r.name)}return out}
 /** 1C89 · a job with the forwarders' whole quotations (LCL, FCL …) and a lorry or a barge from a haulier that quoted only
  *  that (Lorry Quotes, or a quote record of vehicles only): the haulier is not a column next to the forwarders — it does
  *  not quote their freight — its rate goes beside the comparison ("Lorry transport"), the lowest counted in every
@@ -290,7 +290,7 @@ const partsOf=k=>String(k||'').split('+').filter(Boolean);
 /** the loads the job says it ships and how many of each: {'20FT':2,'40HC':1}, {'LORRY 10T':1} — the containers of its equipment (step 4), else the items typed */
 function ships(){const C0=QC(),out={},eq=(ctx().equip||[]).map(e=>[e.type,Number(e.qty)||1]),typed=[...S.types.values()].map(t=>[t.label,t.n||1,t.kind]);if(!C0||!C0.vehicleOf)return out;
   const box=L0=>{for(const [t,n] of L0){const b=C0.boxes(t)[0];if(b){const k=b==='40GP'||b==='40'?'40FT':b;out[k]=(out[k]||0)+n}}};box(eq);if(!Object.keys(out).length)box(typed.filter(t=>t[2]==='container'));
-  if(!Object.keys(out).length)for(const [t,n,kd] of typed){const f=kd==='lorry'?'LORRY':kd==='vessel'?'BARGE':'',v=f&&C0.vehicleOf({type:t},f);if(v)out[f+' '+v]=(out[f+' '+v]||0)+n}
+  if(!Object.keys(out).length)for(const [t,n,kd] of typed){const f=kd==='lorry'?'LORRY':kd==='vessel'?'BARGE':'',v=f&&(f==='LORRY'&&C0.lorryOf?C0.lorryOf(t):C0.vehicleOf({type:t},f));if(v)out[f+' '+v]=(out[f+' '+v]||0)+n}
   return out}
 const saidNow=L=>Object.keys(ships()).filter(k=>L.some(x=>x.k===k)).sort((a,b)=>QC().loadOrder(a)-QC().loadOrder(b)).join('+');
 function loadNow(L){L=L||loadList();if(S.load&&partsOf(S.load).every(k=>L.some(x=>x.k===k)))return S.load;if(L.length<2)return L.length?L[0].k:'';const said=saidNow(L);if(said)return said;
@@ -584,7 +584,10 @@ const SECTION={lorry:'Lorry transport',vessel:'Vessel / barge',container:'Freigh
 function ROWNAME(t){if(t.kind==='lorry'||!t.kind){try{return t.spec&&t.spec.known&&L().rowName?L().rowName(t.spec):'Transportation — '+t.label}catch(_){return 'Transportation — '+t.label}}
   if(t.kind==='vessel')return 'Vessel / barge — '+t.label;if(t.kind==='container')return 'Freight — '+t.label;return t.label}
 /** what the job is made of: one fee per item and, per ticked supplier, its rate for each — with the quote it came from */
-function chosen(){const types=[...S.types.values()];const W=S.data?wholeChosen():{types:[],cells:new Map(),recs:[]};
+function chosen(){if(S.board){const kept=S.board;S.board=null;let O;try{O=chosen()}finally{S.board=kept}const B=kept.chosen();   // 1D47: the lorries ticked in the table first, then what was typed or ticked beside it
+  const sups=B.suppliers.map(x=>({...x,cells:x.cells.slice()}));for(const x of O.suppliers){const y=sups.find(z=>normSup(z.name)===normSup(x.name));if(y){y.cells.push(...x.cells.filter(c=>c.rate!=null));y.sst=r6((y.sst||0)+(x.sst||0))}else sups.push(x)}
+  return {...O,types:[...B.types,...O.types],suppliers:sups.slice(0,MAX),whole:[...(B.papers||[]),...O.whole]}}
+ const types=[...S.types.values()];const W=S.data?wholeChosen():{types:[],cells:new Map(),recs:[]};
   // 1C89: the hauliers beside the comparison (legSups) are not columns: their lorry rates are the leg
   const legK=legSups();const R=ticked().filter(r=>!legK.has(r.key));
   const leg=[];for(const r of ticked()){if(!legK.has(r.key))continue;
@@ -619,14 +622,16 @@ function items(){const m=new Map();for(const o of S.data?S.data.offers:[]){if((!
 /** 1D14 · every place a quote names, with how many quotes */
 function places(){const m=new Map();const add=(p,side)=>{p=normTxt(p);if(!p)return;const k=p.toUpperCase(),x=m.get(k)||{name:p,o:0,d:0};x[side]++;m.set(k,x)};
   for(const r of S.data?S.data.records:[]){add(r.origin,'o');add(r.destination,'d')}for(const o of S.data?S.data.offers:[])if(o.src==='lq'&&!o.any){add(o.from,'o');add(o.to,'d')}return [...m.values()]}
-const active=()=>S.types.size>0||S.whole.size>0;
+const active=()=>S.types.size>0||S.whole.size>0||!!(S.board&&S.board.chosen().types.length);
+/** 1D47 · the lorry table of a job by road (lorry_board.js, drawn by quotation_workbench.js): {chosen(), off(name)}; null when the job has none */
+function setBoard(b,quiet){const had=!!S.board;S.board=b||null;if(b){S.whole=new Set();S.want=null;S.autoDone=true}if(!quiet||had!==!!b){paint();notify()}}
 /** a supplier left out in the job's supplier list is unticked here too */
-function untick(name){const k=normSup(name);let ch=S.on.delete(k);for(const w of (S.data?wholeRows():[]))if(normSup(w.r.supplier)===k&&S.whole.delete(w.r.id))ch=true;if(ch)paint()}
+function untick(name){const k=normSup(name);if(S.board&&S.board.off)S.board.off(k);let ch=S.on.delete(k);for(const w of (S.data?wholeRows():[]))if(normSup(w.r.supplier)===k&&S.whole.delete(w.r.id))ch=true;if(ch)paint()}
 /** 1C87: every supplier with a quote kept (Lorry Quotes and Quote records, any route) — listed to pick in Start a job */
 function allSuppliers(){const m=new Map();for(const src of S.data&&S.data.sources?S.data.sources.values():[]){const n=normTxt(src.supplier);if(n&&!m.has(n.toUpperCase()))m.set(n.toUpperCase(),n)}return [...m.values()]}
 /** 1D45 (asked) · the lorries the quotations of a job have a price for, the one the job takes, and what a quotation asks for it: one of its prices, not all of them */
 function lorriesOf(recs){const C0=QC(),K=new Set();if(!C0||!C0.loads)return [];for(const r of recs)for(const k of C0.loads(r))if(/^LORRY /.test(k))K.add(k);return [...K].sort((a,b)=>C0.loadOrder(a)-C0.loadOrder(b)||(a<b?-1:1)).map(k=>({k,name:C0.loadName(k,true).replace(/^Lorry /,'')}))}
 function atLoad(r,k){const C0=QC();if(!k||!C0||!C0.loads(r).includes(k))return null;const e=C0.estimate(viewOf(r,k));return e&&e.total>0&&!e.noFx.length?e.total:null}
 function setLoad(k){S.load=k||'';S.touched=true;paint();notify()}
-window.BMJobLorryPick={lorriesOf,atLoad,setLoad,loadOf:()=>S.load,take,jobRecs,jobPick,priced,records:()=>S.data?S.data.records:[],age:()=>S.data?Date.now()-S.data.at:0,normSup,MAX,paperOf,taken:id=>S.whole.has(id)||!!(S.want&&S.want.includes(id)),projectRecs,projectPick,twinNo,sameProject,want,items,places,setFind:t=>{S.find=String(t||'');paint()},reset,load,allSuppliers,setText,mount,update,chosen,active,rows,ticked,untick,legSups,KINDS,wholeRows,_test:{tickWanted,loadList,loadNow,wholeHtml,specOf,fits,perOf,samePlace,S,wholeChosen,legSups}};
+window.BMJobLorryPick={setBoard,notify,wantNow:()=>({load:S.load,ids:S.want||[]}),lineAt,paperId,sameWay,lorriesOf,atLoad,setLoad,loadOf:()=>S.load,take,jobRecs,jobPick,priced,records:()=>S.data?S.data.records:[],age:()=>S.data?Date.now()-S.data.at:0,normSup,MAX,paperOf,taken:id=>S.whole.has(id)||!!(S.want&&S.want.includes(id)),projectRecs,projectPick,twinNo,sameProject,want,items,places,setFind:t=>{S.find=String(t||'');paint()},reset,load,allSuppliers,setText,mount,update,chosen,active,rows,ticked,untick,legSups,KINDS,wholeRows,_test:{tickWanted,loadList,loadNow,wholeHtml,specOf,fits,perOf,samePlace,S,wholeChosen,legSups}};
 })();

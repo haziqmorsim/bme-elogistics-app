@@ -198,6 +198,7 @@
     // barge / landing craft / tug the freight, a container size the freight — or the haulage on a land quotation
     if (/\b(barge|landing\s+craft|\blct\b|tug|vessel\s+charter|charter)\b/i.test(t) && !W_HAUL.test(t)) return 'freight';
     if (/^\s*\d{1,3}(\.\d)?\s*-?\s*(t|ton|tons|tonne|tonnes)\b/i.test(t) || /\b\d{1,2}\s*-?\s*(ft|feet|')\s*(lorry|truck|trailer|flatbed)?\s*$/i.test(t) && /\b\d{1,3}\s*-?\s*(t|ton|tonne)s?\b/i.test(t)) return 'haul';
+    if (/^\s*\d{2}\s*-?\s*(ft|feet|foot|['’])\W+((below|under|up\s*to|max\.?|<|\u2264)\s*)?\d{1,2}(\.\d)?\s*-?\s*(t|ton|tons|tonne|tonnes)\b/i.test(t)) return 'haul';      // "40 ft, below 22T"
     if (/^\s*(1\s*x\s*)?(20|40|45)\s*'?\s*(gp|dc|dv|hc|hq|fr|ot|rf|ft)?\s*'?\s*(container)?\s*$/i.test(t)) return rec && rec.mode === 'Land' ? 'haul' : 'freight';
     if (/stevedor|tally|lashing/i.test(t)) return 'port';
     if (/^\s*(any\s+)?(other|others|misc\w*|sundr\w*|lain-lain)\b|\bincidental\s+charges?\b/i.test(t) && !f) return 'other';
@@ -259,6 +260,7 @@
   const loadFam = k => String(k || '').split(/[ +]/)[0];
   /** "40HC", "Lorry 10T", "20ft + 40HC"; long: "40HC container" */
   const loadName = (k, long) => { if (String(k).includes('+')) return String(k).split('+').map(x => loadName(x)).join(' + ');
+    if (k === 'LORRY 40ft') return 'Lorry 20T';                 // 1D47 (asked): the 40ft lorry carries 20 to 22 tonnes: by its tonnes like the others
     const v = VEHICLE.exec(k || ''); if (v && k.includes(' ')) return [v[1] === 'BARGE' ? 'Barge' : v[3] === 'low loader' ? 'Low loader' : v[3] === 'crane' ? 'Lorry crane' : 'Lorry', v[2]].filter(Boolean).join(' ');
     const w = LOAD_SHORT.get(k) || String(k || '').charAt(0) + String(k || '').slice(1).toLowerCase(); return long && /^(20FT|40FT|40HC|45HC)$/.test(k) ? w + ' container' : long && k === 'CONT' ? 'Container, size not written' : w; };
   const loadOrder = k => { const f = loadFam(k), v = VEHICLE.exec(k || ''), size = v && v[2] ? parseFloat(/[\d.]+(?=T|ft)/.exec(v[2])[0]) + (/ft$/.test(v[2]) ? 100 : 0) + (v[2].includes(' x ') ? .2 : 0) : 0; return (LOAD_AT.has(f) ? LOAD_AT.get(f) : LOADS.length) + (v ? size / 2000 + (v[3] ? .5 : 0) : 0); };
@@ -289,6 +291,9 @@
   const ROAD = /\blorr(?:y|ies)\b|\btrucks?\b|\btrailers?\b|\bprime\s*-?\s*movers?\b|\blow\s*-?\s*(?:loader|bed)s?\b|\bflat\s*-?\s*beds?\b|\bvans?\b|\btonners?\b|\bwheelers?\b|\bhiab\b|\btippers?\b/i,
     LIFT = /\bcranes?\b|\bfork\s*-?\s*lifts?\b|\bexcavators?\b|\bboom\s*lifts?\b/i, VESSEL = /\bbarges?\b|\blanding\s*crafts?\b|\blct\b|\bvessels?\b|\btugs?\b/i,
     FEET = /(?:^|[^\d.])(\d{2,3})\s*-?\s*(?:(?:ft|fts|feet|foot|footers?)\b|['’′])/i, TONS = /(?:^|[^\d.a-z])(\d{1,3}(?:\.\d)?)\s*-?\s*(?:tonners?|tonnes?|tons?|mt|t)(?![a-z])/i;
+  /** 1D47 (asked) · a lorry goes by its class, whatever each haulier writes: "20T, 40ft", "40 ft, below 22T" and "20T" are the 40ft lorry; "10T, 24ft", "24 ft, below 10T" and
+   *  "24ft" the 10T (the 40ft one is called 20T, loadName); 17 ft and 15 ft a 5T, 14 ft and 13 ft a 3T, 11 ft and 10 ft a 1T. A low loader and a lorry with a crane go by what is written */
+  function lorryClass(f, w) { if (f === 40 && w && w < 15) return w + 'T 40ft'; if (f === 40 || f === 45) return f + 'ft'; if (w) return !f && w >= 20 && w <= 22 ? '40ft' : w + 'T'; return !f ? '' : f >= 22 && f <= 26 ? '10T' : f >= 15 && f <= 18 ? '5T' : f === 13 || f === 14 ? '3T' : f >= 9 && f <= 12 ? '1T' : f + 'ft'; }
   function vehicleOf(l, fam) {
     for (const t of [l && l.type, l && l.section]) { const s = String(t || ''), f = FEET.exec(s), w = TONS.exec(s);
       if (fam === 'BARGE') { if (VESSEL.test(s) && f) return +f[1] + 'ft'; continue; }
@@ -299,6 +304,10 @@
       if (size || kind) return [size, kind].filter(Boolean).join(' '); }
     return '';
   }
+  /** 1D47: the lorry a fee names, by its class: '40ft', '10T', 'low loader', '45ft low loader'; '' when it names none */
+  function lorryOf(text) { const s = String(text || ''), v = vehicleOf({ type: s, uom: 'TRIP' }, 'LORRY'); if (!v || / x |low loader|crane/.test(v)) return v; const f = FEET.exec(s), w = TONS.exec(s); return lorryClass(f ? +f[1] : 0, w ? +w[1] : 0) || v; }
+  /** true: one lorry, false: two different ones, null: one of them says none */
+  function sameLorry(a, b) { const x = lorryOf(a), y = lorryOf(b); if (!x || !y) return null; if (x === y) return true; const low = v => /low loader$/.test(v); return low(x) && low(y) && (x === 'low loader' || y === 'low loader'); }
   /** can two fees be the same one of an earlier and a later quotation: not when they are for different sizes or vehicles */
   function sameSize(a, b) {
     const p = boxesOf(a), q = boxesOf(b); if (p.length && q.length) return p.some(x => q.some(y => x === y || x.slice(0, 2) === y.slice(0, 2) && (x === '40' || y === '40')));
@@ -329,7 +338,7 @@
     const kind = kindOf(rec), fam = kind.toUpperCase();
     // a fee that is an alternative counts here: the reader keeps the price of the size that was not shipped as one
     const P = (rec.lines || []).filter(l => l && (!l.cond || l.cond === 'cost')), main = P.filter(l => bucketOf(l, rec) === 'freight');
-    if (/^(LORRY|BARGE)$/.test(fam)) { const S = [...new Set(P.filter(l => n(l.rate) > 0 || l.cond === 'cost').map(l => vehicleOf(l, fam)).filter(Boolean))]; return (kept.loads = S.length ? S.map(v => fam + ' ' + v).sort((a, b) => loadOrder(a) - loadOrder(b) || (a < b ? -1 : 1)) : [fam]); }
+    if (/^(LORRY|BARGE)$/.test(fam)) { const at = vehiclesIn(rec, fam), S = [...new Set(P.filter(l => n(l.rate) > 0 || l.cond === 'cost').map(l => at.get(l)).filter(Boolean))]; return (kept.loads = S.length ? S.map(v => fam + ' ' + v).sort((a, b) => loadOrder(a) - loadOrder(b) || (a < b ? -1 : 1)) : [fam]); }
     if (!/^(LCL|Container)$/.test(kind)) return (kept.loads = [fam]);
     const lcl = kind === 'LCL' || P.some(lclLine) || main.some(boxLine) && main.some(l => MEASURED.test(unitOf(l)) && !boxLine(l));
     const box = kind === 'Container' || main.some(boxLine), out = lcl ? ['LCL'] : [];
@@ -342,6 +351,12 @@
       out.push(...(L.length ? L : ['CONT']));
     }
     return (kept.loads = out);
+  }
+  /** 1D47: the vehicle of each fee, a lorry by its class; when one paper has two prices for one class ("20T" and "40ft"), each as it is written */
+  function vehiclesIn(rec, fam) {
+    const L = (rec.lines || []).filter(Boolean), raw = new Map(L.map(l => [l, vehicleOf(l, fam)])); if (fam !== 'LORRY') return raw; const cls = new Map(), seen = new Map();
+    for (const l of L) { const v = raw.get(l), c = !v || / x |low loader|crane/.test(v) ? v : lorryOf(l.type) || lorryOf(l.section) || v; cls.set(l, c); if (v && !l.cond) { if (!seen.has(c)) seen.set(c, new Set()); seen.get(c).add(v); } }
+    return new Map(L.map(l => { const c = cls.get(l); return [l, seen.has(c) && seen.get(c).size > 1 ? raw.get(l) : c]; }));
   }
   const noSize = k => /^(LORRY|BARGE)$/.test(k);
   /** can a quotation for one load take the place of one for the other: the same load, or a lorry whose size is not written */
@@ -358,7 +373,7 @@
   function linesFor(rec, load) {
     const all = loads(rec), L = rec.lines || [], fam = loadFam(load); if (!all.includes(load)) return null;
     let fits, sizeOnly, same, baseOf = null;
-    if (/^(LORRY|BARGE)$/.test(fam)) { const want = load.slice(fam.length + 1), v = new Map(L.map(l => [l, vehicleOf(l, fam)]));
+    if (/^(LORRY|BARGE)$/.test(fam)) { const want = load.slice(fam.length + 1), v = vehiclesIn(rec, fam);
       fits = l => !want || !v.get(l) || v.get(l) === want; sizeOnly = l => !!v.get(l); same = l => v.get(l); }
     else if (load !== 'LCL' && !isBoxLoad(load) || load === 'LCL' && all.length === 1) { fits = () => true; sizeOnly = () => false; same = () => ''; }
     else {
@@ -492,6 +507,6 @@
   }
   /** the quotation whose From and To say the most: the name the trip goes by */
   const fullest = rows => rows.slice().sort((a, b) => !!b.destinationGeo + !!b.originGeo - !!a.destinationGeo - !!a.originGeo || /,/.test(b.destination) + /,/.test(b.origin) - /,/.test(a.destination) - /,/.test(a.origin) || String(b.origin + b.destination).length - String(a.origin + a.destination).length)[0];
-  root.BMQuoteCalc = { awayOf, trips, sameTrip, tripGroups, fullest, sstRate, airKg, noFx, forCargo, withFx, qty, perBox, amount, estimate, sections, unitWord, condWord, cargoOf, bucketOf, includedKinds, gaps, pctOn, BUCKETS, KINDS, UNIT_WORD, UNIT_HINT, COND_WORD, kindOf, LOADS, loads, forLoad, shippedLoads, quotedLoad, routeLoads, sameLoad, loadName, loadFam, loadOrder, isBoxLoad, boxes, boxesOf, vehicleOf, sameSize, feeName, unitOf, sizesOf, extras, together, linesFor };
+  root.BMQuoteCalc = { awayOf, trips, sameTrip, tripGroups, fullest, sstRate, airKg, noFx, forCargo, withFx, qty, perBox, amount, estimate, sections, unitWord, condWord, cargoOf, bucketOf, lorryClass, lorryOf, sameLorry, includedKinds, gaps, pctOn, BUCKETS, KINDS, UNIT_WORD, UNIT_HINT, COND_WORD, kindOf, LOADS, loads, forLoad, shippedLoads, quotedLoad, routeLoads, sameLoad, loadName, loadFam, loadOrder, isBoxLoad, boxes, boxesOf, vehicleOf, sameSize, feeName, unitOf, sizesOf, extras, together, linesFor };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.BMQuoteCalc;
 })(typeof window !== 'undefined' ? window : globalThis);

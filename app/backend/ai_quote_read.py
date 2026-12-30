@@ -448,7 +448,7 @@ Rules:
   is one line for each size: the first, or the size of this cargo, alt=false, the others alt=true.
 - A haulier's price list of lorries (a column "Type of lorry", "Lorry size" or "Capacity" with "40 ft, below 22T", "10T, 24ft"; or the lorries as
   column headings): mode "Land", one line for EACH lorry with its size as printed in the description, the length and the tonnage ("Lorry 40 ft, below
-  22T", "Low loader 35T, 40ft") — never in "note". A size can be broken over two lines of its cell; "Low loader" / "Cargo" can stand in another
+  22T", "Low loader 35T, 40ft") — never in "note". A paper for one low loader: the line is named "Low loader", not "Lorry", wherever the word stands. A size can be broken over two lines of its cell; "Low loader" / "Cargo" can stand in another
   column. Unit "TRIP", the first alt=false, the others alt=true, no "quotedTotal" (a "Total" column beside one trip is none). Each price belongs
   to the lorry on its own printed line.
 - The trip of such a list: "origin" and "destination" are the town and the state, from the From and To columns, "From: … To: …" under the item or the
@@ -800,6 +800,7 @@ def read_saving(blob, name='', later=False, split=False):
         if mine and [l for l in mine['record'].get('lines') or [] if l.get('rate')]:
             return said(mine, False)
         raise
+    quote_lorry.name_the_lorry(got['record'], (own or {}).get('text') or ((mine or {}).get('record') or {}).get('_text') or '')      # 1D47: "Lorry RM 3,300" of a paper that says low loader
     return said(got, settled(got['record']) or bool(got.get('seen')))
 
 

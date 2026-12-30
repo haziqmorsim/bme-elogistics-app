@@ -141,8 +141,13 @@ def _same_lorry(want, have, band=0):
         return False
     # the length and the tonnes, where both write them; one of the two must be written by both. A 40 ft lorry is one class: "40 ft, below 22T", "20T 40ft", "40ft"
     wf, hf, wt, ht = want['feet'], have['feet'], want['tonnes'], have['tonnes']
-    if wf is not None and hf is not None and abs(hf - wf) > 1:
+    if wf is not None and hf is not None and abs(hf - wf) > (1 if max(wf, hf) >= 30 else 4):
         return False
+    # 1D47: the class of the lorry, whatever each haulier writes; a low loader, a crane and a container go by what is written
+    if not band and kind in ('', 'lorry', 'trailer', 'flatbed') and have['kind'] in ('', 'lorry', 'trailer', 'flatbed') and not want['container'] and not have['container']:
+        a, b = T.lorry_class(wf, wt), T.lorry_class(hf, ht)
+        if a and a == b:
+            return True
     if wt is not None and ht is not None and not wt <= ht <= wt + band and not (wf and hf and wf >= 40 and abs(ht - wt) <= 5):
         return False
     if (wf is not None or wt is not None) and not (wf is not None and hf is not None or wt is not None and ht is not None):

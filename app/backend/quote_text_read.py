@@ -5093,6 +5093,8 @@ def read(blob, name='', doc=None):
         said = scan_doubts(doc, rec, {(re.sub(r'\s+', ' ', str(l.get('description') or '')).strip()[:200], l.get('rate')) for l in raw.get('lines') or [] if l.get('_agrees')})
         if said:
             rec['unsure'] = said
+    import quote_lorry
+    quote_lorry.name_the_lorry(rec, doc.get('_words'))
     if scan and rec.get('quoteRef'):
         other = ref_doubt(doc, rec['quoteRef'])
         if other:

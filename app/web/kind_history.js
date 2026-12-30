@@ -30,7 +30,7 @@
   }
   const family = t => { try { return root.BMQuoteAligner ? root.BMQuoteAligner.family(t) || '' : ''; } catch (_) { return ''; } };
   /** what two suppliers call the same fee: its family and the size it is for, else its words */
-  const feeKey = p => { const Q = C(), size = Q ? (Q.boxesOf({ type: p.name, uom: p.uom }).join('/') || Q.vehicleOf({ type: p.name }, 'LORRY') || '') : '', f = family(p.name); return (f ? 'F:' + f : 'T:' + same(Q ? Q.feeName({ type: p.name }) : p.name)) + '|' + size; };
+  const feeKey = p => { const Q = C(), size = Q ? (Q.boxesOf({ type: p.name, uom: p.uom }).join('/') || (Q.lorryOf ? Q.lorryOf(p.name) : Q.vehicleOf({ type: p.name }, 'LORRY')) || '') : '', f = family(p.name); return (f ? 'F:' + f : 'T:' + same(Q ? Q.feeName({ type: p.name }) : p.name)) + '|' + size; };
   function fees(row, suppliers) {
     const G = new Map(); if (!kindOf(row)) return [];
     // 1D46: whose fee is whose, as Start a job finds it (fee_types.js)

@@ -2500,3 +2500,42 @@ def sure(rec, text):
     rows = [of(t) for t in str(text).split('\n') if not re.search(r'\b(?:total|jumlah|nett?|amount\s+due)\b', t, _F)]
     mine = [round(abs(l['rate']), 2) for l in rec['lines'] if l.get('rate')]
     return all(sum(1 for r in rows if v in r) <= mine.count(v) for v in said if v in mine)
+
+
+# 1D47 (asked) · "Lorry RM 3,300" of a paper whose words say low loader: the price is the low loader's
+_LOW_SAID = re.compile(r'\b(?:low(?:er)?|lo)\s*-?\s*(?:load(?:e?r|re)s?|loard?ers?|lowders?|bed(?:der)?s?)\b(?:\s*trailers?\b)?|\bL\s*/\s*(?:loaders?|bed)\b', _F)
+_NOT_ITS_PRICE = re.compile(r'\b(?:if|when|extra|additional|surcharge|exclud\w*|not\s+includ\w*|without|unless|subject|other\s+than|instead|terms?|conditions?|remarks?)\b', _F)
+_SIZE_BY = re.compile(r"(?P<t>\d{1,3}(?:\.\d)?)\s*-?\s*(?:tonners?|tonnes?|tons?|mt|t)\b|(?P<f>\d{2})\s*-?\s*(?:ft|feet|foot|['\u2019\u2032])", _F)
+_WAY_IN_NAME = re.compile(r'\s*[-,]?\s*\b(?:from|dari)\s*:.*$', _F | re.S)
+
+
+def name_the_lorry(rec, text):
+    """The one lorry price of a haulier's paper that names no lorry gets the one the paper speaks of: the low loader in the description, over the table or beside
+    "Vehicle"; and a name with the trip in it ("Transportation Charges From : … To : … a)") keeps the fee only. More than one price, or a paper that does not say: as it is."""
+    import quote_loads
+    if not isinstance(rec, dict) or rec.get('mode') not in ('Land', '', None):
+        return rec
+    lines = [l for l in rec.get('lines') or [] if isinstance(l, dict)]
+    for l in lines:
+        was = str(l.get('type') or '')
+        if rec.get('origin') and rec.get('destination') and re.search(r'\bfrom\s*:.*\bto\s*:', was, _F | re.S):
+            low = _LOW_SAID.search(was)
+            short = _WAY_IN_NAME.sub('', was).strip(' -,:') or 'Transportation charges'
+            l['type'] = short + (', low loader' if low and not _LOW_SAID.search(short) else '')
+        elif _LOW_SAID.search(was) and not _LOW.search(was):
+            l['type'] = _LOW_SAID.sub('low loader', was)          # "Lo-loader", "L/Loader", "Lower loader"
+            l['type'] = l['type'][:1].upper() + l['type'][1:]
+    main = [l for l in lines if (not l.get('cond') or l.get('cond') == 'tba') and quote_loads.vehicle_of({**l, 'cond': ''}) == ''
+            and re.search(r'transport|lorr|truck|trailer|haul|deliver|trip|charges?$', str(l.get('type') or ''), _F)]
+    if len(main) != 1 or any(quote_loads.vehicle_of({**l, 'cond': ''}) for l in lines if not l.get('cond')):
+        return rec
+    for s in str(text or '').split('\n'):
+        m = _LOW_SAID.search(s)
+        if not m or _NOT_ITS_PRICE.search(s):
+            continue
+        size = {k: v for x in _SIZE_BY.finditer(s) for k, v in x.groupdict().items() if v}
+        name = 'low loader' + (' ' + ', '.join(x for x in (size.get('t') and size['t'] + 'T', size.get('f') and size['f'] + 'ft') if x) if size else '')
+        was = str(main[0].get('type') or '').strip()
+        main[0]['type'] = name[0].upper() + name[1:] if re.fullmatch(r'(?:lorry|transport(?:ation)?|trucking)?(?:\s+charges?)?', was, _F) else f'{was}, {name}'
+        break
+    return rec

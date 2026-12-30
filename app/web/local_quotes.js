@@ -21,18 +21,35 @@
   }
   /** state(x): 'valid', 'soon', 'future', 'expired' or 'withdrawn' */
   function rows(list, state) {
-    const Q = C(), out = []; if (!Q) return out;
+    const Q = C(), all = []; if (!Q) return all;
     for (const x of list || []) {
+      const out = [];
       if (!(x.mode === 'Land' || !x.mode) || Q.kindOf(x) !== 'Lorry') continue; const st = state ? state(x) : 'valid';
       for (const r of Q.trips(x)) {
         const L = (r.lines || []).filter(l => l && String(l.type || '').trim()), car = l => Q.vehicleOf({ ...l, cond: '' }, 'LORRY'), open = l => !(num(l.rate) > 0) && (!l.cond || l.cond === 'tba');
         const main = L.filter(l => (!l.cond || l.cond === 'tba') && (num(l.rate) > 0 || open(l))), sized = main.filter(car), of = sized.length ? sized : main.filter(l => /^(haul|freight)$/.test(Q.bucketOf(l, r))).slice(0, 1);
         const plus = main.filter(l => !of.includes(l) && num(l.rate) > 0 && (!car(l))), extra = L.filter(l => l.cond && l.cond !== 'tba' && l.cond !== 'incl' && num(l.rate) > 0);
-        of.forEach((l, i) => { const v = car(l), z = sizeOf(l.type), load = v ? 'LORRY ' + v : ''; if (!z.f && !z.t && l.section) Object.assign(z, v ? sizeOf(l.section) : {});
-          out.push({ id: r.id + '#' + i, x, r, l, load, name: v, ...z, st, rate: num(l.rate), sst: l.sst ? num(x.sstPercent) : 0, plus, extra: extra.filter(e => isFor(e, load, z)) }); });
+        // 1D47: one price whose own words name no lorry: the lorry the paper speaks of ("Low loader" over the table, or in the cargo) is the one it is for
+        const told = of.length === 1 && !car(of[0]) ? only(L.filter(l => l !== of[0]), x, r) : '';
+        of.forEach((l, i) => { const own = car(l), v = own || told, z = sizeOf(own ? l.type : told || l.type); if (!z.f && !z.t && l.section) Object.assign(z, own ? sizeOf(l.section) : {}); if (/low loader/.test(v)) z.kind = 'low';
+          out.push({ id: r.id + '#' + i, x, r, l, load: v ? 'LORRY ' + v : '', raw: v ? 'LORRY ' + v : '', name: v, ...z, st, rate: num(l.rate), sst: l.sst ? num(x.sstPercent) : 0, plus, extra: extra.filter(e => isFor(e, v ? 'LORRY ' + v : '', z)) }); });
       }
+      all.push(...classed(out));
     }
-    return out;
+    // a low loader whose length one haulier leaves out goes with the only length the others write
+    const low = new Set(all.filter(w => /ft low loader$/.test(w.load)).map(w => w.load)); if (low.size === 1) for (const w of all) if (w.load === 'LORRY low loader') w.load = [...low][0];
+    return all;
+  }
+  /** the lorry the other lines or the cargo of the paper name, when it is one */
+  function only(L, x, r) {
+    const Q = C(), S = new Set(L.map(l => Q.vehicleOf({ ...l, cond: '' }, 'LORRY')).filter(Boolean)); if (S.size === 1) return [...S][0]; if (S.size) return '';
+    const said = [r.consignee, (x.cargo || {}).text, (x.cargo || {}).pkgs, x.notes].filter(Boolean).join(' | '); return LOW.test(said) && !/\b(?:if|extra|additional|exclud\w*|not\s+incl\w*|without|add(?:ed)?|surcharge)\b/i.test(said) ? 'low loader' : '';
+  }
+  /** 1D47 (asked): "20T, 40ft", "40 ft, below 22T" and "20T" are one lorry, the 20T; "24 ft, below 10T" and "10T, 24ft" the 10T. Unless one paper has two prices for it:
+   *  then each keeps its own size */
+  function classed(L) {
+    const Q = C(), n = new Map(); for (const w of L) { const c = w.load && !w.kind && !/ x /.test(w.load) && Q.lorryClass ? 'LORRY ' + Q.lorryClass(w.f, w.t) : w.load; w.cls = c === 'LORRY ' ? w.load : c; const k = w.r.id + '|' + w.cls; if (!n.has(k)) n.set(k, new Set()); n.get(k).add([w.f, w.t].join()); }
+    for (const w of L) w.load = !w.cls || n.get(w.r.id + '|' + w.cls).size < 2 ? w.cls : 'LORRY ' + [w.t ? w.t + 'T' : '', w.f ? w.f + 'ft' : ''].filter(Boolean).join(' '); return L;
   }
 
   /* ── what is typed ── */
@@ -48,6 +65,8 @@
   const asks = P => !!(P.f || P.t || P.n.length || P.kind);
   /** is it the lorry asked for: 40ft is "40 ft, below 22T" and "20T, 40ft"; 10T is "24 ft, below 10T" */
   function sizeOk(P, w) {
+    // 1D47: by the class: "20T" typed finds "40 ft, below 22T", "24ft" the 10T of every haulier
+    const Q = C(); if (!P.kind && !w.kind && !P.n.length && (P.f || P.t) && Q && Q.lorryClass && w.cls && w.cls === 'LORRY ' + Q.lorryClass(P.f, P.t)) return true;
     if (P.kind && w.kind !== P.kind) return false; if (P.f && w.f && P.f !== w.f || P.t && w.t && P.t !== w.t) return false; if ((P.f || P.t) && !(P.f && w.f === P.f || P.t && w.t === P.t)) return false;
     return P.n.every(v => String(w.t) === v || String(w.f || '').startsWith(v));
   }
@@ -65,15 +84,19 @@
     const best = at.reduce((m, w) => Math.max(m, w.n), 0), here = best >= 60 ? at.filter(w => w.n >= 60) : at;      // a place close by only when nothing goes there itself
     const got = asks(P) ? here.filter(w => sizeOk(P, w)) : here; return { P, rows: got.length ? got : here, near: asks(P) && !got.length && here.length > 0, place: here };
   }
-  const loadAt = w => (w.f >= 40 ? 100 + w.f : w.t || (w.f ? w.f / 2.4 : 999)) + (w.kind === 'low' ? 400 : w.kind === 'crane' ? 300 : 0);
+  const loadAt = w => (/^LORRY 4[05]ft/.test(w.load) || w.f >= 40 ? 100 + (w.f || 40) : parseFloat((/^LORRY (\d+(?:\.\d+)?)T/.exec(w.load || '') || [])[1]) || w.t || (w.f ? w.f / 2.4 : 999)) + (w.kind === 'low' ? 400 : w.kind === 'crane' ? 300 : 0);
+  /** 1D47: the lorry by its class: "20T", "10T", "Low loader 45ft" — the same name for every haulier; the words of the paper stand under it */
+  const title = w => { const v = /^LORRY (.+?) ?(low loader|crane)?$/.exec(w.load || ''); return !v ? '' : w.load === 'LORRY 40ft' ? '20T' : v[1] === 'low loader' ? 'Low loader' : v[1] === 'crane' ? 'Lorry crane' : (v[2] === 'low loader' ? 'Low loader ' : v[2] === 'crane' ? 'Lorry crane ' : '') + v[1]; };
   /** the lorry in words, as the paper means it: "40 ft lorry, below 22T" is "40ft, below 22T" */
   const lorry = w => { const s = String((w.l || {}).type || ''), up = BELOW.exec(s) || UPTO.exec(s), t = w.t ? (up && +up[1] === w.t ? 'below ' : '') + w.t + 'T' : ''; return ((w.kind === 'low' ? 'Low loader ' : w.kind === 'crane' ? 'Lorry crane ' : '') + [w.f ? w.f + 'ft' : '', t].filter(Boolean).join(', ')).trim() || 'Lorry'; };
+  // 1D47: one project to one place is one trip, also when one haulier writes "Boilermech, Subang" and the other "Klang / Subang Jaya": where each starts stands under its name
+  const ours = r => F() && F().ours && F().ours(r.origin) ? 1 : 0;
   function groups(list, key) {
     const G = new Map(); for (const w of list) { const k = key(w.r); if (!G.has(k)) G.set(k, { key: k, rows: [], n: 0 }); const g = G.get(k); g.rows.push(w); g.n = Math.max(g.n, w.n || 0); }
     for (const g of G.values()) {
       g.rows.sort((a, b) => loadAt(a) - loadAt(b) || (a.rate || 1e12) - (b.rate || 1e12)); const by = new Map(); for (const w of g.rows) if (w.rate && /valid|soon/.test(w.st) && !w.l.currency?.replace('MYR', '') && w.load) { const k = w.load + '|' + (w.l.uom || ''); if (!by.has(k)) by.set(k, []); by.get(k).push(w); }
-      for (const L of by.values()) if (new Set(L.map(w => w.x.supplier)).size > 1) { const low = Math.min(...L.map(w => w.rate)); for (const w of L) w.low = Math.abs(w.rate - low) < .005; }
-      g.r = g.rows.map(w => w.r).sort((a, b) => String(b.origin + b.destination).length - String(a.origin + a.destination).length)[0]; g.projects = [...new Set(g.rows.map(w => String(w.x.project || '').trim()).filter(Boolean))];
+      for (const L of by.values()) if (new Set(L.map(w => w.x.supplier)).size > 1) { const low = Math.min(...L.map(w => w.rate)); if (L.some(w => w.rate - low > .004)) for (const w of L) w.low = Math.abs(w.rate - low) < .005; }
+      g.r = g.rows.map(w => w.r).sort((a, b) => ours(b) - ours(a) || String(b.origin + b.destination).length - String(a.origin + a.destination).length)[0]; g.projects = [...new Set(g.rows.map(w => String(w.x.project || '').trim()).filter(Boolean))];
     }
     return [...G.values()].sort((a, b) => b.n - a.n || String(b.rows.reduce((m, w) => (w.x.createdAt || '') > m ? w.x.createdAt : m, '')).localeCompare(String(a.rows.reduce((m, w) => (w.x.createdAt || '') > m ? w.x.createdAt : m, ''))));
   }
@@ -85,7 +108,7 @@
     if (!pools[V.st] || !pools[V.st].length) V.st = 'valid'; if (!(V.more instanceof Set)) V.more = new Set();
     const nS = new Set(live.map(w => H.supKey(w.x.supplier))).size, head = `<section class="ql-head"><div><h2>Local Quotes</h2><p>${all.length ? `<b>${live.length}</b> lorry price${live.length === 1 ? '' : 's'} valid today from <b>${nS}</b> haulier${nS === 1 ? '' : 's'}. Type what you need and take the one price you want.` : 'The lorry prices of the hauliers inside Malaysia, each on a line of its own.'}</p></div><div class="ql-acts">${H.newBtn}${H.scanBtn}</div></section>`;
     if (!all.length) return head + `<section class="ql-list"><div class="ql-none"><span>No lorry quotation yet. Scan one: every lorry on it comes here with its own price.</span></div></section>`;
-    const got = { valid: find(live, V.q), future: find(later, V.q), ended: find(ended, V.q) }, R = got[V.st], sizes = new Map(); for (const w of R.place) if (w.load) { const s = sizes.get(w.load) || { load: w.load, n: 0, at: loadAt(w), name: H.loadName(w.load) }; s.n++; sizes.set(w.load, s); }
+    const got = { valid: find(live, V.q), future: find(later, V.q), ended: find(ended, V.q) }, R = got[V.st], sizes = new Map(); for (const w of R.place) if (w.load) { const s = sizes.get(w.load) || { load: w.load, n: 0, at: loadAt(w), name: title(w) }; s.n++; sizes.set(w.load, s); }
     if (V.size && !sizes.has(V.size)) V.size = ''; const ofSize = r => V.size ? r.place.filter(w => w.load === V.size) : r.near ? [] : r.rows, list = V.size ? R.place.filter(w => w.load === V.size) : R.rows, G = groups(list, H.tripKey), P = UI.pageOf(G, S.at, PER); S.at = P.at;
     const chips = [...sizes.values()].sort((a, b) => a.at - b.at), typed = asks(R.P), count = k => k === V.st ? list.length : ofSize(got[k]).length;
     const tools = `<section class="ql-tools open ql-loctools" role="search"><label class="ql-f"><span>Project number or place, and the lorry</span><input type="search" data-locq value="${esc(V.q)}" placeholder="e.g. PB0958 40ft, or Kulim 10T" aria-label="Find a lorry price" autocomplete="off"></label>
@@ -113,7 +136,7 @@
     const open = sizes.size === 1, n = new Set(g.rows.map(w => H.supKey(w.x.supplier))).size;
     const body = [...sizes].map(([k, L]) => {
       const id = g.key + '|' + k, on = open || V.more.has(id), first = L[0], can = w => w.rate && first.rate && w.l.uom === first.l.uom && foreign(w.l) === foreign(first.l), rest = L.length - 1;
-      return L.slice(0, on ? L.length : 1).map((w, i) => row(w, H, one, { sub: i > 0, more: i || open || !rest ? '' : `<button type="button" class="ql-link" data-locmore="${esc(id)}" aria-expanded="${on}">${on ? 'Show the first only' : `${rest} more price${rest === 1 ? '' : 's'}`}</button>`, over: i && can(w) ? w.rate - first.rate : null })).join('');
+      return L.slice(0, on ? L.length : 1).map((w, i) => row(w, H, one, { sub: i > 0, from: words(w.r.origin) !== words(g.r.origin) ? words(w.r.origin) : '', more: i || open || !rest ? '' : `<button type="button" class="ql-link" data-locmore="${esc(id)}" aria-expanded="${on}">${on ? 'Show the first only' : `${rest} more price${rest === 1 ? '' : 's'}`}</button>`, over: i && can(w) ? w.rate - first.rate : null })).join('');
     }).join('');
     // what is charged only when it happens: said once for each haulier, not beside every lorry
     const extra = new Map(); for (const w of g.rows) for (const e of w.extra) { const s = H.short(w.x.supplier); if (!extra.has(s)) extra.set(s, new Map()); extra.get(s).set(words(e.type).toLowerCase().replace(/\(s\)|\blorr(?:y|ies)\b|\bcharges?\b/g, '').replace(/below|under|up to/g, '<').replace(/[^a-z0-9<]/g, '') + '|' + num(e.rate), e); }
@@ -121,15 +144,15 @@
     return `<section class="ql-list ql-loc" aria-label="${esc(g.r.origin)} to ${esc(g.r.destination)}"><header class="ql-loch"><h3>${esc(g.r.origin)} → ${esc(g.r.destination)}</h3><p>${[...pj.map(v => `<b class="pj">${esc(v)}</b>`), ...(g.r.consignee ? [`<span>${esc(g.r.consignee)}</span>`] : []), ...(g.rows[0].say ? [`<span>${esc(g.rows[0].say)}</span>`] : []), `<span>${n} haulier${n === 1 ? '' : 's'}</span>`].join('')}</p></header>${body}${foot ? `<div class="ql-locx"><span>Only if needed</span><ul>${foot}</ul></div>` : ''}</section>`;
   }
   function row(w, H, one, o) {
-    const { esc, rm } = H, { x, l } = w, cur = foreign(l), off = /expired|withdrawn/.test(w.st), name = lorry(w), said = words(l.type), doc = H.docLink(x);
-    // the words of the paper, only when they say more than the name does
-    const rest = said.toLowerCase().replace(/\d+(?:\.\d+)?\s*-?\s*(?:tonners?|tonnes?|tons?|mt|t|ft|feet|foot|footer)\b|['\u2019\u2032]/g, ' ').replace(/\b(?:transportation|transport|charges?|lorry|lori|truck|trucking|haulage|cargo|trailer|crane|low|loader|bed|below|under|up|to|and|or|by|per|trip)\b/g, ' ').replace(/[^a-z0-9]+/g, ''), small = rest.length > 2 && w.name ? said : '';
-    return `<div class="ql-tr${off ? ' ql-off' : ''}${o.sub ? ' sub' : ''}" data-go data-locopen="${esc(x.id)}" data-load="${esc(w.load)}"><span class="d">${o.sub ? '' : drawing(w)}</span><span class="z"><button type="button" class="ql-name" data-locopen="${esc(x.id)}" data-load="${esc(w.load)}" title="Open the quotation">${esc(w.name || w.f || w.t || w.kind ? name : said || name)}</button>${small ? `<small class="b">${esc(small)}</small>` : ''}</span>
+    const { esc, rm } = H, { x, l } = w, cur = foreign(l), off = /expired|withdrawn/.test(w.st), name = title(w) || lorry(w), said = words(l.type), doc = H.docLink(x);
+    // the words of the paper under the name, when they are other words
+    const plain = v => words(v).toLowerCase().replace(/^(?:transportation|transport|lorry|lori|trucking|haulage)\b[\s,:-]*/, '').replace(/\blorry\b/g, '').replace(/feet|foot/g, 'ft').replace(/tonner|tonnes?|tons?/g, 't').replace(/[^a-z0-9]/g, ''), small = said && plain(said) && plain(said) !== plain(name) ? words(said.replace(/^(?:transportation|transport)\b[\s,:-]*(?=\S)/i, '').replace(/\s+,/g, ',')).replace(/^./, c => c.toUpperCase()) : '';
+    return `<div class="ql-tr${off ? ' ql-off' : ''}${o.sub ? ' sub' : ''}" data-go data-locopen="${esc(x.id)}" data-load="${esc(w.raw)}"><span class="d">${o.sub ? '' : drawing(w)}</span><span class="z"><button type="button" class="ql-name" data-locopen="${esc(x.id)}" data-load="${esc(w.raw)}" title="Open the quotation">${esc(w.name || w.f || w.t || w.kind ? name : said || name)}</button>${small ? `<small class="b">${esc(small)}</small>` : ''}</span>
       <span class="p">${w.rate ? `<b>${rm(w.rate, cur)}</b>${w.low ? ' <em class="ql-lowest">Lowest</em>' : ''}${o.over > .004 ? ` <em class="ql-over">+${rm(o.over, cur)}</em>` : ''}${o.more}<small class="b">${UNIT[l.uom] || 'per trip'}${w.sst && !cur ? `, <span class="nb">${rm(w.rate * (1 + w.sst / 100))} with SST</span>` : ''}</small>` : '<span class="ql-off">To be advised</span>'}${w.plus.length ? `<small class="b plus">Also charged: ${w.plus.map(e => `${esc(words(e.type))} <span class="nb">${rm(num(e.rate), foreign(e))}</span>`).join(', ')}</small>` : ''}</span>
-      <span class="s"><b>${esc(H.short(x.supplier))}</b><small class="b">${esc([x.quoteRef || x.recordNo, one ? '' : H.pjName(x.project || '')].filter(Boolean).join(', '))}${doc ? ` ${doc}` : ''}</small></span>
+      <span class="s"><b>${esc(H.short(x.supplier))}</b><small class="b">${esc([x.quoteRef || x.recordNo, one ? '' : H.pjName(x.project || '')].filter(Boolean).join(', '))}${doc ? ` ${doc}` : ''}</small>${o.from ? `<small class="b">from ${esc(o.from)}</small>` : ''}</span>
       <span class="v"><span class="ql-pill t-${{ valid: 'ok', soon: 'soon', future: 'later', expired: 'end' }[w.st] || 'none'}">${esc(H.stWords(x).replace(' \u00b7 ', ', '))}</span></span>
       <span class="g">${w.rate && !off && H.canJob ? `<button type="button" class="ql-btn sm" data-locjob="${esc(w.id)}" title="A job with this lorry and its price only">Start a job</button>` : ''}</span></div>`;
   }
-  root.BMLocalQuotes = { rows, read, find, groups, page, lorry, sizeOk };
+  root.BMLocalQuotes = { rows, read, find, groups, page, lorry, title, drawing, loadAt, sizeOk };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.BMLocalQuotes;
 })(typeof window !== 'undefined' ? window : globalThis);

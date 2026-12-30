@@ -235,12 +235,15 @@ function score(line,row,aliases,dir){
   const same=FT()?FT().sameFee(line.description,row.name):null;
   if(same==='')return {score:0,kind:'weak',why:'Another fee: '+(FT().label(line.description)||'')};
   if(same==='extra')return {score:.3,kind:'weak',why:'Charged beside this fee'};
+  // 1D47: the price of a 10T lorry never fills the row of the 40ft one; "20T, 40ft" and "40 ft, below 22T" are one lorry
+  const QC=root.BMQuoteCalc,road=(same==='same'||same==='related')&&QC&&QC.sameLorry?QC.sameLorry(line.description,row.name):null;
+  if(road===false)return {score:0,kind:'weak',why:'Another lorry'};
   // 1C23: a Miri destination charge never fills a Port Klang (origin) row — and the other way round
   const ls=lineSide(line,dir);if(ls&&!ANY_SIDE.has(fa)){const rs=rowSide(row,dir)||(dir==='Import'?'dest':'');if(rs!==ls&&(ls==='dest'||rs==='dest'))return {score:0,kind:'weak',why:ls==='dest'?'Destination charge — this row is not a destination row':'Origin charge — this row is a destination row'}}
   if(same==='same'){s+=.55;why.push(FT().label(row.name))}
   else if(fa&&fb){if(fa===fb){s+=.55;why.push(FAMILY_LABEL[fa]||fa)}else s-=.35}
   const sim=similarity(line.description,rt);s+=.45*sim;if(sim>=.5)why.push('similar wording');
-  if(same==='same'&&s<.7)s=.7;
+  if(same==='same'&&s<.7)s=.7;if(road&&s<.9)s=.9;
   const ea=equip(line.description+' '+(line.uom||'')),eb=equip(rt);
   if(ea.containers.size&&eb.containers.size){const both=[...ea.containers].some(c=>eb.containers.has(c));s+=both?.08:-.3;if(!both)why.push('different container')}
   if(ea.lcl!==eb.lcl&&(ea.lcl||eb.lcl)&&(ea.containers.size||eb.containers.size))s-=.12;
@@ -250,7 +253,7 @@ function score(line,row,aliases,dir){
     if(hit){s+=.12;place=1;why.push('same place')}else if(pl.size||/\bto\s*:?\s+[A-Z]|[a-z)]\s+[-–]\s+[A-Z]/.test(ltxt)){s-=.22;why.push('different place')}}
   // same family but hardly any shared wording: a reviewer should look at it
   if(same!=='same'&&fa&&fa===fb&&sim<.12&&!place&&s>=.55)s=.54;
-  if(same==='related')s=Math.max(.5,Math.min(.74,s));   // a bundle, or a part of one: looked at first
+  if(same==='related'&&!road)s=Math.max(.5,Math.min(.74,s));   // a bundle, or a part of one: looked at first
   s=Math.max(0,Math.min(.97,s));
   return {score:s,kind:s>=.8?'strong':s>=.55?'good':s>=.38?'check':'weak',why:why.join(' · ')}}
 function assign(lines,rows,aliases,dir){

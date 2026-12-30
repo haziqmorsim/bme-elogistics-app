@@ -183,6 +183,18 @@ class Papers(unittest.TestCase):
         r = read([[(60, 'LORRY RATES FROM RAWANG')], None, [(150, 'Area'), (300, '10T'), (350, '5T'), (400, '1 ton'), (450, '40FT')], None, [(80, 'Example Mill, Nibong Tebal'), (300, '1,800.00 1,440.00 990.00 2,520.00')], None, [(80, 'Kulim'), (300, '1,200.00'), (350, '960.00'), (400, '660.00'), (450, '1,680.00')]])
         self.assertEqual([x[1:] for x in prices(r)], [('Nibong Tebal', c, v) for c, v in (('10T', 1800.0), ('5T', 1440.0), ('1T', 990.0), ('40ft', 2520.0))] + [('Kulim', c, v) for c, v in (('10T', 1200.0), ('5T', 960.0), ('1T', 660.0), ('40ft', 1680.0))])
 
+    def test_the_low_loader_is_called_one(self):
+        """1D47: a price beside "Lorry", and a paper that says low loader: in the description, over the table, by another spelling"""
+        head = [[(60, 'No.'), (160, 'Description'), (300, 'Type of'), (370, 'Qty.'), (410, 'Unit'), (450, 'Unit Rate'), (520, 'Total (RM)')], [(300, 'Lorry'), (450, '(RM)')], None]
+        form = lambda size, desc='Transportation Charges': [*head, [(60, '1'), (75, desc)], [(75, 'From : Boilermech Sdn Bhd')], [(75, 'To : Kilang Sawit Example')], None,
+                                                            [(60, 'a)'), (300, size), (370, '1'), (410, 'Trip'), (450, '3,300.00'), (520, '3,300.00')], None, [(75, 'Remark:')], [(75, 'Validity : 30 days')]]
+        for rows in (form('Low loader'), form('LOWBED'), form('Lorry', 'Low loader transportation'), form('', 'Transportation Charges - Low Loader'), [[(60, 'RE : QUOTATION FOR LOW LOADER')], None, *form('')], form('L/Loader'), form('Lo-loader')):
+            for r in (read(rows), read_scan(rows)):
+                self.assertEqual([(L.vehicle_of(l), l['rate']) for l in r['lines']], [('low loader', 3300.0)], rows)
+                self.assertFalse(re.search('From|Kilang', r['lines'][0]['type']), r['lines'][0]['type'])
+        r = read([[(60, 'Low loader: not included')], None, *form('Lorry')])
+        self.assertEqual([L.vehicle_of(l) for l in r['lines']], [''])
+
     def test_two_lorries_together_are_not_one(self):
         r = read([[(60, 'Transport from Subang to Example Mill, Kulim, Kedah')], None, [(60, 'Option 1'), (140, '40ft trailer'), (400, 'RM 2,300.00')], [(60, 'Option 2'), (140, '2 x 10 ton lorry'), (400, 'RM 2,600.00')]])
         self.assertEqual([(l['type'], l['rate'], L.vehicle_of(l)) for l in r['lines']], [('40ft trailer', 2300.0, '40ft'), ('2 x 10 ton lorry', 2600.0, '2 x 10T')])
