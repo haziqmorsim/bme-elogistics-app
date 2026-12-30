@@ -64,6 +64,7 @@ _KINDS = [
     ('reefer', r'\breefer\b|\brefrigerated\b|\bchiller\s*(?:lorry|truck)\b', 'refrigerated'),
     ('primemover', r'\bprime\s*-?\s*mover\b|\btractor\s*head\b|\bhaulier\b', 'prime mover'),
     ('highfence', r'\bhigh\s*-?\s*(?:fence[ds]?|side[ds]?|sided)\b|\bpagar\s*tinggi\b', 'high fence lorry'),   # 1C59
+    ('platform', r'\bplatforms?\b', 'platform'),
     ('flatbed', r'\bflat\s*-?\s*bed\b|\bflatbed\b|\bflat\s*deck\b|\bopen\s*(?:trailer|deck)\b', 'flatbed'),
     ('trailer', r'\b(?:semi[\s-]*)?trailer\b|\bextendable\b', 'trailer'),
     ('van', r'\bvan\b', 'van'),
@@ -135,6 +136,8 @@ def lorry_class(feet, tonnes):
 
 def _same_kind(a, b):
     if a == b:
+        return 0
+    if {a, b} == {'platform', 'flatbed'}:
         return 0
     if a == 'highfence':
         return None                # 1C59: a high fence lorry asked — an open lorry or a flatbed is not it

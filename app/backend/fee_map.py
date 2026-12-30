@@ -305,8 +305,8 @@ def classify(text):
                 containers.add(k)
     vehicle = []
     for name, rx in (('LOW_LOADER', r'\bLOW(?:ER)?\s*-?\s*(?:LOADER|BED|BOY)|\bLO\s*-\s*(?:LOADER|BED)|\bL\s*/\s*LOADER|·\s*LL\s*/'), ('SELF_LOADER', r'\bSELF\s*-?\s*LOADER|\bTILT\s*-?\s*(?:TRAY|BED)'),
-                     ('SIDE_LOADER', r'\bSIDE\s*-?\s*(?:LOADER|LIFTER)' if not containers else r'(?!)'), ('TIPPER', r'\bTIPPER|\bDUMP\s+TRUCK'), ('FLATBED', r'\bFLAT\s*-?\s*BED'),
-                     ('TRAILER', r'\bTRAILER|\bPLATFORM\b'), ('PRIME_MOVER', r'\bPRIME\s+MOVER'),
+                     ('SIDE_LOADER', r'\bSIDE\s*-?\s*(?:LOADER|LIFTER)' if not containers else r'(?!)'), ('TIPPER', r'\bTIPPER|\bDUMP\s+TRUCK'), ('PLATFORM', r'\bPLATFORM\b'), ('FLATBED', r'\bFLAT\s*-?\s*BED'),
+                     ('TRAILER', r'\bTRAILER'), ('PRIME_MOVER', r'\bPRIME\s+MOVER'),
                      ('DOUBLE_AXLE', r'\bDOUBLE\s+AXLE'), ('LORRY_CRANE', r'\bLORRY\s+CRANE'), ('LORRY', r'\bLORR(?:Y|IES)\b|\bTRUCK\b')):
         if re.search(rx, s):
             vehicle.append(name)

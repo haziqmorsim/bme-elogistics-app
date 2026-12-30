@@ -119,3 +119,28 @@ html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body .xl-foot .xl-tot
 .qx-hold[hidden]{display:none}.qx-hold b{color:var(--c-ink)}
 .qx-hold.back{border-color:#e6c88f;background:var(--c-warnSoft);color:var(--c-ink2);overflow-wrap:anywhere}
 @media print{.qx-hold{display:none}}
+/* 1D55 · the stops on the way of a Local job: Start a job and the job page */
+.js-box{grid-column:1/-1;display:grid;gap:10px;margin:0;min-width:0}
+.qs-wrap>.js-box{margin:12px 0 2px}
+.js-box .js-row{display:flex;align-items:flex-end;gap:10px;min-width:0}
+.js-box .js-row label{flex:1 1 auto;min-width:0;max-width:560px;display:grid;gap:5px;font-size:13px;font-weight:600}
+.js-box .js-row input{width:100%;min-width:0;box-sizing:border-box}
+.js-box .js-adds{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-size:13.5px}
+.js-box .js-adds>span:empty{display:none}
+html body .js-box button.js-add,html body .js-box button.js-pick,html body .js-box button.js-del{width:auto;min-height:36px;margin:0;padding:6px 13px;border:1px solid #b9c7e4;border-radius:9px;background:#fff;box-shadow:none;color:#1f4fb5;font:inherit;font-size:13.5px;font-weight:600;cursor:pointer}
+html body .js-box button.js-del{flex:none;min-height:40px;color:#46536b}
+html body .js-box button.js-pick{flex:none;min-height:40px}
+html body .js-box button:is(.js-add,.js-pick,.js-del):hover{border-color:#2456c7;background:#f2f6ff}
+html[data-theme="dark"] body .js-box button:is(.js-add,.js-pick){border-color:#3d5488;background:#17233b;color:#a9c4ff}
+html[data-theme="dark"] body .js-box button.js-del{border-color:#3d5488;background:#17233b;color:#c3cde0}
+html[data-theme="dark"] body .js-box button:is(.js-add,.js-pick,.js-del):hover{border-color:#7da2f2;background:#1d2c4b}
+@media (max-width:560px){.js-box .js-row{flex-wrap:wrap}.js-box .js-row label{flex:1 1 100%;max-width:none}.js-box .js-row button{flex:1 1 0!important}}
+/* 1D55 · the supplier chosen for a Local job, as the manager sees it */
+#approvalPanel .pk-said{display:grid;justify-items:start;gap:5px;padding:12px 14px;border:1px solid #c5d3ee;border-radius:10px;background:#f5f8ff;color:#1b2a44;overflow-wrap:anywhere}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body #quoteEditor #approvalPanel :is(.pk-said,#pickSupplierBox,.ap-field>label,.qx-final-why)[hidden]{display:none!important}
+#approvalPanel .pk-said b{font-size:16px;font-weight:700}
+#approvalPanel .pk-said span{font-size:13.5px;line-height:1.5;color:#46536b}
+html body #quoteEditor #approvalPanel .pk-said button.pk-more.pk-more{min-height:0!important;margin:2px 0 0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;color:#1f4fb5!important;font-size:13.5px!important;font-weight:600!important;text-decoration:none!important}
+html[data-theme="dark"] #approvalPanel .pk-said{border-color:#3d5488;background:#17233b;color:#e6ecf8}
+html[data-theme="dark"] #approvalPanel .pk-said span{color:#b3c0d6}
+html[data-theme="dark"] body #quoteEditor #approvalPanel .pk-said button.pk-more.pk-more{color:#9dbdff!important}

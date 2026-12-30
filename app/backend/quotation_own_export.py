@@ -16,7 +16,7 @@ SERVICES = ('Fumigation', 'Insurance', 'Lorry transport', 'Other service')
 _TOTALS = {'SUBTOTAL (MYR)': 'sub', 'DISCOUNT (MYR)': 'discount', 'NET (MYR)': 'net', 'SST BASE (MYR)': 'base',
            'SST (%)': 'percent', 'SST AMOUNT (MYR)': 'sst', 'GRAND TOTAL (MYR)': 'grand'}
 _LEFT = {'project no./po no.': 'project', 'customer': 'customer', 'shipper': 'customer', 'deliver to': 'customer', 'site': 'site',
-         'pick up from': 'pickupCompany', 'origin': 'origin', 'destination': 'destination', 'term': 'term',
+         'pick up from': 'pickupCompany', 'stops on the way': 'via', 'origin': 'origin', 'destination': 'destination', 'term': 'term',
          'delivery date': 'deliveryDate', 'requested by': 'requestedBy'}
 _RIGHT = {'job no.': 'jobNo', 'date': 'date', 'cbm / m³': 'cbm', 'lorry': 'lorry', 'weight / kg': 'weight', 'cargo': 'cargo',
           'no. of trips': 'trips', 'prices valid': 'valid'}
@@ -59,6 +59,8 @@ def read(wsv, wsf, file_name):
                 meta[key] = _day(val(r, at)) or _t(val(r, at)) if key in ('date', 'deliveryDate') else _t(val(r, at))
             elif key:
                 seen[lab] = True
+    if meta.get('via'):   # 1D55: "Pick up: Example Works, Kapar; Drop off: …"
+        meta['via'] = [{'kind': 'drop' if a.lower().startswith('drop') else 'pick', 'place': b.strip()[:160]} for a, b in re.findall(r'(Pick up|Drop off):\s*([^;]+)', meta['via'], re.I)][:8]
     m = re.fullmatch(r'(?:(\S+)\s+[–-]\s+(\S+)|until\s+(\S+)|from\s+(\S+))', meta.pop('valid', '') or '')
     if m:
         meta['validFrom'], meta['validUntil'] = _day(m.group(1) or m.group(4)), _day(m.group(2) or m.group(3))

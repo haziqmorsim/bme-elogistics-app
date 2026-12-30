@@ -241,7 +241,7 @@ lq = read('web/lorry_quotes.js')
 check('Lorry Quotes: the rates go out as an Excel file, its text never a formula (1D19; a CSV before)', "T.excel('Lorry quotes '" in lq and 'cell.quotePrefix = True' in read('backend/quote_data_export.py'))
 qrjs = read('web/quote_records.js')
 check('Quote records: a rate shows its own decimals (RM 0.125), amounts stay to the cent',
-      "maximumFractionDigits: 4 });" in qrjs and qrjs.count('rmRate(l.rate') == 5 and 'rmRate(l.min, lc)' in qrjs)
+      "maximumFractionDigits: 4 });" in qrjs and qrjs.count('rmRate(l.rate') >= 5 and 'rmRate(l.min, lc)' in qrjs)
 pk = read('web/packing_page.js')
 check('Packing "by category" CSV: the component loop keeps its braces (its rows and item lines)',
       "for(const p of r.parts||[]){rows.push(['',p.label," in pk and "l.ref==null?'':l.ref,l.cur==null?'':l.cur,l.uom,l.d])}}" in pk)

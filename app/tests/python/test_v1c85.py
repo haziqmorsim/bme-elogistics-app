@@ -40,7 +40,7 @@ for f in ('web/quote_records.js', 'web/quote_records.css', 'web/quote_record_cal
     check('English only: ' + f, not re.search('[㐀-鿿]', read(f)))
 check('the job page loads the calculator before the route quotes, and the new files', 0 < wbh.index('src="quote_record_calc.js?v=1C85"') < wbh.index('src="job_lorry_pick.js?v=1C85"')
       and all(re.search(re.escape(f) + r'\?v=1C8[5-9]', wbh) for f in ('quotation_workbench.js', 'job_analysis.js', 'job_analysis.css', 'quotation_templates.css')))
-check('Quote records loads the diff and the calculator before itself', "...(window.BMQuoteDiff?[]:['quote_diff.js']),...(window.BMQuoteCalc?[]:['quote_record_calc.js']),...(window.BMQuoteSame?[]:['quote_same.js']),...(window.BMProject?[]:['project_no.js']),...(window.BMQuoteData?[]:['quote_data_tools.js']),...(window.BMPick?[]:['bm_pick.js']),...(window.BMQuoteUI?[]:['quote_data_ui.js']),...(window.BMQuoteFind?[]:['quote_find.js']),...(window.BMLocalQuotes?[]:['local_quotes.js']),'quote_records.js'" in rv)
+check('Quote records loads the diff and the calculator before itself', "...(window.BMQuoteDiff?[]:['quote_diff.js']),...(window.BMQuoteCalc?[]:['quote_record_calc.js']),...(window.BMQuoteSame?[]:['quote_same.js']),...(window.BMProject?[]:['project_no.js']),...(window.BMQuoteData?[]:['quote_data_tools.js']),...(window.BMPick?[]:['bm_pick.js']),...(window.BMQuoteUI?[]:['quote_data_ui.js']),...(window.BMQuoteFind?[]:['quote_find.js']),...(window.BMLocalQuotes?[]:['local_quotes.js']),...(window.BMQuoteSwap?[]:['quote_swap.js']),'quote_records.js'" in rv)
 check('the hub loads the new menu', all(re.search(re.escape(f) + r'\?v=1C8[5-9]', idx) for f in ('left_nav.js', 'bm_phone_bar.js', 'lorry_view.js', 'request_view.js', 'bm_notify.js')))
 
 # ── "Quote Data" in the menu, Quote records first ──────────────────────────────────────────────────────────
@@ -75,7 +75,7 @@ check('a phone: the form never wider than the screen', '.qr-app .qr-fees,.qr-app
 
 # ── a conflict: replace with a reason, rate by rate ────────────────────────────────────────────────────────
 check('the same supplier on the same route: shown while filling in, asked on saving', 'function conflictsOf(f)' in qr and 'class="qr-conflict"' in qr
-      and 'if (!f.id && asNew !== true) { const c = conflictsOf(f), old = f.replaceOf' in qr and 'if (c.length) { repOpen(f, c); return; } }' in qr)
+      and 'if (!f.id && asNew !== true) { const c = conflictsOf(f).filter(x => !inSwap.has(x.id)), old = f.replaceOf' in qr and 'if (c.length) { repOpen(f, c); return; } }' in qr)
 check('the review: each fee beside the one it replaces (up, down, unchanged, new, left out), the whole quotation before and after, the reason required',
       'Overwrite ${esc(x.recordNo)} with the new quotation?' in qr and 'D.diff(x.lines, g.lines)' in qr and 'D.chips(sum)' in qr and 'qr-mtot' in qr
       and 'Why is it replaced?' in qr and 'data-rep="go"' in qr and 'data-rep="keep"' in qr and '/replace`' in qr)
@@ -164,7 +164,7 @@ check('Q2612-01 is a quote record, not a job; J2612-01 is the job', JN.stored('Q
 qr = read('web/quote_records.js')
 check('quote records are not reviewed any more (no block, no badge, no "Not reviewed" in Start a job)', 'BMReview.block(x' not in qr and 'BMReview.badge(x)' not in qr
       and "const revTag=s=>'';" in read('web/job_lorry_pick.js') and 'data-lqp-review=' not in read('web/job_lorry_pick.js'))
-check('a quote record can be deleted for good, asked on the page', 'data-qa="delask"' in qr and 'Delete ${esc(x.recordNo)} for good?' in qr and '/delete`' in qr
+check('a quote record can be deleted , asked on the page', 'data-qa="delask"' in qr and 'Delete ${esc(x.recordNo)}?' in qr and '/delete`' in qr
       and "dm=re.fullmatch(r'/api/quote-records/([a-fA-F0-9-]{36})/delete',url)" in srv)
 check('the validity: its words stand beside the bar, never in it', '<span class="qr-cx-dates">' in qr and 'function vShort(x)' in qr)
 check('the reader shows what adds up and what it corrected', 'qr-aicheck' in qr and 'Corrected while reading' in qr and 'Valid until counted' in qr)

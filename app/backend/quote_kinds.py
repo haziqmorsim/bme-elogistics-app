@@ -86,7 +86,7 @@ W_HAUL = re.compile(r'transport|haulage|lorry|lorries|truck|trailer|flatbed|low\
                     r'|tipper|wheeler|\b\d{1,2}\s*-?\s*(t|ton|tonne)s?\b.*\b(lorry|truck)|crane|forklift|rigg|lifting|hiab|mobili[sz]|demobili[sz]'
                     r'|manpower|man\s*power|labou?r|worker|unload|offload|loading|escort\s+vehicle|waiting|standby|toll|overnight|pengangkutan|\blori\b'
                     r'|\btrak\b|treler|hantar|penghantaran|memunggah|punggah|\bmuat\b|pekerja|buruh|menunggu|\btol\b|kren'
-                    r'|low(?:er)?\s*-?\s*(?:bed|boy|loader)|\blo\s*-\s*(?:bed|loader)|\bl\s*/\s*loader|\bvans?\b|(?:step|drop)\s*-?\s*deck|self\s*-?\s*loader|side\s*-?\s*(?:loader|lifter)|tilt\s*-?\s*(?:tray|bed)|car\s*carrier|curtain\s*-?\s*sid|multi\s*-?\s*axle|\btanker\s*\d|flat\s*-?\s*bed', _F)
+                    r'|low(?:er)?\s*-?\s*(?:bed|boy|loader)|\blo\s*-\s*(?:bed|loader)|\bl\s*/\s*loader|\bvans?\b|(?:step|drop)\s*-?\s*deck|self\s*-?\s*loader|side\s*-?\s*(?:loader|lifter)|tilt\s*-?\s*(?:tray|bed)|car\s*carrier|curtain\s*-?\s*sid|multi\s*-?\s*axle|\btanker\s*\d|flat\s*-?\s*bed|\bplatform\s*(?:lorr|truck|trailer|\d)|^\s*platform\b|\d\s*(?:t|ft|ton)\s*platform', _F)
 W_DOCS = re.compile(r'custom|kastam|declar|pengisytiharan|borang|document|dokumen|permit|lesen|licen[cs]e|\bk[1-9]\b|smk|forwarding|agency|ejen|miti'
                     r'|micci|sirim|endorse|cpc|certificate|sijil|\bcoo\b|form\s+[a-z]\b|\bb\s*/\s*l\b|bill\s+of\s+lading|way\s*bill|\bawb\b|\bd\s*/\s*o\b'
                     r'|delivery\s+order|\bedi\b|manifest|telex|courier|duty|duti|cukai|\btax\b|\bc\s*/\s*o\b|\bhs\s+code\b|late\s+(doc\w*\s+)?submission', _F)

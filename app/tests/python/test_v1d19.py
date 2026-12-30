@@ -115,7 +115,7 @@ check('several quotations, one after another, in both pages', 'data-qscan multip
 check('a file dropped on Quote records is taken', "host.addEventListener('drop'" in page and "host.addEventListener('dragover'" in page)
 guard = read('web/bm_big_upload.js')
 check('… and one dropped beside a box does nothing, on every page', "window.addEventListener('drop', stray)" in guard and 'e.defaultPrevented' in guard and 'input[type="file"]' in guard)
-check('the shared tools load before both pages', "['local_quotes.js']),'quote_records.js'" in view and view.index('quote_data_tools.js') < view.index("'quote_data_ui.js'") and lview.count('quote_data_tools.js') >= 2 and lview.count("'quote_data_ui.js'") >= 2)
+check('the shared tools load before both pages', "['quote_swap.js']),'quote_records.js'" in view and view.index("'local_quotes.js'") < view.index("'quote_swap.js'") and view.index('quote_data_tools.js') < view.index("'quote_data_ui.js'") and lview.count('quote_data_tools.js') >= 2 and lview.count("'quote_data_ui.js'") >= 2)
 check('the page opened again stays on its tab', "lastTab()==='asked'?asked():(window.BMRequestView" in lview and 'else tabNow()}' in lview)
 check('a job’s trip opens Plan a trip', "if(msg.plan){S.plan.from=" in lorry and "openPage({p:'plan'})" in lorry)
 check('the comparison of a route has every quotation of today, whatever the list is filtered to', 'const comparisons = once(r => cxGroups(r));' in page and 'const GG = comparisons(r)' in page)

@@ -56,6 +56,6 @@
     for (const L of by.values()) { L.sort((a, b) => when(a) < when(b) ? -1 : 1); L.forEach((x, i) => { for (let j = 0; j < i; j++) { const k = of(x, L[j]); if ((k === 'file' || k === 'same') && !out.has(L[j].id)) { out.set(x.id, { x: L[j], k }); break; } } }); }
     return out;
   }
-  root.BMQuoteSame = { of, among, twins, alike };
+  root.BMQuoteSame = { of, among, twins, alike, near };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.BMQuoteSame;
 })(typeof window !== 'undefined' ? window : globalThis);

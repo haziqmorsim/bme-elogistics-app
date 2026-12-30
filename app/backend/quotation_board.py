@@ -89,6 +89,7 @@ def decision_action(doc_id,action,credential='',signature='',reason='',supplier_
             if previous not in ('Manager Review','COO Review','Manager Approved') and not (previous=='Preparing' and approver):
                 raise ValueError('Send the job to the manager before approving it')
             suppliers=payload.get('suppliers') or []
+            if not supplier_id and direction(payload.get('meta'))=='Local':supplier_id=str((payload.get('meta') or {}).get('pickedSupplierId') or '')   # 1D55: the one its preparer chose
             chosen=next((s for s in suppliers if s.get('id')==supplier_id),None)
             if not chosen or not str(chosen.get('name','')).strip():
                 raise ValueError('Select a named winning supplier before finalizing')
@@ -392,6 +393,11 @@ def validate(doc):
       if meta.get(key) is not None and (not isinstance(meta[key],str) or len(meta[key])>size):raise ValueError('Invalid '+{'pickupCompany':'pick-up company','deliveryDate':'delivery date'}[key])
     typed=meta.get('items')   # 1D14: what was typed as the item quoted — offered again the next time
     if typed is not None and (not isinstance(typed,list) or len(typed)>30 or any(not isinstance(x,str) or len(x)>100 for x in typed)):raise ValueError('Invalid items quoted')
+    if meta.get('pickedSupplierId') is not None and (not isinstance(meta['pickedSupplierId'],str) or len(meta['pickedSupplierId'])>100):raise ValueError('Invalid supplier chosen')
+    if meta.get('via') is not None:   # 1D55: the stops on the way of a Local job; one still being typed (no place yet) is kept, not a mistake
+      via=meta['via']
+      if not isinstance(via,list) or len(via)>8 or any(not isinstance(x,dict) or x.get('kind') not in ('pick','drop') or not isinstance(x.get('place',''),str) or len(x.get('place',''))>160 for x in via):raise ValueError('Invalid stops on the way')
+      meta['via']=[{'kind':x['kind'],'place':x.get('place','')} for x in via]
     if any(k in meta for k in ('jobs','stops','split')):   # 1C64: jobs on the trip and drops (see trip_jobs)
       import trip_jobs
       meta['stops']=trip_jobs.clean_stops(meta.get('stops'))
@@ -470,6 +476,8 @@ def list_docs():
                                             'customer', q.p->'meta'->>'customer',
                                             'direction', q.p->'meta'->>'direction',
                                             'site', q.p->'meta'->>'site',
+                                            'via', q.p->'meta'->'via',
+                                            'pickupCompany', q.p->'meta'->>'pickupCompany',
                                             'distanceKm', q.p->'meta'->>'distanceKm',
                                             'routeMode', q.p->'meta'->'route'->>'mode'),
                  'managementDecision', q.p->'managementDecision',
@@ -530,6 +538,7 @@ def list_docs():
                     'customer':meta.get('customer',''),   # 1D14: of an Import the shipper
                     'direction':direction(meta),
                     'site':meta.get('site') or '',   # 1C84: the site apart from the customer
+                    'stops':list(dict.fromkeys(p for p in [str(x.get('place') or '').strip() for x in (meta.get('via') if isinstance(meta.get('via'),list) else []) if isinstance(x,dict)]+[str(meta.get('pickupCompany') or '').strip()] if p)),   # 1D55: where its lorry stops, to choose from in the next job
                     'distanceKm':_km(meta.get('distanceKm')),
                     'routeMode':meta.get('routeMode') or '',
                     'status':current_status(d),
@@ -569,7 +578,7 @@ def duplicate_doc(doc_id,actor=None):
     dup['id']=str(uuid.uuid4())
     dup.pop('excelSource',None)
     meta=dup.setdefault('meta',{})
-    for key in ('sourceImportKey','enteredProjectText','basedOn','deliveryDate'):   # 1D17: another delivery has its own day · lineRounding stays: same arithmetic as the original
+    for key in ('sourceImportKey','enteredProjectText','basedOn','deliveryDate','pickedSupplierId'):   # 1D17: another delivery has its own day · lineRounding stays: same arithmetic as the original
         meta.pop(key,None)
     meta['project']=(meta.get('project') or 'Untitled')+' - Copy'
     for key in REVIEW_FIELDS:dup.pop(key,None)   # 1C36 / 1C65: the copy is not reviewed yet

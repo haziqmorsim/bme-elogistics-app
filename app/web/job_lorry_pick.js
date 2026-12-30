@@ -644,7 +644,7 @@ function untick(name){const k=normSup(name);if(S.board&&S.board.off)S.board.off(
 /** 1C87: every supplier with a quote kept (Lorry Quotes and Quote records, any route) — listed to pick in Start a job */
 function allSuppliers(){const m=new Map();for(const src of S.data&&S.data.sources?S.data.sources.values():[]){const n=normTxt(src.supplier);if(n&&!m.has(n.toUpperCase()))m.set(n.toUpperCase(),n)}return [...m.values()]}
 /** 1D45 (asked) · the lorries the quotations of a job have a price for, the one the job takes, and what a quotation asks for it: one of its prices, not all of them */
-function lorriesOf(recs){const C0=QC(),K=new Set();if(!C0||!C0.loads)return [];for(const r of recs)for(const k of C0.loads(r))if(/^LORRY /.test(k))K.add(k);return [...K].sort((a,b)=>C0.loadOrder(a)-C0.loadOrder(b)||(a<b?-1:1)).map(k=>({k,name:C0.loadName(k,true).replace(/^Lorry /,'')}))}
+function lorriesOf(recs){const C0=QC(),K=new Set();if(!C0||!C0.loads)return [];for(const r of recs)for(const k of C0.loads(r))if(/^LORRY /.test(k))K.add(k);return [...K].sort((a,b)=>C0.loadOrder(a)-C0.loadOrder(b)||(a<b?-1:1)).map(k=>({k,name:C0.loadName(k,true)}))}
 function atLoad(r,k){const C0=QC();if(!k||!C0||!(C0.ownLoad?C0.ownLoad(r,k):C0.loads(r).includes(k)))return null;const e=C0.estimate(viewOf(r,k));return e&&e.total>0&&!e.noFx.length?e.total:null}
 /** 1D48 · what these quotations would give the job, as wholeChosen makes it, for as many containers as the job has now. Nothing is ticked by it */
 function preview(ids){if(!S.data)return null;const kept=[S.whole,S.want,S.many,S.n];wholeRows();if(S.many&&S.many.what==='conts')S.n=S.many.n;S.want=null;S.whole=new Set(ids);

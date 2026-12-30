@@ -95,7 +95,7 @@ check('… whose size is not written goes with the only size there is', QC.total
       QC.totals(road(('Transport by lorry', 1400)), road(('10 ton lorry', 1500))))
 d = {c['type']: c for c in QC.diff(road(('Transport, 10 ton lorry', 1400), ('Toll', 50))['lines'], road(('Transport, 40ft trailer', 2600), ('Transport, 10T lorry', 1500))['lines'])}
 check('… and rate by rate', d['Transport, 10T lorry']['old'] == 1400 and d['Transport, 40ft trailer']['dir'] == 'new' and d['Toll']['dir'] == 'gone', d)
-check('the names of the lorries and the barges, as on the page', [QL.name(k) for k in ('LORRY', 'LORRY 10T', 'LORRY 40ft', 'LORRY 35T low loader', 'LORRY low loader', 'LORRY 10T crane', 'BARGE 300ft')] == ['Lorry', 'Lorry 10T 24ft', 'Lorry 20T 40ft', 'Low loader 35T', 'Low loader', 'Lorry crane 10T', 'Barge 300ft']
+check('the names of the lorries and the barges, as on the page', [QL.name(k) for k in ('LORRY', 'LORRY 10T', 'LORRY 40ft', 'LORRY 35T low loader', 'LORRY low loader', 'LORRY 10T crane', 'BARGE 300ft')] == ['Lorry', 'Lorry 10T 24ft', 'Trailer 20T 40ft', 'Low loader 35T', 'Low loader', 'Lorry crane 10T', 'Barge 300ft']
       and [QL.sized(k) for k in ('LORRY', 'LORRY 10T', '40HC', 'LCL', 'BARGE 300ft')] == [False, True, True, False, True], [QL.name(k) for k in ('LORRY 35T low loader', 'LORRY 10T crane')])
 check('… a lorry then, a container now: the whole quotation', [t['load'] for t in QC.totals({'mode': 'Land', 'lines': [fee('10T lorry', 500, 'TRIP')]}, new)] == [''], QC.totals({'mode': 'Land', 'lines': [fee('10T lorry', 500, 'TRIP')]}, new))
 

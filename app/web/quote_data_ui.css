@@ -850,3 +850,21 @@ html[data-theme="dark"] :is(.ql,#q#q#q#q#q#q) .ql-locsz button[aria-pressed="tru
 :is(.ql[data-w="s"],#q#q#q#q#q#q) .ql-tools:not(.open) .ql-f.st{order:2;flex:1 1 150px}
 :is(.ql,#q#q#q#q#q#q) .ql-locbar .ql-f.st{flex:0 0 230px;margin-left:auto}
 :is(.ql[data-w="s"],#q#q#q#q#q#q) .ql-locbar .ql-f.st{flex:1 1 100%;margin-left:0}
+/* 1D55 · a project of Local Quotes: a route is one line until it is opened */
+:is(.ql,#q#q#q#q#q#q) .ql-loc.shut{padding:0}
+html body :is(.ql,#q#q#q#q#q#q) button.ql-locfold.ql-locfold{display:grid;gap:3px;width:100%;min-height:0;margin:0;padding:14px var(--ql-x);border:0;border-radius:inherit;background:none;box-shadow:none;color:var(--c-ink);font:inherit;text-align:left;cursor:pointer}
+html body :is(.ql,#q#q#q#q#q#q) button.ql-locfold.ql-locfold:hover{background:var(--c-plate2)}
+:is(.ql,#q#q#q#q#q#q) .ql-loc.calm{--cols:72px minmax(0,1fr) minmax(0,1.35fr) minmax(0,1.35fr) 150px}
+:is(.ql[data-w="m"],#q#q#q#q#q#q) .ql-loc.calm{--cols:minmax(0,.9fr) minmax(0,1.3fr) minmax(0,1.2fr) 128px}
+@media(min-width:1100px){:is(.ql[data-w="m"],#q#q#q#q#q#q) .ql-loc.calm{--cols:72px minmax(0,.9fr) minmax(0,1.3fr) minmax(0,1.2fr) 134px}}
+:is(.ql,#q#q#q#q#q#q) .ql-loc.calm .ql-tr .g{display:none}
+html body :is(.ql,#q#q#q#q#q#q) button.ql-locfold.ql-locfold{grid-template-columns:minmax(0,1fr) auto;column-gap:16px}
+:is(.ql,#q#q#q#q#q#q) .ql-locfold i{grid-column:2;grid-row:1/3;align-self:center;font-style:normal;font-size:13.5px;font-weight:600;color:var(--c-cobalt);text-decoration:underline;text-underline-offset:3px}
+:is(.ql,#q#q#q#q#q#q) .ql-locfold b{font-size:16px;font-weight:700;line-height:1.35;overflow-wrap:anywhere}
+:is(.ql,#q#q#q#q#q#q) .ql-locfold span{font-size:13px;line-height:1.4;color:var(--c-ink3)}
+:is(.ql,#q#q#q#q#q#q) .ql-loch .ql-shut{margin-left:8px;font-size:13px;font-weight:600}
+:is(.ql,#q#q#q#q#q#q) details.ql-locx{display:block}
+:is(.ql,#q#q#q#q#q#q) details.ql-locx summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--c-ink2)}
+:is(.ql,#q#q#q#q#q#q) details.ql-locx ul{margin-top:8px}
+:is(.ql,#q#q#q#q#q#q) .ql-till{white-space:nowrap;font-size:13.5px;color:var(--c-ink3)}
+:is(.ql,#q#q#q#q#q#q) .ql-locbar .ql-f.st.lorry{flex:0 1 300px;margin-left:0}

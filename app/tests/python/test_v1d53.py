@@ -45,7 +45,7 @@ def read(html):
 
 
 KINDS = {'Low boy 45ft': '45ft low loader', 'L/loader 45ft': '45ft low loader', 'Lo-loader 45ft': '45ft low loader', 'Lowbeder 40ft': '40ft low loader', 'Low loader 45ft': '45ft low loader', 'Side loader 40ft': '40ft side loader', 'Curtain sider 40ft': '40ft',
-         'Flatbed 40ft': '40ft', 'Tipper 10T': '10T tipper', 'Self loader 10T': '10T self loader', 'Lorry 10T with crane': '10T crane', 'HIAB 10T': '10T crane', 'Tanker lorry 20T': '20T tanker', 'Refrigerated lorry 5T': '5T reefer',
+         'Flatbed 40ft': '40ft platform', 'Platform 30T 45ft': '45ft platform', 'Platform trailer 40ft': '40ft platform', 'Tipper 10T': '10T tipper', 'Self loader 10T': '10T self loader', 'Lorry 10T with crane': '10T crane', 'HIAB 10T': '10T crane', 'Tanker lorry 20T': '20T tanker', 'Refrigerated lorry 5T': '5T reefer',
          'Step deck 40ft': '40ft step deck', 'Extendable trailer 60ft': '60ft extendable', 'Multi axle trailer 60ft': '60ft modular', 'Van 1T': '1T', 'High fence lorry 5T': '5T', 'Tilt tray 10T': '10T self loader', 'Lorry 10T 24ft': '10T'}
 LAY = {
     'list': lambda n: HEAD + f'<p>{n} : RM 1,850.00 per trip</p><p>Lorry 3T 14ft : RM 950.00 per trip</p>' + SIG,
@@ -64,7 +64,7 @@ check('two bodies of one size in a grid', sorted(l['rate'] for l in r['lines'] i
 
 # the server and the browser: the same vehicle, the same kind of fee, the same loads
 P = [{'id': str(i), 'mode': 'Land', 'supplier': 'S', 'origin': 'A', 'destination': 'B', 'lines': [{'type': t, 'rate': 100 + j, 'uom': 'TRIP', 'cond': ''} for j, t in enumerate(T)]} for i, T in enumerate(
-    [[n, 'Lorry 10T 24ft'] for n in KINDS] + [['Trailer', 'Low loader'], ['Van', 'Lorry 10T'], ['Transport charges', 'Lorry 10T'], ['Prime mover', 'Trailer'], ['Flatbed 40ft', 'Curtain sider 40ft'], ['10T open lorry', '10T box lorry'], ['Lowbed 40ft', 'Low loader 40ft', '40ft trailer']])]
+    [[n, 'Lorry 10T 24ft'] for n in KINDS] + [['Trailer', 'Low loader'], ['Van', 'Lorry 10T'], ['Transport charges', 'Lorry 10T'], ['Prime mover', 'Trailer'], ['High fence lorry 40ft', 'Curtain sider 40ft'], ['10T open lorry', '10T box lorry'], ['Lowbed 40ft', 'Low loader 40ft', '40ft trailer']])]
 js = ("global.window=globalThis;global.document={addEventListener(){}};for(const f of ['fee_names.js','fee_types.js','quote_record_calc.js'])require(process.argv[1]+'/'+f);const Q=BMQuoteCalc;"
       "console.log(JSON.stringify(JSON.parse(require('fs').readFileSync(0,'utf8')).map(r=>[r.lines.map(l=>[Q.vehicleOf(l,'LORRY'),Q.bucketOf(l,r),Q.hardOf(l.type),Q.softOf(l.type)]),Q.loads(r).map(k=>Q.forLoad(r,k).lines.map(l=>l.type).join('+')).sort()])))")
 J = json.loads(subprocess.run(['node', '-e', js, str(ROOT / 'web')], input=json.dumps(P), capture_output=True, text=True, check=True).stdout)

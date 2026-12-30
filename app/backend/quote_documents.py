@@ -111,6 +111,25 @@ def move(kind, owner, to):
         c.commit()
 
 
+def back(kind, owner, files, source, actor):
+    """1D55 · the files of a quotation that was deleted and is there again: as the audit log kept them, else the file it was read from when that is still in the store."""
+    now, who = datetime.datetime.now(datetime.timezone.utc).isoformat(), audit_actor.actor_name(actor)
+    rows = [(f.get('sha'), f.get('ext'), f.get('name'), f.get('size') or 0, f.get('at') or now, f.get('by') or who) for f in files if isinstance(f, dict) and f.get('sha') and f.get('ext')]
+    if not rows and re.fullmatch(r'[0-9a-f]{64}', str((source or {}).get('sha') or '')):
+        sha, name = source['sha'], str(source.get('name') or 'quotation')
+        ext = ('.' + name.rsplit('.', 1)[-1].lower()) if '.' in name else '.pdf'
+        try:
+            p = sdi.source_path(sha, '.jpg' if ext == '.jpeg' else ext)
+            if p.exists():
+                rows = [(sha, '.jpg' if ext == '.jpeg' else ext, name[:160], p.stat().st_size, now, who)]
+        except Exception:  # noqa: BLE001 — the file is gone: the quotation is there without it, and it can be added again
+            pass
+    with _conn() as c:
+        for r in rows:
+            c.execute('INSERT INTO bm_quote_files(kind,owner_id,sha256,ext,name,size_bytes,saved_at,saved_by) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(kind,owner_id,sha256) DO NOTHING', (kind, owner) + r)
+        c.commit()
+
+
 def forget(kind, owner):
     """The quotation was deleted (the file itself may belong to another one and stays in the store)."""
     with _conn() as c:

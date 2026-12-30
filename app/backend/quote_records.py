@@ -285,6 +285,118 @@ def together(rec):
     return out
 
 
+def _supersede(c, picks, new_id, new, actor, now):
+    """1D55 (asked): the new quotation replaces only some prices of an older one ("Low loader RM 3,300.00" by RM 3,150.00). The old price leaves its quotation and stays
+    under it as replaced; the other prices of that quotation go on. A quotation with no price left is withdrawn whole. picks: [{id, rev, at: [the places of the fees]}]"""
+    done, number, new_lines = [], new.get('recordNo'), new.get('lines') or []
+    for p in (picks if isinstance(picks, list) else [])[:20]:
+        old_id, at = str((p or {}).get('id') or ''), sorted({int(a) for a in (p or {}).get('at') or [] if isinstance(a, int) and not isinstance(a, bool)})
+        if not old_id or not at or old_id == new_id:
+            continue
+        row = c.execute('SELECT payload FROM bm_quote_records WHERE id=?', (old_id,)).fetchone()
+        if not row:
+            raise KeyError('The old quotation is not there any more. Look at the list again')
+        rec = json.loads(row[0])
+        lines = rec.get('lines') or []
+        if _rev(p.get('rev')) != _rev(rec.get('rev')) or at[-1] >= len(lines) or at[0] < 0:
+            raise Conflict(f'{rec.get("recordNo")} was changed meanwhile. Nothing was saved. Look at its prices again', _conflict_info({**rec, 'id': old_id}))
+        who = audit_actor.actor_name(actor)
+        gone = [{**lines[i], 'at': i, 'byNo': number, 'byId': new_id, 'when': now, 'who': who, 'now': _same_fee(lines[i], new_lines)} for i in at]
+        left = [l for i, l in enumerate(lines) if i not in at]
+        if any(not l.get('cond') and (l.get('rate') or 0) > 0 or l.get('cond') == 'tba' for l in left):
+            rec['lines'] = left
+            rec['replacedLines'] = (gone + [x for x in rec.get('replacedLines') or [] if isinstance(x, dict)])[:MAX_LINES]
+        else:                                                   # nothing to charge is left: the quotation as it was, out of use
+            rec.update({'withdrawn': True, 'withdrawnAt': now, 'replacedByNo': number, 'replacedById': new_id})
+        rec.update({'updatedBy': who, 'rev': max(1, _rev(rec.get('rev')) + 1), 'revAt': now, 'revBy': who})
+        c.execute('UPDATE bm_quote_records SET payload=?,updated_at=? WHERE id=?', (json.dumps(rec, ensure_ascii=False), now, old_id))
+        audit_actor.log_event(c, 'quote_record', old_id, 'SUPERSEDE', actor, detail={'recordNo': rec.get('recordNo'), 'by': number, 'fees': [str(g.get('type') or '')[:80] for g in gone]})
+        # for the bell and the e-mail: what changed, said as for a whole quotation that is replaced
+        ch = [{'type': g.get('type'), 'unit': g.get('uom') or 'TRIP', 'old': g.get('rate'), 'new': g['now'], 'diff': round(g['now'] - g['rate'], 2) if g['now'] is not None and g.get('rate') else None,
+               'pct': round((g['now'] - g['rate']) / g['rate'] * 100, 1) if g['now'] is not None and g.get('rate') else None,
+               'dir': 'gone' if g['now'] is None else 'up' if g['now'] > (g.get('rate') or 0) else 'down' if g['now'] < (g.get('rate') or 0) else 'same'} for g in gone]
+        done.append({**new, 'id': old_id, 'recordNo': rec.get('recordNo'), 'withdrawn': bool(rec.get('withdrawn')), 'history': [{**{k: rec.get(k) for k in ('quoteRef', 'validFrom', 'validUntil')},
+                     'reason': f'A newer quotation was scanned: {number}' + (f', {new["quoteRef"]}' if new.get('quoteRef') else ''), 'changes': ch}]})
+    return done
+
+
+def _same_fee(old, new_lines):
+    """The new price of a fee that is replaced, for the words under it; None when the new quotation has none."""
+    import quote_loads
+    v = quote_loads.vehicle_of(old)
+    for l in new_lines or []:
+        if (l.get('rate') or 0) > 0 and not l.get('cond') and (_key(l.get('type')) == _key(old.get('type')) or v and quote_loads.one_lorry(quote_loads.facts_of(l.get('type')), quote_loads.facts_of(old.get('type')))):
+            return l['rate']
+    return None
+
+
+def put_back(rec_id, at, rev, actor):
+    """1D55 · a replaced price goes back into its quotation."""
+    def go(rec):
+        L = [x for x in rec.get('replacedLines') or [] if isinstance(x, dict)]
+        if _rev(rev) != _rev(rec.get('rev')) or not isinstance(at, int) or not 0 <= at < len(L):
+            raise Conflict('This quotation was changed meanwhile. Look at it again', _conflict_info({**rec, 'id': rec_id}))
+        x = L.pop(at)
+        lines = rec.get('lines') or []
+        lines.insert(min(int(x.get('at') or 0), len(lines)), {k: v for k, v in x.items() if k not in ('at', 'byNo', 'byId', 'when', 'who', 'now')})
+        rec['lines'] = lines
+        rec['replacedLines'] = L
+        if not L:
+            rec.pop('replacedLines')
+        rec.update({'rev': max(1, _rev(rec.get('rev')) + 1), 'revAt': _now(), 'revBy': audit_actor.actor_name(actor)})
+    return _update(rec_id, actor, go, 'PUTBACK')
+
+
+def deleted(limit=100):
+    """1D55 (asked): the quotations deleted lately, from the audit log, the newest first. Those merged into another one or put back already are not listed."""
+    out, seen, since = [], set(), (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=60)).isoformat()
+    with _conn() as c:
+        there = {r[0] for r in c.execute('SELECT id FROM bm_quote_records').fetchall()}
+        rows = c.execute("SELECT entity_id, event_at, actor_name, before_json, detail_json FROM bm_change_audit WHERE entity_type='quote_record' AND action='DELETE' AND event_at>=? ORDER BY id DESC LIMIT 400", (since,)).fetchall()
+    for i, at, who, before, detail in rows:
+        if i in there or i in seen or not before:
+            continue
+        seen.add(i)
+        try:
+            rec, d = json.loads(before), json.loads(detail or '{}')
+        except ValueError:
+            continue
+        if not isinstance(rec, dict) or not rec.get('lines') or d.get('mergedInto'):
+            continue
+        out.append({'id': i, 'deletedAt': at, 'deletedBy': who, **{k: rec.get(k) for k in ('recordNo', 'supplier', 'origin', 'destination', 'project', 'quoteRef', 'quoteDate', 'validUntil', 'mode', 'direction')},
+                    'lines': [{k: l.get(k) for k in ('type', 'rate', 'currency', 'uom', 'cond', 'alt')} for l in rec['lines'] if isinstance(l, dict)]})
+        if len(out) >= limit:
+            break
+    return out
+
+
+def undelete(rec_id, actor):
+    """1D55 (asked: deleted by mistake) · a deleted quotation is there again as it was, with its number (a new one when the old is taken) and its document."""
+    with _conn() as c:
+        c.execute('BEGIN IMMEDIATE')
+        if c.execute('SELECT 1 FROM bm_quote_records WHERE id=?', (rec_id,)).fetchone():
+            c.rollback()
+            return get(rec_id)                                  # clicked twice: it is there
+        row = c.execute("SELECT before_json, detail_json FROM bm_change_audit WHERE entity_type='quote_record' AND action='DELETE' AND entity_id=? ORDER BY id DESC LIMIT 1", (rec_id,)).fetchone()
+        rec = json.loads(row[0]) if row and row[0] else None
+        if not isinstance(rec, dict) or not rec.get('lines'):
+            c.rollback()
+            raise KeyError('This quotation cannot be brought back. Scan it again')
+        detail, now, who = json.loads(row[1] or '{}'), _now(), audit_actor.actor_name(actor)
+        all_ = _all(c)
+        if not rec.get('recordNo') or any(x.get('recordNo') == rec['recordNo'] for x in all_):
+            rec['recordNo'] = next_number(all_)
+        for k in ('id', 'updatedAt', 'state', 'files'):
+            rec.pop(k, None)
+        rec.update({'updatedBy': who, 'rev': max(1, _rev(rec.get('rev')) + 1), 'revAt': now, 'revBy': who})
+        c.execute('INSERT INTO bm_quote_records(id,payload,created_at,updated_at) VALUES(?,?,?,?)', (rec_id, json.dumps(rec, ensure_ascii=False), rec.get('createdAt') or now, now))
+        audit_actor.log_event(c, 'quote_record', rec_id, 'UNDELETE', actor, detail={'recordNo': rec['recordNo'], 'supplier': rec.get('supplier')})
+        c.commit()
+    import quote_documents
+    quote_documents.back('record', rec_id, detail.get('files') or [], rec.get('source') or {}, actor)
+    return get(rec_id)
+
+
 NEED_PROJECT = 'Write the project number, e.g. PB0923. A job with the same number finds this quotation'
 
 
@@ -504,7 +616,7 @@ def next_number(rows, day=None):
     return pre + '%02d' % seq
 
 
-def save(data, actor, need_project=True):
+def save(data, actor, need_project=True, swapped=None):
     if not isinstance(data, dict):
         raise ValueError('Invalid quote record')
     if not data.get('validUntil') and data.get('validityNote'):   # 1C85: "valid 90 days" / "end of the month" → the end date
@@ -612,6 +724,10 @@ def save(data, actor, need_project=True):
             once.stamp(rec, actor, now)
             rec.update({'createdAt': now, 'createdBy': who, 'createdByUserId': (actor or {}).get('id')})
             c.execute('INSERT INTO bm_quote_records(id,payload,created_at,updated_at) VALUES(?,?,?,?)', (rec_id, json.dumps(rec, ensure_ascii=False), now, now))
+        if not old and data.get('supersede'):
+            told = _supersede(c, data.get('supersede'), rec_id, rec, actor, now)
+            if swapped is not None:
+                swapped.extend(told)
         audit_actor.log_event(c, 'quote_record', rec_id, 'UPDATE' if old else 'CREATE', actor, detail={'recordNo': number, 'supplier': supplier, **({'reason': _clean(data.get('reason'), 300)} if old and data.get('reason') else {})})
         c.commit()
     return get(rec_id)
@@ -779,6 +895,8 @@ def delete(rec_id, actor):
     rate; "open the quote" then says it is not there any more. A manager, the COO or an administrator only."""
     if str((actor or {}).get('role') or '').lower() not in ('admin', 'manager', 'coo'):
         raise PermissionError('Only a manager, the COO or an administrator can delete a quote record')
+    import quote_documents
+    files = quote_documents.of('record', rec_id)
     with _conn() as c:
         c.execute('BEGIN IMMEDIATE')
         row = c.execute('SELECT payload FROM bm_quote_records WHERE id=?', (rec_id,)).fetchone()
@@ -787,9 +905,8 @@ def delete(rec_id, actor):
         rec = json.loads(row[0])
         c.execute('DELETE FROM bm_quote_records WHERE id=?', (rec_id,))
         audit_actor.log_event(c, 'quote_record', rec_id, 'DELETE', actor, before=rec,
-                              detail={'recordNo': rec.get('recordNo'), 'supplier': rec.get('supplier')})
+                              detail={'recordNo': rec.get('recordNo'), 'supplier': rec.get('supplier'), 'files': files})      # 1D55: its files, to bring it back whole
         c.commit()
-    import quote_documents
     quote_documents.forget('record', rec_id)
     return {'deleted': True, 'id': rec_id, 'recordNo': rec.get('recordNo')}
 

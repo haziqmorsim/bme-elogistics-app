@@ -1931,6 +1931,9 @@ def _conditions(rows, used, had):
         v = _value(m[0])
         for rx, name, unit in _WHEN:
             w = re.search(rf'\b(?:{rx})\b', t, _F)
+            if w and name == 'Additional point':                     # 1D55: a pick-up or a drop-off point is said: a job with a stop on the way looks for it
+                pick, drop = re.search(r'\bpick\s*-?\s*up|\bcollect\w*', t, _F), re.search(r'\bdrops?\b|\bdeliver\w*|\bunload\w*', t, _F)
+                name = 'Additional pick up / drop point' if pick and drop else 'Additional pick up point' if pick else 'Additional drop point' if drop else name
             if w and not any(abs(v - x) < .006 and n == name for x, n in had):
                 after = re.search(r'(?:after|exceed(?:ing|s)?|more\s+than|beyond|above|selepas)\s+(?:the\s+first\s+)?(\d+)\s*(hours?|hrs?|jam)', t, _F)
                 label = t.split(':')[0].strip() if ':' in t and len(t.split(':')[0]) <= 48 and re.search(rf'\b(?:{rx})\b', t.split(':')[0], _F) and not re.search(r'\bRM\b', t.split(':')[0]) else name + (f' after {after.group(1)} hours' if after and unit == 'HOUR' else '')

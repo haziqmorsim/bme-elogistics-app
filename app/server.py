@@ -2337,6 +2337,9 @@ class Handler(SimpleHTTPRequestHandler):
             import quote_records, route_side
             rows=quote_records.listing()   # 1D20: and the country (in Malaysia the state) of each place, for the list of routes
             return self.respond(200,{'records':rows,'places':route_side.places(v for x in rows for v in (x.get('origin'),x.get('destination')))})
+        if url=='/api/quote-records/deleted':   # 1D55: deleted lately, to bring back
+            import quote_records
+            return self.respond(200,{'records':quote_records.deleted()})
         if url=='/api/quote-records/used':   # 1D48: the jobs that took a price of a quotation, and for which project: {quotation: [{project, job}]}
             used={}
             _COST_HISTORY_CACHE['at']=-1e9   # 1D49: a job made a moment ago counts (one small query tells whether anything changed)
@@ -3710,7 +3713,10 @@ class Handler(SimpleHTTPRequestHandler):
                 except ValueError as exc:return self.respond(422,{'error':str(exc)[:200]})
             try:
                 req=self._json_body(400000)
-                if url=='/api/quote-records':return self.respond(200,{'record':quote_records.save(req,user)})
+                if url=='/api/quote-records':
+                    swapped=[];rec=quote_records.save(req,user,swapped=swapped)
+                    for sw in swapped:self._tell_replaced('quote',sw,user)   # 1D55: the managers and the COO are told, as for a whole quotation
+                    return self.respond(200,{'record':rec,**({'swapped':[{'id':sw['id'],'recordNo':sw['recordNo'],'fees':len(sw['history'][0]['changes']),'out':bool(sw.get('withdrawn'))} for sw in swapped]} if swapped else {})})
                 rm=re.fullmatch(r'/api/quote-records/([a-fA-F0-9-]{36})/replace',url)   # 1C83: a new quotation replaces the rates (reason required)
                 if rm:
                     if not access.allowed(user,'quotedata','edit'):return self.respond(403,{'error':'Quote Data Edit access required'})
@@ -3728,6 +3734,10 @@ class Handler(SimpleHTTPRequestHandler):
                 if url=='/api/quote-records/also':   # 1D49: the quotations of an earlier project used for another project number too
                     if not access.allowed(user,'quotedata','edit'):return self.respond(403,{'error':'Quote Data Edit access required'})
                     return self.respond(200,{'records':quote_records.share(req.get('ids'),req.get('project'),req.get('on') is not False,user)})
+                bm=re.fullmatch(r'/api/quote-records/([a-fA-F0-9-]{36})/(undelete|putback)',url)   # 1D55: a deleted quotation, or a replaced price, is there again
+                if bm:
+                    if not access.allowed(user,'quotedata','edit'):return self.respond(403,{'error':'Quote Data Edit access required'})
+                    return self.respond(200,{'record':quote_records.undelete(bm.group(1),user) if bm.group(2)=='undelete' else quote_records.put_back(bm.group(1),req.get('at'),req.get('rev'),user)})
                 dm=re.fullmatch(r'/api/quote-records/([a-fA-F0-9-]{36})/delete',url)   # 1C85: deleted for good (edit access)
                 if dm:   # a manager, the COO or an administrator only
                     if str((user or {}).get('role') or '').lower() not in ('admin','manager','coo'):return self.respond(403,{'error':'Only a manager, the COO or an administrator can delete a quote record'})

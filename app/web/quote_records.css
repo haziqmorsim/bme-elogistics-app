@@ -909,3 +909,30 @@ html[data-theme="dark"] .qr-app .qr-used{color:#b3c0d6}
 .qr-app .qr-used .qr-unlink{display:inline;width:auto;min-height:0;margin:0;padding:0;border:0;background:none;box-shadow:none;color:#1f4fb5;font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 html[data-theme="dark"] .qr-app .qr-used .qr-unlink{color:#9dbdff}
 .qr-app .qr-dhead~.ql-share{margin:0 0 12px;border:1px solid var(--c-line,#cfdaf0);border-radius:12px}
+/* 1D55 · the older quotation of the same haulier beside the new one: only the ticked prices are replaced */
+.qr-app .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.qr-app .qr-swap,.qr-app .qr-swapn{margin:0 0 14px;padding:14px 16px;border:1px solid color-mix(in srgb,var(--qr-fut) 38%,var(--qr-line));border-radius:12px;background:color-mix(in srgb,var(--qr-fut) 5%,transparent)}
+.qr-app .qr-swapn{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-size:14px;overflow-wrap:anywhere}
+.qr-app .qr-swapn>span{flex:1 1 260px;min-width:0}
+.qr-app .qr-swaph b{font-size:14.5px;font-weight:750;overflow-wrap:anywhere}
+.qr-app .qr-swaph p{margin:3px 0 0;font-size:12.5px;line-height:1.5;color:var(--qr-muted)}
+.qr-app .qr-swaph .qr-doc1{margin-left:8px}
+.qr-app .qr-swapw{margin:8px 0 0;font-size:13px;font-weight:650;color:var(--qr-exp)}
+.qr-app .qr-swapt{width:100%;margin:10px 0 0;border-collapse:collapse;table-layout:auto;font-size:13.5px}
+.qr-app .qr-swapt :is(th,td){padding:8px 10px;border:0;border-top:1px solid var(--qr-line);background:none;text-align:left;vertical-align:middle;overflow-wrap:anywhere}
+.qr-app .qr-swapt.qr-swapt thead th{padding-top:4px;border-top:0;font-size:12.5px;font-weight:650;color:var(--qr-muted);text-transform:none;letter-spacing:0}
+.qr-app .qr-swapt .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.qr-app .qr-swap .qr-swapt :is(th,td):first-child{width:34px;padding-right:0}
+.qr-app .qr-swapt input[type=checkbox]{width:18px;height:18px;min-height:0;margin:0;accent-color:#2456c7;cursor:pointer}
+.qr-app .qr-swapt label{display:block;margin:0;font-size:13.5px;font-weight:600;color:inherit;cursor:pointer}
+.qr-app .qr-swapt tr:not(.on) label{font-weight:500}
+.qr-app .qr-swapt s{color:var(--qr-muted)}
+.qr-app .qr-swapt small{display:block;margin-top:2px;font-size:12px;color:var(--qr-muted)}
+.qr-app .qr-swap0{font-size:12.5px;color:var(--qr-muted)}
+.qr-app .qr-swaps.qr-swaps{margin:0;padding:12px 0 0;font-size:14px;line-height:1.5;font-weight:600;overflow-wrap:anywhere}
+.qr-app .qr-gonerow{display:flex;align-items:center;justify-content:space-between;gap:10px 18px;padding:12px 16px;border-top:1px solid var(--c-line,#cfdaf0)}
+.qr-app .qr-gonerow:first-child{border-top:0}
+.qr-app .qr-gonerow>div{min-width:0;font-size:14px;overflow-wrap:anywhere}
+.qr-app .qr-gonerow small{display:block;margin-top:3px;font-size:12.5px;line-height:1.45;color:var(--c-ink3,#56637a)}
+.qr-app .qr-gonerow .ql-btn{flex:none}
+@media (max-width:560px){.qr-app .qr-swapt .num{white-space:normal}.qr-app .qr-swapt :is(th,td){padding:8px 6px}.qr-app .qr-gonerow{flex-direction:column;align-items:stretch}}

@@ -65,6 +65,8 @@ def make_excel(doc):
     info=[(3,'Project No./PO No.',meta.get('project')),(4,{'Import':'Shipper','Local':'Deliver to'}.get(meta.get('direction'),'Customer'),meta.get('customer')),(5,'Pick up from',meta.get('pickupCompany')) if local else (5,'Site',meta.get('site')),(6,'Origin',meta.get('origin')),(7,'Destination',meta.get('destination')),(8,'Delivery date',day(meta.get('deliveryDate'))) if local else (8,'Term',meta.get('term')),(9,'Requested by',meta.get('requestedBy'))]
     if local:info.append((10,'Term',meta.get('term')))   # 1D24: a Local job has its term and its CBM too, one row more
     header=11 if local else 10
+    via=[x for x in meta.get('via') or [] if isinstance(x,dict) and str(x.get('place') or '').strip()] if local and isinstance(meta.get('via'),list) else []
+    if via:info.append((11,'Stops on the way','; '.join(('Drop off: ' if x.get('kind')=='drop' else 'Pick up: ')+str(x['place']).strip().replace(';',',') for x in via)));header=12   # 1D55
     for r,k,v in info:
         ws.cell(r,1,k).font=Font(name='Arial',bold=True,size=10,color=INK)
         ws.merge_cells(start_row=r,start_column=2,end_row=r,end_column=5)

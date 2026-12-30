@@ -33,6 +33,7 @@ const KINDS=[
  ['reefer',/\breefer\b|\brefrigerated\b|\bchiller\s*(?:lorry|truck)\b/i,'refrigerated'],
  ['primemover',/\bprime\s*-?\s*mover\b|\btractor\s*head\b|\bhaulier\b/i,'prime mover'],
  ['highfence',/\bhigh\s*-?\s*(?:fence[ds]?|side[ds]?|sided)\b|\bpagar\s*tinggi\b/i,'high fence lorry'],   // 1C59: a lorry with high side fences — not an open lorry
+ ['platform',/\bplatforms?\b/i,'platform'],
  ['flatbed',/\bflat\s*-?\s*bed\b|\bflatbed\b|\bflat\s*deck\b|\bopen\s*(?:trailer|deck)\b/i,'flatbed'],
  ['trailer',/\b(?:semi[\s-]*)?trailer\b|\bextendable\b/i,'trailer'],
  ['van',/\bvan\b/i,'van'],
@@ -64,6 +65,7 @@ function parse(text){
 const key=sp=>[sp.kind||'',sp.tonnes??'',sp.feet??'',sp.container||'',sp.wheels??'',sp.axles??''].join('|');
 function sameKind(a,b){
   if(a===b)return 0;
+  if((a==='platform'&&b==='flatbed')||(a==='flatbed'&&b==='platform'))return 0;
   if(a==='highfence')return null;                 // 1C59: a high fence lorry asked — an open lorry or a flatbed is not it
   if((a==='lorry'||a==='')&&(b==='curtain'||b==='boxvan'))return 5;   // 1C59: a plain lorry asked — a curtain sider or a box van carries it too
   if(ROAD.has(a)&&ROAD.has(b))return a==='lorry'||a===''?(b==='primemover'?3:0):5;   // lorry ≈ flatbed ≈ trailer ≈ prime mover
