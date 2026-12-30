@@ -10,7 +10,7 @@
    backend/project_no.py has the same rules. */
 (function (root) {
   'use strict';
-  const up = v => String(v == null ? '' : v).toUpperCase().replace(/[\u2010-\u2015]/g, '-').replace(/\s*-\s*COPY\s*\d*$/, '').replace(/\bP\s?[./]\s?O\b\.?(?=[\s:#\d])/g, 'PO').replace(/\bPO\s*(?:NUMBER|NUM|NO)\b\s*[.:#]*\s*(?=[A-Z0-9])/g, 'PO ').trim();
+  const up = v => String(v == null ? '' : v).toUpperCase().replace(/[\u2010-\u2015]/g, '-').replace(/\s*-\s*COPY\s*\d*$/, '').replace(/\bP\s?[./]\s?O\b\.?(?=[\s:#\d])/g, 'PO').replace(/\bPO\s*(?:NUMBER|NUM|NO)\b\s*[.:#]*\s*(?=[A-Z0-9])/g, 'PO ').replace(/\bP\.\s?B\.?(?=\s*\d)/g, 'PB').replace(/\b(PB|ST|MP|HD)[\s._-]*O(?=\d{3}(?!\d))/g, '$10').trim();
   const ONE = /^([A-Z]{1,5})[\s._-]*(\d{2,}[A-Z]?)$/, TAIL = /^\d{1,}[A-Z]?$/;
   // 1D45: words beside the number do not make another project: "P-2601 Example Mill", "Project No. PB0958 (boiler 2)", "Example Mill PB0958"
   const LEAD = /^(?:(?:PROJECT|PROJ|PJ|JOB|REF|ORDER)?\s*(?:NUMBER|NUM|NO)?\s*[.:#]*\s*)([A-Z]{1,5})[\s._-]*(\d{3,}[A-Z]?)(?=$|[^A-Z0-9/-]|-(?!\d))/, INNER = /(?:^|[^A-Z0-9/-])(?:([A-Z]{1,5})-?|(PB|MP|PO)\s)(\d{4,}[A-Z]?)(?=$|[^A-Z0-9/-]|-(?!\d))/, LONG = /^(\d{6,})(?=[^A-Z0-9/-])/;
@@ -31,10 +31,15 @@
     return out;
   }
   const tight = p => p.replace(/\s+/g, '');
-  const keys = v => [...new Set(pieces(v).map(p => ONE.test(p) ? tight(p) : code(p) || tight(p)))].filter(p => p.length >= 2);
+  const four = p => p.replace(/^(PB|ST)(\d{3})$/, '$10$2');      // 1D52: "PB958" is PB0958, their numbers have four figures
+  const keys = v => [...new Set(pieces(v).map(p => four(ONE.test(p) ? tight(p) : code(p) || tight(p))))].filter(p => p.length >= 2);
   const key = v => { const K = keys(v); return K.length ? K.sort().join('&') : tight(up(v)); };
-  const shown = v => pieces(v).join(' & ');
-  const same = (a, b) => { const A = keys(a).filter(p => p.length >= 3); return A.length > 0 && keys(b).some(p => A.includes(p)); };
+  /** only the words "Project No." in front of a number are left out: "Project no: PB-9958" is PB9958 */
+  const bareNo = p => { const m = LEAD.exec(p); return four(m && m[0].length === p.length && !NOT.test(m[1]) ? m[1] + m[2] : p); };
+  const shown = v => pieces(v).map(bareNo).join(' & ');
+  /** 1D52: the figures alone ("0958") are the project that has them, when only one has */
+  function whole(v, list) { const P = pieces(v); return P.map(p => { if (!/^\d{3,}$/.test(p)) return bareNo(p); const L = (list || []).filter(x => { const m = /^[A-Z]+0*(\d+)$/.exec(x.k); return m && m[1] === p.replace(/^0+/, ''); }); return L.length === 1 && !(list || []).some(x => x.k === p) ? L[0].k : p; }).join(' & '); }
+  const same = (a, b) => { const A = keys(a).filter(p => p.length >= 3); const bare = (x, y) => /^\d{4,}$/.test(x) && y.replace(/^[A-Z]+/, '') === x; return A.length > 0 && keys(b).some(p => A.some(q => p === q || bare(p, q) || bare(q, p))); };      // "0958" on a paper is PB0958
   /** a letter for a figure ("PBO958"), one missing or too many, two changed places ("PB0985"). Another figure is another project: the next number is new */
   const LIKE = { O: '0', Q: '0', D: '0', I: '1', L: '1', S: '5', B: '8', Z: '2', G: '6' }, plainly = s => s.replace(/^([A-Z]{2})(.*)$/, (m, a, b) => a + b.replace(/[A-Z]/g, c => LIKE[c] || c));
   function near(a, b) { if (plainly(a) === plainly(b)) return true; const n = a.length, m = b.length; if (Math.abs(n - m) > 1) return false; let i = 0; while (i < n && i < m && a[i] === b[i]) i++; return a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i) || a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2); }
@@ -77,12 +82,12 @@
     root.BMPick.attach(input, { two: true, free: t => !t || /[A-Z]\s*-?\s*\d{3,}$/i.test(t), items: t => suggest(t, o.list ? o.list(had) : had, 12).map(x => ({ v: x.v, sub: x.route || '', tag: counts(x) })), pick: v => { input.value = v; fire('input'); fire('change'); input.focus(); tell(); } });
     input.addEventListener('focus', () => load().then(() => { if (document.activeElement === input) root.BMPick.show(input); }));
     input.addEventListener('input', () => { if (say && !told(input.value, had)?.k.startsWith('known')) { say.className = 'bm-pjsay'; say.innerHTML = ''; } else tell(); });
-    input.addEventListener('change', () => { const v = shown(input.value); if (v && v !== input.value) { input.value = v; fire('input'); } setTimeout(tell, 0); });
+    input.addEventListener('change', () => { const v = whole(input.value, had); if (v && v !== input.value) { input.value = v; fire('input'); } setTimeout(tell, 0); });
     input.addEventListener('blur', () => setTimeout(tell, 130));
     if (say) { say.addEventListener('mousedown', e => e.preventDefault()); say.addEventListener('click', e => { const b = e.target.closest('[data-pjuse]'); if (!b) return; e.preventDefault(); e.stopPropagation(); input.value = keys(input.value).map(k => k === b.dataset.pjfor ? b.dataset.pjuse : k).join(' & '); fire('input'); fire('change'); tell(); }); }
     load().then(() => { tell(); if (document.activeElement === input) root.BMPick.show(input); });
   }
   if (typeof document !== 'undefined') document.addEventListener('focusin', e => { if (e.target.matches && e.target.matches('input[data-pj]')) attach(e.target); });      // a field of another page: data-pj
-  root.BMProject = { key, keys, same, shown, suggest, told, counts, attach, load, list: () => had, forget: () => { at = 0; } };
+  root.BMProject = { key, keys, same, shown, whole, suggest, told, counts, attach, load, list: () => had, forget: () => { at = 0; } };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.BMProject;
 })(typeof window !== 'undefined' ? window : globalThis);

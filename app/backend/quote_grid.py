@@ -278,16 +278,18 @@ def _unfold_matrix(rows, i, top=None):
                 extra[h['t']] = t
         if bad or not vals:
             if n_rows and not vals and not bad and len(r.cells) <= len(names) and r.y - last.y < 16 and by and all(k in rows_by for k in by) \
-                    and not re.search(r'^\W*(?:[A-Z]|\d{1,2}|[IVX]{1,4})[.)]\s|\b(?:charges?|freight|rates?|costs?|surcharges?)\b', r.text, _F):      # 1D24: "B) Local charges" is the next table's name
+                    and not re.search(r'^\W*(?:[A-Z]|\d{1,2}|[IVX]{1,4})[.)]\s|\b(?:charges?|freight|rates?|costs?|surcharges?)\b|\b(?:fees?|rm|myr|usd|sgd)\b|\bregards\b|^\W*(?:dear|best|thanks?|valid\w*|note|remarks?)\b', r.text, _F):      # 1D24: "B) Local charges" is the next table's name
                 for k, t in by.items():                      # the rest of a place that did not fit its cell
                     rows_by[k] += ' ' + t
                 for q, z in zip(out[-made:], made_z):
-                    q.cells[0]['t'] = _join_row(names, rows_by) + z
+                    q.cells[0]['t'] = (_join_row(names, rows_by) or name + ' ' + r.text) + z
                     q.text = ' '.join(c['t'] for c in q.cells)
                 used, last = used + 1, r
                 continue
             break
         name = _join_row(names, by) if not air or any(_PLACE.match(c['t'].strip()) or _PLACE2.match(c['t'].strip()) for c in names) else by.get(0, '')
+        if air and re.fullmatch(r'\W*(?:(?:unit\s+)?(?:rates?|price)\b)?\W*(?:rm|myr|usd|sgd)?\W*(?:(?:per\b|/)\W*kgs?)?\W*', name, _F):
+            name = names[0]['t'].strip() if re.search(r'freight|\bair\b|cargo', names[0]['t'], _F) else 'Air freight'      # 1D52: "Air freight | Min | +45kg" over "Rate RM/kg | 150 | 5.20"
         if air and name and not re.search(r'freight|\bair\b|rate|charge|surcharge|cargo', name, _F):
             name = 'Air freight ' + ('' if re.search(r'\bto\b|→|[A-Z]{3}\s*[-–/]\s*[A-Z]{3}', name) else 'to ') + name      # a tariff names the place only
         if not name:
@@ -415,7 +417,8 @@ def _unfold_lane(rows, i):
     return [_new(rows[i], [{'t': 'Description', 'x0': 0, 'x1': 200}, {'t': 'Rate' if re.search(r'\bUSD\b', rows[i].text + ' '.join(q.text for q in out)) else 'Rate (RM)', 'x0': 260, 'x1': 300}, {'t': 'Unit', 'x0': 320, 'x1': 380}])] + out, used
 
 
-_OPTION = re.compile(r'^\W*(?:(?:option|opsyen|alternative|proposal|plan|package)\s*(?:[A-H]|\d|[IVX]{1,3})\b.{0,30}|(?:by|via)\s+(?:sea|air|road|land|rail|barge|trailer|lorry|vessel|truck)\b.{0,20})$', _F)
+_OPTION = re.compile(r'^\W*(?:(?:option|opsyen|alternative|proposal|plan|package)\s*(?:[A-H]|\d|[IVX]{1,3})\b.{0,30}|(?:by|via)\s+(?:sea|air|road|land|rail|barge|trailer|lorry|vessel|truck)\b.{0,20}'
+                     r'|(?:oocl|cosco|msc|maersk|mcc|cma(?:\s*-?\s*cgm)?|cnc|evergreen|emc|one|hapag(?:\s*-?\s*lloyd)?|hmm|yang\s*ming|yml|pil|wan\s*hai|whl|zim|sitc|rcl|ts\s*lines?|kmtc|sinokor|heung\s*-?\s*a|samudera|inter\s*-?\s*asia|gold\s+star|namsung|mtt|shin\s+yang|harbour\s*-?\s*link)(?:\s+lines?)?\W*)$', _F)      # 1D52: a column for each shipping line
 
 
 def _one_of(rows, i):
@@ -592,7 +595,8 @@ def _unfold_currencies(rows, i):
     """"Description | Unit | USD | MYR": each price says its currency."""
     heads = rows[i].cells
     cur = {k: _CURS[m.group(1).upper()] for k, c in enumerate(heads) for m in [re.fullmatch(r'\W*(?:amount|rate|price|unit\s+price|charges?|cost)?\W*(RM|MYR|USD|US\$|SGD|EUR|CNY|RMB)\W*(?:amount|rate|price)?\W*(?:(?:per|/)?\s*(?:cbm|m3|w/m|container|cntr|kg|trip|day|hour|set|shipment|unit|b/l|ton))?\W*', c['t'], _F)] if m}
-    if len(cur) != 2 or len(set(cur.values())) != 2 or not any(_DESC.match(c['t'].strip()) for c in heads) or sorted(cur)[1] - sorted(cur)[0] != 1:
+    ks = sorted(cur)                                         # 1D52: three or four of them too ("USD | SGD | MYR")
+    if not 2 <= len(cur) <= 4 or len(set(cur.values())) != len(cur) or not any(_DESC.match(c['t'].strip()) for c in heads) or ks[-1] - ks[0] != len(ks) - 1:
         return None
     body, last = [], rows[i]
     for r in _table(rows, i):
@@ -602,9 +606,9 @@ def _unfold_currencies(rows, i):
         last = r
     col = _column_of(rows, i, heads)
     at = [{col(c) for c in r.cells if _is_price(c['t']) and col(c) in cur} for r in body if not _TOTAL.match(r.text)]
-    if any(len(x) == 2 for x in at) or not any(at):
+    if any(len(x) >= 2 for x in at) or not any(at):
         return None                                          # both on one line: the same price in two currencies
-    a, b = sorted(cur)
+    a, b = ks[0], ks[-1]
     per = re.search(r'\b(cbm|m3|w/m|container|cntr|kg|trip|day|hour|set|shipment|unit|b/l|ton)\b', heads[a]['t'] + ' ' + heads[b]['t'], _F)
     one = {'t': 'Rate' + (' per ' + per.group(1) if per else ''), 'x0': heads[a]['x0'], 'x1': heads[b]['x1']}
     out = [_new(rows[i], [c for k, c in enumerate(heads) if k not in cur] + [one])]
@@ -614,6 +618,36 @@ def _unfold_currencies(rows, i):
             continue
         out.append(_new(r, [dict(c, t='%s %s' % (cur[col(c)], re.sub(r'[^\d.,]', '', c['t']))) if _is_price(c['t']) and col(c) in cur else c for c in r.cells]))
     return out, len(body) + 1
+
+
+def _unfold_groups(rows, i):
+    """1D52 · "Charges | Export | Import" over "20GP | 40HC | 20GP | 40HC": a table for each of the two, its fees named with it."""
+    if i + 2 >= len(rows) or not _DESC.match(rows[i].cells[0]['t'].strip()):
+        return None
+    G, b = rows[i].cells[1:], rows[i + 1]
+    if len(G) < 2 or not all(re.fullmatch(r'\W*(?:export|import|origin|destination|loading|discharge|pol|pod)(?:\s+(?:charges?|side|port))?\W*', c['t'], _F) for c in G) or len(b.cells) % len(G) \
+            or not all(_BOX.match(c['t']) for c in b.cells) or b.y - rows[i].y > 28 or b.page != rows[i].page:
+        return None
+    n = len(b.cells) // len(G)
+    S = [re.sub(r'\s+', '', c['t']).upper() for c in b.cells]
+    if n < 2 or any(S[k] != S[k % n] for k in range(len(S))):
+        return None
+    body, last = [], b
+    for r in _table(rows, i + 1):
+        if r.y - last.y > 40 or _TOTAL.match(r.text) or len(r.cells) != len(b.cells) + 1 or not all(_is_price(c['t']) for c in r.cells[1:]):
+            break
+        body.append(r)
+        last = r
+    if not body:
+        return None
+    out = []
+    for g, c in enumerate(G):
+        out.append(_new(rows[i], [{'t': 'Description', 'x0': 0, 'x1': 200}] + [{'t': S[k], 'x0': 220 + k * 60, 'x1': 270 + k * 60} for k in range(n)]))
+        for r in body:
+            out.append(_new(r, [{'t': c['t'].strip(' :') + ' ' + r.cells[0]['t'], 'x0': 0, 'x1': 200}] + [dict(r.cells[1 + g * n + k], x0=220 + k * 60, x1=270 + k * 60) for k in range(n)]))
+    for k, q in enumerate(out):                              # each on its own line, in this order
+        q.y = rows[i].y + (last.y - rows[i].y) * k / len(out)
+    return out, len(body) + 2
 
 
 def _labels(r):
@@ -677,7 +711,7 @@ def unfold(rows):
                 out = out[:len(out) - (i - start)] + unfold(new)
                 i = start + used
                 continue
-            for way in (_unfold_matrix, _unfold_days, _unfold_currencies, _unfold_options, _unfold_charges, _unfold_lane):
+            for way in (_unfold_groups, _unfold_matrix, _unfold_days, _unfold_currencies, _unfold_options, _unfold_charges, _unfold_lane):
                 got = way(rows, i)
                 if got:
                     break

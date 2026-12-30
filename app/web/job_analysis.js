@@ -354,7 +354,7 @@ const asOf=()=>{const t=api.today(),d=String((doc()?.meta||{}).date||'').slice(0
 
 /* ── right: the fee you picked — over time (1C71: one fee, every price for ONE unit) ── */
 function itemFor(){const a=about();if(!a)return null;if(a.kind&&!a.one)return {kind:'kind',key:'k|'+a.kind+(((window.BMQuoteCalc.kindOfRow(a.name)||{}).size)?'|'+window.BMQuoteCalc.kindOfRow(a.name).size:''),fee:a.name,uom:'LOT',rows:[a.r]};
-  return api.itemOf?api.itemOf(a.name,{uom:a.uom,equipment:a.one?'':[a.r.container,a.r.tonnage,a.r.lengthFt].filter(Boolean).join(' '),section:secOf(a.r).name,row:a.r}):null}
+  return api.itemOf?api.itemOf(a.name,{uom:a.uom,equipment:a.one?'':[a.r.container,a.r.tonnage,a.r.lengthFt].filter(Boolean).join(' '),section:secOf(a.r).name,row:a.r,...(a.one?{names:Object.values(a.one.bids).map(b=>b.name)}:{})}):null}
 async function load(){const row=curRow();if(!row){S.data=null;paintRight();return}
   const it=itemFor(),how={any:S.any,size:S.size},seq=++S.seq;
   const done=()=>{if(view()==='time')paintRight()};

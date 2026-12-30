@@ -235,13 +235,14 @@ function score(line,row,aliases,dir){
   // 1D32: the same map of fee names as the invoice check decides first — two different fees never share a row
   const same=FT()?FT().sameFee(line.description,row.name):null;
   // 1D51: "3 tonner", "24 footer": a lorry by its size and nothing else is the job's row for that lorry
-  const QC0=root.BMQuoteCalc,size1=t=>BARE_LORRY.test(String(t||'').trim());
+  const QC0=root.BMQuoteCalc,size1=t=>{const s=String(t||'').trim();return BARE_LORRY.test(s)||!!(QC0&&QC0.lorryOf&&FT())&&!FT().classify(s).types.length&&!!QC0.lorryOf(s)};
   if(QC0&&QC0.sameLorry&&(size1(line.description)||size1(row.name))&&[line.description,row.name].every(t=>size1(t)||FT()&&FT().classify(t).types.join()==='TRANSPORT')){
-    const v=[line.description,row.name].map(t=>QC0.lorryOf(size1(t)&&!/lorr|truck|trailer/i.test(t)?t+' lorry':t));if(v[0]&&v[1])return v[0]===v[1]?{score:.92,kind:'strong',why:'The same lorry'}:{score:0,kind:'weak',why:'Another lorry'}}
+    const w=[line.description,row.name].map(t=>size1(t)&&!/lorr|truck|trailer/i.test(t)?t+' lorry':t),v=w.map(QC0.lorryOf);if(v[0]&&v[1])return QC0.sameLorry(w[0],w[1])?{score:v[0]===v[1]?.92:.9,kind:'strong',why:'The same lorry'}:{score:0,kind:'weak',why:'Another lorry'}}
   if(same==='')return {score:0,kind:'weak',why:'Another fee: '+(FT().label(line.description)||'')};
   if(same==='extra')return {score:.3,kind:'weak',why:'Charged beside this fee'};
   // 1D47: the price of a 10T lorry never fills the row of the 40ft one; "20T, 40ft" and "40 ft, below 22T" are one lorry
   const QC=root.BMQuoteCalc,road=(same==='same'||same==='related')&&QC&&QC.sameLorry?QC.sameLorry(line.description,row.name):null;
+
   if(road===false)return {score:0,kind:'weak',why:'Another lorry'};
   // 1D51: the price of a 20ft container never fills the row of the 40HC
   const bx=QC&&QC.boxesOf?[QC.boxesOf({type:line.description,uom:line.uom}),QC.boxesOf({type:row.name})]:[[],[]],two=bx[0].length>0&&bx[1].length>0;
@@ -252,7 +253,7 @@ function score(line,row,aliases,dir){
   if(same==='same'){s+=.55;why.push(FT().label(row.name))}
   else if(fa&&fb){if(fa===fb){s+=.55;why.push(FAMILY_LABEL[fa]||fa)}else s-=.35}
   const sim=similarity(line.description,rt);s+=.45*sim;if(sim>=.5)why.push('similar wording');
-  if(same==='same'&&s<.7)s=.7;if(road&&s<.9)s=.9;
+  if(same==='same'&&s<.7)s=.7;if(road&&s<.9)s=QC.lorryOf(line.description)===QC.lorryOf(row.name)?.9:.86;
   const ea=equip(line.description+' '+(line.uom||'')),eb=equip(rt);
   if(ea.containers.size&&eb.containers.size){const both=[...ea.containers].some(c=>eb.containers.has(c));s+=both?.08:-.3;if(!both)why.push('different container')}
   if(ea.lcl!==eb.lcl&&(ea.lcl||eb.lcl)&&(ea.containers.size||eb.containers.size))s-=.12;
@@ -275,6 +276,9 @@ function assign(lines,rows,aliases,dir){
   pairs.sort((a,b)=>b.score-a.score||a.i-b.i);
   const usedL=new Set(),usedR=new Set(),res=lines.map(()=>null);
   for(const p of pairs){if(usedL.has(p.i)||usedR.has(p.j))continue;usedL.add(p.i);usedR.add(p.j);res[p.i]={row:p.j,score:p.score,kind:p.kind,why:p.why}}
+  // 1D52: what is left on both sides and is often one work ("Forwarding fee", "Customs clearance"): offered, to be looked at
+  if(FT()&&FT().soft){const L=lines.map((l,i)=>i).filter(i=>!usedL.has(i)&&!sst(lines[i])&&(lines[i].rate!=null||lines[i].status)),free=rows.map((r,j)=>j).filter(j=>!usedR.has(j)),QC=root.BMQuoteCalc,ok=(i,j)=>FT().soft(lines[i].description,rows[j].name)&&(()=>{const s=lineSide(lines[i],dir),r=rowSide(rows[j],dir);return !(s&&r&&s!==r)})()&&!(QC&&QC.boxesOf&&(a=>b=>a.length&&b.length&&!a.some(x=>b.some(y=>x.slice(0,2)===y.slice(0,2))))(QC.boxesOf({type:lines[i].description}))(QC.boxesOf({type:rows[j].name})));
+    for(const i of L){const J=free.filter(j=>ok(i,j));if(J.length===1&&L.filter(k=>ok(k,J[0])).length===1&&!usedR.has(J[0])){usedL.add(i);usedR.add(J[0]);res[i]={row:J[0],score:.5,kind:'check',why:`${FT().label(lines[i].description)}: often the same work as ${FT().label(rows[J[0]].name)}. Look at it`}}}}
   return lines.map((l,i)=>{const alts=pairs.filter(p=>p.i===i).slice(0,4).map(p=>({row:p.j,score:p.score,kind:p.kind}));
     if(sst(l))return {row:null,action:'skip',kind:'tax',score:0,why:'Tax line — enter SST in the supplier totals',alts};
     if(res[i])return {...res[i],action:'match',alts};

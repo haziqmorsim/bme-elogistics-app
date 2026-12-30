@@ -166,7 +166,7 @@ IN_WORDS = re.compile(r"\W*\b(?:(?:is|at|be|of|only)\s+)*(?:(?:one|two|three|fou
                       r"|seventy|eighty|ninety|hundred|thousand|million|and|satu|dua|tiga|empat|lima|enam|tujuh|lapan|sembilan|puluh|belas|ratus|ribu)[\s-]+)*(?:hundred|thousand|ratus|ribu|ringgit)(?:\s+(?:and|one|two|three|four|five|six"
                       r"|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|ringgit|sen|cents?|only|sahaja|dua|tiga|empat|lima|enam|tujuh|lapan"
                       r"|sembilan|puluh|belas|ratus))*\s*$", _F)
-_SHOULD = re.compile(r"^(?:should|if|in\s+case|jika|kalau|sekiranya)\s+(?:you|u|there\s+is|the\s+\w+|anda|tuan|nak|mahu)?\s*(?:also\s+)?(?:need|needs|want|wants|require|requires|wish|prefer|nak|mahu|perlu(?:kan)?|pakai|guna)?\s*(?:(?:us\s+)?to\s+(?:provide|arrange|supply|use|have|include|do|handle|clear|settle|go\s+through"
+_SHOULD = re.compile(r"^(?:should|if|in\s+case|jika|kalau|sekiranya)\s+(?:(?:you|u|there\s+is|the\s+\w+|anda|tuan|nak|mahu)\b)?\s*(?:also\s+)?(?:(?:need|needs|want|wants|require|requires|wish|prefer|use|using|take|choose|go\s+(?:for|by|with)|opt\s+for|by|with|nak|mahu|perlu(?:kan)?|pakai|guna)\b)?\s*(?:(?:us\s+)?to\s+(?:provide|arrange|supply|use|have|include|do|handle|clear|settle|go\s+through"
                      r"|bring|prepare)\s+)?(?:for\s+|the\s+|an?\s+|any\s+|our\s+)?(?P<w>[^,]{3,70}?)\s*(?:,.*|\b(?:there|we|it|then|please|also|add|plus|extra)\b.*)?$", _F)
 _IF_NEED = re.compile(r"^\W*(?:if|when|should|kalau|jika)\s+(?:you\s+|u\s+|the\s+lorry\s+|lorry\s+|it\s+|we\s+|there\s+is\s+|nak\s+)?(?:also\s+)?(?:need|needs|have|has|want|wants|require|requires|required|nak|perlu)?\s*(?:to\s+)?(?:be\s+)?(?P<w>[A-Za-z][^,.;]{3,70})", _F)
 
@@ -760,6 +760,8 @@ def _fees_of(s, ctx=None, bare=False):
         said = f['name'] + ' ' + f['lead'] + ' ' + (f['tail'] if len(fees) == 1 or not f['tail'] else re.split(r'[,;.]', f['tail'])[0])
         if _TIMED.search(f['name']) or _IF.search(f['name']) or (len(fees) == 1 or k == 0) and _IF.search(said) and re.search(r'\bcharge|\bRM|\bmore\s+than|\bif\b|\bshould\b|\bafter\b|\bexceed', said, _F) and not re.search(r'\bif\s+you\s+(?:agree|accept|confirm|proceed)\b', said, _F):
             f['cond'] = 'if'
+            if _A_LORRY.match(f['name']) and not _TIMED.search(said):
+                f['cond'], f['alt'] = '', True                        # 1D52: "If use 10 ton is RM 1,050": the other lorry to choose from, no extra
         if re.search(r'\bat\s+(?:actual\s+)?cost\b', f['lead'], _F) and re.search(r'\b(?:est|approx|about|around|roughly|abt)', f['lead'], _F):
             f['cond'] = 'cost'                                        # "Terminal charges - at cost (est. RM 320)"
             f['name'] = _tidy(re.sub(r'[\s,(–-]*\bat\s+(?:actual\s+)?cost\b.*$', '', f['name'], flags=_F)) or f['name']
@@ -773,6 +775,9 @@ def _fees_of(s, ctx=None, bare=False):
             if f.get('box') and not f['incl']:
                 f['incl'] = list(fees[-1]['incl'])                   # "USD 3,150 per 40'HC and USD 1,850 per 20'GP, inclusive of BAF"
     return [f for f in out if f.get('role')] + fees
+
+
+_A_LORRY = re.compile(r'^\W*(?:(?:a|an|the|our)\s+)?(?:lorry|lori|truck|trailer|low\s*-?\s*(?:loader|bed))?\s*(?:\d{1,3}\s*-?\s*(?:t|tons?|tonners?|tonnes?|tan|ft|feet|footer)\b\s*)+(?:lorry|lori|truck|trailer|low\s*-?\s*(?:loader|bed))?\W*$|^\W*low\s*-?\s*(?:loader|bed)\W*$', _F)
 
 
 def subject_of(lines):

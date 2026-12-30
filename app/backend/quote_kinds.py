@@ -100,6 +100,7 @@ _LORRY_A = re.compile(r'^\s*\d{1,3}(\.\d)?\s*-?\s*(t|ton|tons|tonne|tonnes)\b', 
 _LORRY_B = re.compile(r"\b\d{1,2}\s*-?\s*(ft|feet|')\s*(lorry|truck|trailer|flatbed)?\s*$", _F)
 _LORRY_C = re.compile(r'\b\d{1,3}\s*-?\s*(t|ton|tonne)s?\b', _F)
 _BOX = re.compile(r"^\s*(1\s*x\s*)?(20|40|45)\s*'?\s*(gp|dc|dv|hc|hq|fr|ot|rf|ft)?\s*'?\s*(container)?\s*$", _F)
+_BARE_FEET = re.compile(r"^\s*(\d\s*x\s*)?\d{1,3}(\.\d)?\s*-?\s*(tonners?|footers?)\b|^\s*(1\s*x\s*)?(?!20|40|45)\d{2}\s*-?\s*(ft|feet|foot|['’])\s*($|(to|from|lorr(y|ies)|trucks?|trailers?)\b)", _F)
 _PORT_W = re.compile(r'stevedor|tally|lashing', _F)
 _OTHERS = re.compile(r'^\s*(any\s+)?(other|others|misc\w*|sundr\w*|lain-lain)\b|\bincidental\s+charges?\b', _F)
 _AGENCY = re.compile(r'\bagency\s+(fee|charges?)\b|customs?\s+agent|ejen', _F)
@@ -127,6 +128,8 @@ def kind(line, rec=None):
         return 'haul'
     if _BOX.search(t):
         return 'haul' if (rec or {}).get('mode') == 'Land' else 'freight'
+    if _BARE_FEET.match(t) and not re.search(r'hc|hq|\bgp\b|container', t, _F):      # 1D52: "24ft", "17 footer": no container has that length
+        return 'haul'
     if _PORT_W.search(t):
         return 'port'
     if _OTHERS.search(t) and not f:

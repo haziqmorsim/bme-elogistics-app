@@ -2375,7 +2375,7 @@ class Handler(SimpleHTTPRequestHandler):
             import trip_requests
             q=parse_qs(urlsplit(self.path).query or '')
             g=lambda k:(q.get(k) or [''])[0][:200]
-            try:return self.respond(200,trip_requests.fee_history(cost_history_entries(),g('fee'),g('origin'),g('destination'),g('equipment'),g('uom'),g('exclude')[:20],any_route=g('anyRoute')=='1',size=g('size')[:12]))
+            try:return self.respond(200,trip_requests.fee_history(cost_history_entries(),g('fee'),g('origin'),g('destination'),g('equipment'),g('uom'),g('exclude')[:20],any_route=g('anyRoute')=='1',names=(q.get('also') or [])[:12],size=g('size')[:12]))
             except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)[:200]})
         if url=='/api/quotation-trips/history':
             # 1C36: price history of one route + lorry type, per supplier (Request page and the quotation's history graph)
@@ -2383,7 +2383,7 @@ class Handler(SimpleHTTPRequestHandler):
             q=parse_qs(urlsplit(self.path).query or '')
             g=lambda k:(q.get(k) or [''])[0][:200]
             if not g('lorry').strip():return self.respond(422,{'error':'Choose a lorry type, e.g. 20T 40ft'})
-            try:return self.respond(200,trip_requests.history(cost_history_entries(),g('origin'),g('destination'),g('lorry'),g('band') or 0,g('exclude')[:20],any_route=g('anyRoute')=='1',fee=g('fee'),uom=g('uom')))
+            try:return self.respond(200,trip_requests.history(cost_history_entries(),g('origin'),g('destination'),g('lorry'),g('band') or 0,g('exclude')[:20],any_route=g('anyRoute')=='1',fee=g('fee'),uom=g('uom'),names=(q.get('also') or [])[:12]))
             except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)[:200]})
         if url=='/api/quotation-board':
             docs=quotation_board.list_docs()

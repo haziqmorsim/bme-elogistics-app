@@ -18,7 +18,7 @@ check('095 brings up PB0958 first', of('095')[0] === 'PB0958' && of('095').inclu
 check('nothing typed: the ones used last', of('').length === 5 && of('')[0] === 'PB0958');
 check('the second number of a field', of('PB0940 & 095')[0] === 'PB0940 & PB0958', of('PB0940 & 095'));
 check('a letter for a figure, two changed places', of('PBO958')[0] === 'PB0958' && of('PB0985')[0] === 'PB0958');
-check('the next number of a series is a new one', P.told('PB0941', L).k === 'new' && P.told('PB0940', L).k === 'known' && P.told('pbo958', L).k === 'near', P.told('PB0941', L));
+check('the next number of a series is a new one', P.told('PB0941', L).k === 'new' && P.told('PB0940', L).k === 'known' && P.told('pbo958', L).k === 'known' && P.told('PB09588', L).k === 'near', P.told('PB0941', L));
 check('what is known of it', /1 quote, 1 job/.test(P.told('pb0940', L).html) && !/<script/.test(P.told('<script>', L).html), P.told('pb0940', L));
 
 // the same quotation

@@ -188,9 +188,9 @@
   /** the comparisons of a route: a group of quotations for each load, each with the fees of that load only */
   const comparisons = once(r => cxGroups(r));
   const idIn = (g, id) => g.rows.find(y => y.id === id) || null, linesOf = x => { const r = routeOf(x); return r ? comparisons(r).filter(g => idIn(g, x.id)) : []; };
-  const sizeless = k => isVehicle(k) && k === famOf(k), groupFor = (x, k) => { const L = linesOf(x); return L.find(g => g.load === k) || sizeless(k) && L.find(g => famOf(g.load) === k) || null; };
+  const sizeless = k => isVehicle(k) && k === famOf(k), own1 = (x, k) => C() && C().ownLoad ? C().ownLoad(recOf1(x), k) : k, groupFor = (x, k) => { const L = linesOf(x); return L.find(g => g.load === k) || L.find(g => own1(x, g.load) === k) || sizeless(k) && L.find(g => famOf(g.load) === k) || null; };
   /** 1D45: the comparison a quotation stands in for a load: inside its project the same trip, however each supplier writes its places */
-  const standGroup = (x, k) => { const T = tripOf(x); if (!T || !T.mixed) return groupFor(x, k); const L = comparisons(T).filter(g => idIn(g, x.id)); return L.find(g => g.load === k) || sizeless(k) && L.find(g => famOf(g.load) === k) || groupFor(x, k); };
+  const standGroup = (x, k) => { const T = tripOf(x); if (!T || !T.mixed) return groupFor(x, k); const L = comparisons(T).filter(g => idIn(g, x.id)); return L.find(g => g.load === k) || L.find(g => own1(x, g.load) === k) || sizeless(k) && L.find(g => famOf(g.load) === k) || groupFor(x, k); };
   /** the comparison a route opens on: the load most suppliers quote today */
   const mostOf = L => { const n = g => figures(g).sups * 1000 + g.rows.length; return L.slice().sort((a, b) => n(b) - n(a) || loadAt(a.load) - loadAt(b.load))[0] || null; }, mainOf = onceQ(r => mostOf(comparisons(r)));
   /** every quotation of a comparison with what it comes to for the same cargo (worked out once) */
@@ -526,7 +526,10 @@
     // 1D39: what is looked for is there, only not among the ones chosen (a number of last year's quotation said "No quotation matches")
     const other = !list.length && narrowed && S.filter ? shown('') : [], few = k => other.filter(x => stKey(x) === k).length;
     const said = [[few('expired'), 'expired'], [few('withdrawn'), 'withdrawn'], [few('future'), 'starting later'], [few('valid') + few('soon'), 'valid']].filter(([n]) => n).map(([n, w]) => `${n} ${w}`).join(', ');
-    const body = other.length ? `<section class="ql-list"><div class="ql-none"><span>Not among these, but found: <b>${said}</b>.</span><button type="button" class="ql-btn sm ql-main" data-qa="showother">Show ${other.length === 1 ? 'it' : 'them'}</button></div></section>`
+    // 1D52: a lorry quotation looked for in Quote Data (or the other way round) is one click away
+    const there = !list.length && !other.length && S.q.trim() ? (() => { const keep = SSQ, n = matchQ((loc ? partRec : partLoc)(S.list)).length; SSQ = keep; return n; })() : 0;
+    const body = there ? `<section class="ql-list"><div class="ql-none"><span>Nothing in ${areaName(loc)}, but <b>${UI.count(there, 'quotation')}</b> found in ${areaName(!loc)}.</span><button type="button" class="ql-btn sm ql-main" data-qarea="${loc ? 'rec' : 'loc'}" data-f="" data-keep="1">Show ${there === 1 ? 'it' : 'them'}</button></div></section>`
+      : other.length ? `<section class="ql-list"><div class="ql-none"><span>Not among these, but found: <b>${said}</b>.</span><button type="button" class="ql-btn sm ql-main" data-qa="showother">Show ${other.length === 1 ? 'it' : 'them'}</button></div></section>`
       : !list.length ? `<section class="ql-list"><div class="ql-none"><span>${S.filter === 'Soon' && !narrowed ? `Nothing ends in the next ${SOON} days.` : S.filter === 'Ask' && !narrowed ? 'Nobody needs to be asked for new rates.' : S.filter === 'Valid' && !narrowed ? 'No quotation is valid today.' : 'No quotation matches.'}</span>${S.filter || narrowed ? '<button type="button" class="ql-btn sm" data-qa="showall">Show all quotations</button>' : ''}</div></section>`
       : S.view === 'suppliers' ? suppliersHtml(list) : S.view === 'all' ? allHtml(list) : byR ? routesHtml(list) : projectsHtml(list);
     return head + tools + hint + too + body + (S.lorryN && loc ? `<div class="ql-note ql-oldlorry"><span>${UI.count(S.lorryN, 'lorry price list')} from the old Lorry Quotes tab. Jobs still use ${S.lorryN === 1 ? 'it' : 'them'}.</span><button type="button" class="ql-link" data-qa="lorrylists">Open</button></div>` : '');
@@ -589,7 +592,7 @@
   /** the suppliers of the load shown, the lowest first; the tick leaves a supplier out of what is compared */
   function rankHtml(X) {
     const { grp, hide, past } = X, D = X.D, all = X.all, gone = past.filter(x => !(isLive(x) || isFuture(x))), sups = new Set(grp.rows.map(cxSup)), tick = sups.size > 1, K = rankKinds(all), w = forWords(D ? D.cargo : X.cargo, grp.load), low = D && D.low;
-    const others = y => loads1(recOf1(y)).filter(k => k !== grp.load && !sizeless(k)), bare = y => !sizeless(grp.load) && sizeless(loads1(recOf1(y))[0]), bk = k => (C().BUCKETS.find(b => b[0] === k) || ['', k])[1];
+    const others = y => loads1(recOf1(y)).filter(k => k !== grp.load && k !== own1(y, grp.load) && !sizeless(k)), bare = y => !sizeless(grp.load) && sizeless(loads1(recOf1(y))[0]), bk = k => (C().BUCKETS.find(b => b[0] === k) || ['', k])[1];
     const row = c => { const y = c.y, k = stKey(y), out = hide.has(cxSup(y)), n = short(y.supplier), f = c.by[K.main] || 0, fees = c.e ? c.e.fees : 0, rest = Math.round((fees - f) * 100) / 100, isLow = low != null && !out && isLive(y) && c.total != null && Math.abs(c.total - low) < .005, more = low != null && !out && isLive(y) && c.total != null && !isLow ? Math.max(0, c.total - low) : 0;
       const also = others(y), note = [c.miss.length ? `<span class="t-soon">no price for ${esc(missWords(c))}</span>` : '', c.cond ? `${c.cond} more only if incurred` : ''].filter(Boolean).join(', '), kinds = Object.entries(c.by).filter(([q, v]) => q !== K.main && v).map(([q, v]) => `${bk(q)} ${rm(v)}`).join(', ');
       const main = f ? rm(f) : inclCell(y, K.main) ? '<span class="qr-incl">Included</span>' : '<span class="ql-off">—</span>';
@@ -641,7 +644,7 @@
         return `<div class="ql-l${isLive(c.y) ? '' : ' ql-off'}" data-go ${at}><span class="c"><button type="button" class="ql-name" ${at}>${esc(loadName(g.load))}</button>${w ? `<small class="b">for ${esc(w)}</small>` : ''}</span><span class="ql-n q">${n || '<span class="ql-off">0</span>'}<span class="ql-q"> supplier${n === 1 ? '' : 's'}</span></span>${lineEnd(g, c, { vs: 1, who: `<button type="button" class="ql-link" data-qopen="${esc(c.y.id)}" title="Open the quotation">${esc(c.y.recordNo)}</button>${c.y.quoteRef ? `<small class="b">${esc(c.y.quoteRef)}</small>` : ''}` })}${GO}</div>`; }).join('')}</div></section>`).join('')}${UI.pager(R.length, P.at, PER.routes, 'data-qpage', 'route')}</section>`;
   }
   /** what should be quoted again, in words: the loads that have no newer quotation */
-  const askWhat = x => { const L = linesOf(x).filter(g => askLoad(x, loads1(x).includes(g.load) ? g.load : famOf(g.load))), one = L.length === 1 && forWords(x.cargo, L[0].load); return [loadWords(L.map(g => g.load), true) || forWhat(x), one, x.term].filter(Boolean).join(', '); };
+  const askWhat = x => { const L = linesOf(x).filter(g => askLoad(x, own1(x, g.load) || famOf(g.load))), one = L.length === 1 && forWords(x.cargo, L[0].load); return [loadWords(L.map(g => g.load), true) || forWhat(x), one, x.term].filter(Boolean).join(', '); };
   /** one message for everything a supplier should quote again */
   function askAllHtml(s, L) {
     const t = S.askTx && S.askTx.id === s.key ? S.askTx.text : window.BMQuoteData.askAll(L.slice().sort((a, b) => byPlace(routeOf(a), routeOf(b))).map(x => { const r = routeOf(x);

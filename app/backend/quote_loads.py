@@ -90,6 +90,43 @@ def vehicle_of(line, family='LORRY'):
     return ''
 
 
+def facts_of(text):
+    """What a text says of a lorry: (feet, tonnes, 'low' | 'crane' | '', how many together) (factsOf of web/quote_record_calc.js)."""
+    s = str(text or '')
+    f, w = _FEET.search(s), _TONS.search(s)
+    m = _MANY.search(s) if f or w else None
+    return (float(f.group(1)) if f else 0, float(w.group(1)) if w else 0, 'low' if _LOW.search(s) else 'crane' if re.search(r'\bhiab\b|\bcrane\b', s, _F) else '', int(m.group(1)) if m else 1)
+
+
+def one_lorry(a, b):
+    """1D52 (asked): "20ft 40T" and "20ft" are one lorry: two lorries are only two when what both write is different."""
+    from trip_requests import lorry_class
+    if a[2:] != b[2:]:
+        return False
+    if a[2] and (not a[0] and not a[1] or not b[0] and not b[1]):
+        return True
+    ca = lorry_class(a[0] or None, a[1] or None)
+    if not a[2] and ca and ca == lorry_class(b[0] or None, b[1] or None):
+        return True
+    return bool((not a[0] or not b[0] or a[0] == b[0] or lorry_class(a[0], None) == lorry_class(b[0], None)) and (not a[1] or not b[1] or a[1] == b[1]) and (a[0] and b[0] or a[1] and b[1]))
+
+
+def partners(old, new):
+    """{a load of the new quotation: the same lorry of the old one under another name} where there is no doubt."""
+    A, B = loads(old), loads(new)
+
+    def said(r, k):
+        L = _lines(r)
+        car = vehicles_in(L, 'LORRY')
+        X = [facts_of('%s %s' % (l.get('type') or '', l.get('section') or '')) for l in L if 'LORRY ' + car(l) == k]
+        one = lambda i: next(iter(S)) if len(S := {x[i] for x in X} - {0}) == 1 else 0
+        return (one(0), one(1), X[0][2], X[0][3]) if X else None
+    a = {k: said(old, k) for k in A if k.startswith('LORRY ') and k not in B}
+    b = {k: said(new, k) for k in B if k.startswith('LORRY ') and k not in A}
+    hit = [(x, y) for x in a for y in b if a[x] and b[y] and one_lorry(a[x], b[y])]
+    return {y: x for x, y in hit if sum(p[0] == x for p in hit) == 1 and sum(p[1] == y for p in hit) == 1}
+
+
 def _bed(l):
     s = next((x for x in (str((l or {}).get(k) or '') for k in ('type', 'section')) if _LOW.search(x)), '')
     return None if not s else not re.search(r'\blow\s*-?\s*loaders?\b', s, _F)
@@ -138,7 +175,7 @@ _BOX_KIND = re.compile(r"(?:20|40|45)\s*(?:['’′`´]|ft\b|fts\b|feet\b|foot\b
 def is_lorry(text):
     """1D51: "Low loader 30T 45ft" is a lorry of 45 feet, not a 45HC; "Lorry 20T 40ft" is not a 40ft container (quote_record_calc.js isLorry)."""
     s = str(text or '')
-    return bool((_LOW.search(s) or _ROAD.search(s) and _TONS.search(s)) and not _BOX_KIND.search(s))
+    return bool((_LOW.search(s) or _ROAD.search(s) and _TONS.search(s) or _FEET.search(s) and _TONS.search(s) and not re.search('haulage', s, _F)) and not _BOX_KIND.search(s))
 
 
 def boxes_of(line):
@@ -206,7 +243,7 @@ def same_size(a, b):
     if p and q:
         return any(x == y or x[:2] == y[:2] and '40' in (x, y) for x in p for y in q)
     v, w = (vehicle_of(x, 'BARGE') or vehicle_of(x) for x in (a, b))
-    return not v or not w or v == w
+    return not v or not w or v == w or not vehicle_of(a, 'BARGE') and not vehicle_of(b, 'BARGE') and one_lorry(facts_of(a.get('type')), facts_of(b.get('type')))
 
 
 def _said(line, rx):

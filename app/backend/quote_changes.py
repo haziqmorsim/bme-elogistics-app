@@ -299,9 +299,9 @@ def totals(old, new, cargo=None):
     [{load, was, now}] — a load that only one of them has a price for has None on the other side; [] when neither has a total."""
     import quote_loads
     a, b = quote_loads.route_loads([old, new])
-    out = []
-    for k in a + [x for x in b if x not in a]:
-        t = [_total(quote_loads.for_load(r, k), cargo) if k in have else None for r, have in ((old, a), (new, b))]
+    out, same = [], {x: y for y, x in quote_loads.partners(old, new).items()}      # 1D52: "20ft 40T" then, "20ft" now
+    for k in a + [x for x in b if x not in a and x not in same.values()]:
+        t = [_total(quote_loads.for_load(r, q), cargo) if q in have else None for r, have, q in ((old, a, k), (new, b, same.get(k, k)))]
         if t[0] or t[1]:
             out.append({'load': k, 'was': t[0], 'now': t[1]})
     # neither says the same thing (a lorry then, a container now): the whole quotation, before and after

@@ -15,7 +15,8 @@ _CUT = re.compile(r'\s*[,&;+\n]\s*|(?<=\d)\s+AND\s+(?=[A-Z0-9])|(?<=\d[A-Z])\s+A
 def _up(v):
     v = re.sub(r'[\u2010-\u2015]', '-', str('' if v is None else v).upper())
     v = re.sub(r'\bP\s?[./]\s?O\b\.?(?=[\s:#\d])', 'PO', re.sub(r'\s*-\s*COPY\s*\d*$', '', v))
-    return re.sub(r'\bPO\s*(?:NUMBER|NUM|NO)\b\s*[.:#]*\s*(?=[A-Z0-9])', 'PO ', v).strip()
+    v = re.sub(r'\bPO\s*(?:NUMBER|NUM|NO)\b\s*[.:#]*\s*(?=[A-Z0-9])', 'PO ', v)
+    return re.sub(r'\b(PB|ST|MP|HD)[\s._-]*O(?=\d{3}(?!\d))', r'\g<1>0', re.sub(r'\bP\.\s?B\.?(?=\s*\d)', 'PB', v)).strip()
 
 
 def _pieces(v):
@@ -53,8 +54,12 @@ def _code(p):
     return m.group(1) if m else re.sub(r'\s+', '', p)
 
 
+def _four(p):
+    return re.sub(r'^(PB|ST)(\d{3})$', r'\g<1>0\2', p)          # 1D52: "PB958" is PB0958, their numbers have four figures
+
+
 def keys(v):
-    return [p for p in dict.fromkeys(_code(p) for p in _pieces(v)) if len(p) >= 2]
+    return [p for p in dict.fromkeys(_four(_code(p)) for p in _pieces(v)) if len(p) >= 2]
 
 
 def key(v):
@@ -62,13 +67,19 @@ def key(v):
     return '&'.join(sorted(k)) if k else re.sub(r'\s+', '', _up(v))
 
 
+def _bare(p):
+    m = _LEAD.match(p)
+    return _four(m.group(1) + m.group(2) if m and m.end() == len(p) and m.group(1) not in _NOT else p)
+
+
 def shown(v):
-    return ' & '.join(_pieces(v))
+    return ' & '.join(_bare(p) for p in _pieces(v))
 
 
 def same(a, b):
     k = [p for p in keys(a) if len(p) >= 3]
-    return bool(k) and any(p in k for p in keys(b))
+    bare = lambda x, y: bool(re.fullmatch(r'\d{4,}', x)) and re.sub(r'^[A-Z]+', '', y) == x      # "0958" on a paper is PB0958
+    return bool(k) and any(p == q or bare(p, q) or bare(q, p) for p in keys(b) for q in k)
 
 
 def used():

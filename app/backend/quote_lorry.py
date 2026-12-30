@@ -2345,6 +2345,11 @@ def _better(out, doc, rows):
         s = sum(f.get('amount') or f['rate'] * (f.get('qty') or 1) for f in fees if f.get('rate') and not f.get('alt') and not f.get('cond'))
         if not any(abs(s - p) < .011 for p in printed):
             return None
+    for l in out.get('lines') or []:                                           # 1D52: "Fuel surcharge : 5%", "Sunday / public holiday : 30%" beside the lorries
+        d = str(l.get('description') or '')
+        if l.get('unit') == '%' and l.get('rate') and re.search(r'[A-Za-z]{3}', d) and not re.search(r'\b(?:sst|gst|(?:service|sales)\s+tax)\b', d, _F) \
+                and not any(f.get('unit') == '%' and f.get('rate') == l['rate'] for f in fees):
+            fees.append(dict(l, fromTerms=bool(l.get('fromTerms') or l.get('cond'))))
     if _lost(out, fees, rows):
         return None                                                          # "5 ton lorry RM 750 one way. If go and return same day RM 1,050."
     new = dict(out, lines=fees, mode='Land', lorry=True)
@@ -2496,6 +2501,11 @@ def sure(rec, text):
     said = of(str(text or ''))
     if not said or not said <= have:
         return False
+    for t in str(text or '').split('\n'):                                        # 1D52: a percentage that is in no fee ("Sunday surcharge 30%")
+        if re.search(r'\b(?:sst|gst|tax|payment|deposit|credit|advance|balance|interest|cukai|bayaran|discount|liab\w*|terms?)\b', t, _F):
+            continue
+        if any(float(p) != l.get('rate') for p in re.findall(r'(?<![\d.,])(\d{1,2}(?:\.\d{1,2})?)\s*%', t) for l in [next((l for l in rec['lines'] if l.get('uom') == '%' and l.get('rate') == float(p)), {})]):
+            return False
     # a price printed in two rows is the price of two lorries: one of them was not read
     rows = [of(t) for t in str(text).split('\n') if not re.search(r'\b(?:total|jumlah|nett?|amount\s+due)\b', t, _F)]
     mine = [round(abs(l['rate']), 2) for l in rec['lines'] if l.get('rate')]

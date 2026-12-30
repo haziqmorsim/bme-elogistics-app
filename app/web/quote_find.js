@@ -34,12 +34,15 @@
   /** the towns, the state and the country a text names, the parts that are a company's name left out when there is another: {T: [[{lat, lon, st}, …], …], st, words} */
   function told(v) {
     return keep('t|' + v, () => {
-      const X = towns(), part = String(v == null ? '' : v).split(/[,;\n\u00b7]|\s[-\u2013\u2014]\s/).map(p => norm(p)).filter(Boolean), firm = p => !X.lands.has(p) && (/^(PT|CV) /.test(p) || p.split(' ').some(w => LAW.includes(w) && w.length > 2) || p.split(' ').some(w => TRADE.has(w)));      // the part "Indonesia" is no company
+      const X = towns(), part = String(v == null ? '' : v).split(/[,;\n\u00b7]|\s[-\u2013\u2014]\s/).map(p => norm(p)).filter(Boolean), park = p => /\b(?:INDUSTRIAL (?:PARK|ESTATE|AREA|ZONE)|(?:HI ?TECH|TECHNOLOGY|BUSINESS|HALAL|LOGISTICS?) PARK|KAWASAN (?:PERINDUSTRIAN|INDUSTRI)|FREE (?:TRADE|INDUSTRIAL) ZONE)\b/.test(p) && !/\b(?:SDN|BHD|LTD|LIMITED|PLT)\b/.test(p),      // 1D52: "Alor Gajah Industrial Park" is a place, not a company
+        firm = p => !X.lands.has(p) && !park(p) && (/^(PT|CV) /.test(p) || p.split(' ').some(w => LAW.includes(w) && w.length > 2) || p.split(' ').some(w => TRADE.has(w)));      // the part "Indonesia" is no company
       const read = p => { const w = p.split(' '), out = []; let rest = []; for (let i = 0; i < w.length;) { let hit = null; for (let n = Math.min(X.long, w.length - i); n > 0; n--) { const k = w.slice(i, i + n).join(' '), L = X.by.get(k); if (L) { hit = { L, n, k }; break; } } if (hit) { out.push(hit); i += hit.n; } else { rest.push(w[i]); i++; } } return { out, rest }; };
       let st = null; for (const p of part) for (const k of Object.keys(STATE)) if ((' ' + p + ' ').includes(' ' + k + ' ')) st = STATE[k];
       // "Butterworth, Penang": Penang is the state there; alone it is a town too
       const R = part.map(p => ({ p, firm: firm(p), ...read(p) })), towns1 = L => { const H = L.flatMap(r => r.out), own = H.filter(h => !(h.k in STATE)); return (own.length ? own : H.filter(h => /^(KUALA LUMPUR|MELAKA|PENANG|LABUAN|PUTRAJAYA)$/.test(h.k))).map(h => h.L); };
       let T = towns1(R.filter(r => !r.firm)); if (!T.length) T = towns1(R);
+      // 1D52: "Padnag Besar", "Butterwroth": no town of that name, and only one that is a letter away
+      if (!T.length) for (const r of R) if (!r.firm && !r.out.length && !X.lands.has(r.p) && !(r.p in STATE)) { const p = r.p.replace(/\b\d+\b/g, ' ').replace(/^(?:SITE AT|SITE|TO|AT) /, '').replace(/\s+/g, ' ').trim(); if (p.length < 6 || /\d/.test(p)) continue; const L = near(p); if (L) { T = [L]; break; } }
       const S0 = part.filter(p => p !== 'MALAYSIA'), isState = part.length > 0 && S0.every(p => p in STATE) && !(/^(KUALA LUMPUR|LABUAN|PUTRAJAYA|MELAKA)$/.test(S0[0]) || S0.length > 1); if (isState) T = [];
       if (st != null) T = T.map(L => { const s = L.filter(x => x.st === st); return s.length ? s : L; });
       const own = p => p.split(' ').filter(w => w.length > 2 && !/^\d+$/.test(w) && !LAW.includes(w) && !LAND.has(w) && !TRADE.has(w) && !(w in STATE)), words = own(norm(v)), rest = R.filter(r => !r.firm && !X.lands.has(r.p)).flatMap(r => own(r.p));
@@ -48,6 +51,8 @@
       return { T, st, isState, words, rest, name: R.filter(r => r.firm).map(r => r.p).join(' '), far, land };
     });
   }
+  function near(p) { return keep('s|' + p, () => { let hit = null; for (const [k, L] of towns().by) { if (k[0] !== p[0] || Math.abs(k.length - p.length) > 1 || k.length < 6 || !slip(p, k)) continue; const m = L.filter(x => st0(x)); if (!m.length) continue; if (hit && !hit.some(a => m.some(b => km(a, b) < 12))) return null; hit = hit || m; } return hit; }); }
+  const st0 = x => x.st < (index ? index.local : 16);      // in Malaysia only: abroad two towns are often a letter apart
   const km = (a, b) => { const r = Math.PI / 180, h = Math.sin((b.lat - a.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((b.lon - a.lon) * r / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); };
   const geo = g => g && isFinite(g.lat) && isFinite(g.lon != null ? g.lon : g.lng) && g.lat !== null ? { lat: +g.lat, lon: +(g.lon != null ? g.lon : g.lng) } : null;
   /** one letter more, one less, one other, two that changed places — in a word of five letters or more */

@@ -177,7 +177,7 @@ def _same_lorry(want, have, band=0):
         a, b = T.lorry_class(wf, wt), T.lorry_class(hf, ht)
         if a and a == b:
             return True
-        if a and b and (wt is None or ht is None):                # 1D51: a 20 ft lorry is not the 10T one of 24 ft
+        if a and b and (wt is None or ht is None) and wf and hf and T.lorry_class(wf, None) != T.lorry_class(hf, None):                # 1D51: a 20 ft lorry is not the 10T one of 24 ft
             return False
     if wt is not None and ht is not None and not wt <= ht <= wt + band and not (wf and hf and wf >= 40 and abs(ht - wt) <= 5):
         return False
@@ -379,7 +379,34 @@ def once(rows):
     return out
 
 
-def collect(entries, ask, exclude_ref=''):
+def asks_for(ask, names):
+    """1D52 (asked): the same question in the words of the job's own suppliers: the row "Customs clearance" holds the "Forwarding fee" of one of them, so an earlier
+    "Forwarding fee" is an earlier price of that row. Names that say the same as the row's are left out."""
+    out, had = [], {_words(ask.name) or ask.name}
+    fee, origin, dest, equipment, uom, lorry, any_route = ask.args
+    for n in list(names or ())[:12]:
+        n = str(n or '').strip()[:200]
+        k = _words(n) or n
+        if not n or k in had or kind_row(n):
+            continue
+        had.add(k)
+        a = Ask(n, origin, dest, '' if lorry else equipment, uom, n if lorry else '', any_route, ask.size, ask.band)
+        if bool(a.lorry) == bool(ask.lorry) and (ask.lorry or a.transport == ask.transport):
+            out.append(a)
+    return out
+
+
+def _agrees(ask, alt, e):
+    """a price found by another supplier's words is never one of another lorry or container than the row is for"""
+    if ask.lorry or ask.transport:
+        import quote_loads as QL
+        mine, have = QL.facts_of('%s %s' % (ask.name, (ask.lorry or {}).get('label') or ask.equipment)), QL.facts_of(e.get('feeText') or e.get('fee') or '')
+        return not (mine[0] or mine[1]) or not (have[0] or have[1]) or QL.one_lorry(mine, have)
+    box = box_of(e)
+    return not (ask.box and box) or bool(price_scope.boxes_agree(ask.box, box))
+
+
+def collect(entries, ask, exclude_ref='', names=()):
     """(the entries that are that price, {why: how many are left out}, those left out for another reason than the route, {container size: how many} when the job
     does not say which)"""
     import job_numbers
@@ -401,9 +428,11 @@ def collect(entries, ask, exclude_ref=''):
         sizes = {k: len(once(cost_history._dedupe([dict(e) for e in v]))) for k, v in sizes.items()}
         if not ask.size and sizes:
             ask.of_size(max(sorted(sizes), key=lambda k: sizes[k]))
-    by = {}
+    by, more = {}, asks_for(ask, names)
     for e in live:
         why = why_not(ask, e)
+        if why in (None, 'fee', 'size') and more and any(why_not(a, e) == '' and _agrees(ask, a, e) for a in more):
+            why = ''
         if why is not None:
             by.setdefault(why, []).append(dict(e, why=why))
     if not ask.unit and by.get(''):

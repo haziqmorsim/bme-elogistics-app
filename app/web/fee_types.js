@@ -198,20 +198,41 @@ function alike(a,b){const A=bag(a),B=bag(b);if(!A.size||!B.size)return 0;let n=0
 const boxOf=t=>[...plain(t).matchAll(/(?:^|\s)(20|40|45)\s?(GP|HC|HQ|DC|DV|FT|FR|OT|RF)?(?=\s|$)(?!\s?(?:T|TON|TONS|KG|CBM)\b)/g)].map(m=>[m[1],{HQ:'HC',DC:'GP',DV:'GP',FT:''}[m[2]]??(m[2]||'')]);
 // 40HC is a 40ft container; a lorry asks the same for a 40GP and a 40HC
 const oneBox=(a,b,haul)=>!a.length||!b.length||a.some(x=>b.some(y=>x[0]===y[0]&&(haul||!x[1]||!y[1]||x[1]===y[1]))),LOOSE=/^(?:CBM|M3|W\/M|RT|KG|KGS|TON|TONS|MT)$/,BOX=/^(?:CONT|CNTR|CONTAINER|CTR|BOX)$/,oneUnit=(a,b)=>!(LOOSE.test(a)&&BOX.test(b)||BOX.test(a)&&LOOSE.test(b));
+/* 1D52: "3 tonner", "20ft 40T": a lorry by its size and nothing else */
+const BARE=/^(?:\d\s*x\s*)?\d{1,3}(?:\.\d)?\s*-?\s*(?:t|tons?|tonnes?|tonners?|ft|feet|foot|footers?|['\u2019\u2032])(?:\s*[,\/(]?\s*\d{1,3}(?:\.\d)?\s*-?\s*(?:t|tons?|tonnes?|tonners?|ft|feet|foot|footers?)\)?)?(?:\s+(?:lorr(?:y|ies)|trucks?|trailers?))?$/i;
+// "3 tonner to port", "20T 40ft to site": no word for the transport, only the lorry and where it goes
+const justSize=t=>{const s=String(t||'').trim(),Q=root.BMQuoteCalc;return BARE.test(s)||!!(Q&&Q.lorryOf)&&!classify(s).types.length&&!!Q.lorryOf(s)},isRide=t=>justSize(t)||/^(?:TRANSPORT|CRANE,TRANSPORT|TRANSPORT,CRANE)$/.test(classify(t).types.join());
 /** 0: not one fee; from 45: may stand in one row; 70 and more: one fee */
 function rank(a,b){if(plain(a)&&plain(a)===plain(b))return 100;const x=boxOf(a),y=boxOf(b),r=sameFee(a,b),s=alike(a,b)*9,haul=classify(a).types[0]==='TRANSPORT';if(!oneBox(x,y,haul)||/\bLCL\b/.test(plain(a))&&y.length||/\bLCL\b/.test(plain(b))&&x.length)return 0;
- const L=haul&&root.BMQuoteCalc&&root.BMQuoteCalc.sameLorry?root.BMQuoteCalc.sameLorry(a,b):null;if(L===false)return 0;if(L&&(r==='same'||r==='related')){const Q=root.BMQuoteCalc,x1=Q.isBed&&Q.isBed({type:a}),y1=Q.isBed&&Q.isBed({type:b});return (x1!=null&&y1!=null&&x1!==y1?86:90)+s/9}
+ const QC=root.BMQuoteCalc,only=justSize,ride=isRide,bare=only(a)||only(b),words=t=>only(t)&&!/lorr|truck|trailer/i.test(t)?t+' lorry':t;
+ const L=QC&&QC.sameLorry&&(haul||bare)&&(!bare||ride(a)&&ride(b))?QC.sameLorry(words(a),words(b)):null;if(L===false)return 0;if(L&&QC.lorryOf(words(a))!==QC.lorryOf(words(b))&&(bare||r==='same'||r==='related'))return 82+s/9;if(L&&(bare||r==='same'||r==='related')){const Q=root.BMQuoteCalc,x1=Q.isBed&&Q.isBed({type:a}),y1=Q.isBed&&Q.isBed({type:b});return (x1!=null&&y1!=null&&x1!==y1?86:90)+s/9}
  if(r===null)return !classify(a).types.length&&!classify(b).types.length&&alike(a,b)>=.6?70:0;if(!r||r==='extra')return 0;const A=classify(a),B=classify(b);
  if((A.side==='DESTINATION')!==(B.side==='DESTINATION')&&!/^(CUSTOMS_|PERMIT|IMPORT_)/.test(A.types[0]))return 30+s/9;
  if(r==='same')return (A.side===B.side?80:72)+s;return A.types[0]===B.types[0]?50+s:0}
+/** 1D52: "20ft 40T", "20ft" and "40T" of three suppliers are one lorry, by what the row says together */
+const oneRide=(names,b,alike)=>{const Q=root.BMQuoteCalc;if(!Q||!Q.oneLorry||!names.every(isRide)||!isRide(b))return false;if(alike)return true;if(names.length<2)return false;
+ const F=names.map(Q.factsOf),one=k=>{const S=[...new Set(F.map(x=>x[k]).filter(Boolean))];return S.length===1?S[0]:0},x={...F[0],f:one('f'),t:one('t')};return !!(x.f&&x.t)&&F.every(y=>Q.oneLorry(x,y))&&Q.oneLorry(x,Q.factsOf(b))};
+/** two names for what is often one work: true when a job can hold them in one row (a person looks at it) */
+const SOFT=[['CUSTOMS_CLEARANCE','CUSTOMS_DECLARATION','FORWARDING'],['HANDLING','AGENCY','ADMIN'],['DOCUMENTATION','BILL_OF_LADING'],['EDI','MANIFEST'],['FUMIGATION','ISPM'],['DEPOT_GATE','GATE_PASS']],PLAIN_SUB=new Set(['APPLICATION','CERTIFICATE','CERTIFICATES','SPECIAL']);
+function soft(a,b){const A=classify(a),B=classify(b);if(!A.types.length||!B.types.length||A.dg!==B.dg||A.side&&B.side&&A.side!=='BOTH'&&B.side!=='BOTH'&&A.side!==B.side)return false;const r=sameFee(a,b);if((r==='same'||r==='related')&&rank(a,b)>=45)return true;
+ const sa=A.words.filter(w=>SUB.has(w)),sb=B.words.filter(w=>SUB.has(w));if([...sa.filter(w=>!sb.includes(w)),...sb.filter(w=>!sa.includes(w))].some(w=>!PLAIN_SUB.has(w)))return false;
+ const g=t=>SOFT.findIndex(G=>G.includes(t)),x=A.types.map(g);return r==='extra'&&A.types.join()===B.types.join()||x[0]>=0&&x.every(v=>v===x[0])&&B.types.every(t=>g(t)===x[0])}
 /** lists: for each supplier its lines [{name, unit, size}] → {of: for each supplier the row of each line, rows: [{names, units}]}; a supplier has one line in a row */
-function align(lists){const rows=[],of=lists.map(L=>{const at=new Array(L.length).fill(-1),P=[],n0=rows.length;
-  L.forEach((l,i)=>{for(let g=0;g<n0;g++){const G=rows[g];if((G.size||'')!==(l.size||'')||G.units.some(u=>!oneUnit(u,l.unit||'')))continue;const r=G.names.map(n=>rank(n,l.name));if(r.some(v=>!v))continue;const v=Math.max(...r);if(v>=45)P.push([v+(G.units.includes(l.unit||'')?5:0),g,i])}});
+function align(lists){const rows=[],of=[],F=root.BMQuoteCalc&&root.BMQuoteCalc.factsOf,full=L=>F?L.filter(l=>{const x=F(l.name);return x.f&&x.t}).length:0;
+ // 1D52: first the supplier who writes its lorries in full ("20ft 40T"): the short names of the others find their row
+ lists.map((L,i)=>[full(L),i]).sort((a,b)=>b[0]-a[0]||a[1]-b[1]).forEach(([,li])=>{const L=lists[li];of[li]=(()=>{const at=new Array(L.length).fill(-1),P=[],n0=rows.length;
+  L.forEach((l,i)=>{for(let g=0;g<n0;g++){const G=rows[g];if((G.size||'')!==(l.size||'')||G.units.some(u=>!oneUnit(u,l.unit||'')))continue;let r=G.names.map(n=>rank(n,l.name));if(r.some(v=>!v)){if(!oneRide(G.names,l.name,!!G.size&&G.size===l.size))continue;r=r.map(v=>v||82)}const v=Math.max(...r);if(v>=45)P.push([v+(G.units.includes(l.unit||'')?5:0),g,i])}});
   const took=new Set();for(const [,g,i] of P.sort((a,b)=>b[0]-a[0]||a[1]-b[1]||a[2]-b[2])){if(at[i]>=0||took.has(g))continue;at[i]=g;took.add(g)}
-  L.forEach((l,i)=>{if(at[i]<0){at[i]=rows.length;rows.push({names:[l.name],units:[l.unit||''],size:l.size||''})}else{rows[at[i]].names.push(l.name);rows[at[i]].units.push(l.unit||'')}});return at});return {of,rows}}
+  L.forEach((l,i)=>{if(at[i]<0){at[i]=rows.length;rows.push({names:[l.name],units:[l.unit||''],size:l.size||''})}else{rows[at[i]].names.push(l.name);rows[at[i]].units.push(l.unit||'')}});return at})()});
+ /* 1D52 (asked): what is left over. One supplier writes "Forwarding fee" and another "Customs clearance", "Documentation" and "B/L fee", "Permit" and "Permit application": one row, unless
+    a supplier here charges both */
+ const has=rows.map((_,g)=>new Set(of.flatMap((at,s)=>at.includes(g)?[s]:[]))),apart=(a,b)=>![...has[a]].some(s=>has[b].has(s)),fits=(a,b)=>a!==b&&(rows[a].size||'')===(rows[b].size||'')&&has[a].size&&has[b].size&&rows[a].units.every(u=>rows[b].units.every(v=>oneUnit(u,v)))&&rows[a].names.every(n=>rows[b].names.every(m=>soft(n,m)));
+ for(let a=0;a<rows.length;a++)for(;;){const near=rows.map((_,b)=>b).filter(b=>fits(a,b)),b=near[0];if(!near.length||!near.every(c=>apart(a,c)&&near.every(d=>d===c||fits(c,d)&&apart(c,d))&&rows.every((_,d)=>d===a||d===c||near.includes(d)||!fits(c,d))))break;
+  const [x,y]=a<b?[a,b]:[b,a];rows[x].names.push(...rows[y].names);rows[x].units.push(...rows[y].units);for(const at of of)at.forEach((g,i)=>{if(g===y)at[i]=x});for(const s of has[y])has[x].add(s);has[y].clear();if(a!==x)break}
+ const keep=rows.map((_,g)=>g).filter(g=>has[g].size),to=new Map(keep.map((g,i)=>[g,i]));return {of:of.map(at=>at.map(g=>to.get(g))),rows:keep.map(g=>rows[g])}}
 /** the clearest of the names the suppliers wrote: whole words before short forms and misspellings, then the one nearest to what the fee is */
-function clearest(names){const u=[...new Set(names.map(n=>String(n||'').trim()).filter(Boolean))];if(u.length<2)return u[0]||'';const kind=(TYPES.find(t=>t[0]===classify(u[0]).types[0])||[])[1]||'';
- const score=n=>(std(n)===n.toUpperCase().replace(/[ \t]{2,}/g,' ')?10:0)+alike(n,kind)*5;return u.map((n,i)=>[score(n),i,n]).sort((a,b)=>b[0]-a[0]||a[1]-b[1])[0][2]}
-root.BMFeeTypes={TYPES,classify,sameFee,setNames,rank,align,clearest,label:n=>classify(n).types.map(k=>(TYPES.find(t=>t[0]===k)||[k,k])[1]).join(' + ')};
+function clearest(names){const u=[...new Set(names.map(n=>String(n||'').trim()).filter(Boolean))];if(u.length<2)return u[0]||'';const kindOf=n=>(TYPES.find(t=>t[0]===classify(n).types[0])||[])[1]||'',lead=(SOFT.find(G=>u.every(n=>G.includes(classify(n).types[0])))||[]).find(k=>u.some(n=>classify(n).types[0]===k)),first=(TYPES.find(t=>t[0]===lead)||[])[1]||TYPES.map(t=>t[1]).find(k=>u.some(n=>kindOf(n)===k))||'';   // 1D52: the same one in whatever order the suppliers stand
+ const score=n=>(std(n)===n.toUpperCase().replace(/[ \t]{2,}/g,' ')?10:0)+alike(n,first)*5;return u.map((n,i)=>[score(n),i,n]).sort((a,b)=>b[0]-a[0]||a[1]-b[1])[0][2]}
+root.BMFeeTypes={TYPES,soft,classify,sameFee,setNames,rank,align,clearest,label:n=>classify(n).types.map(k=>(TYPES.find(t=>t[0]===k)||[k,k])[1]).join(' + ')};
 if(typeof module!=='undefined'&&module.exports)module.exports=root.BMFeeTypes;
 })(typeof window!=='undefined'?window:globalThis);

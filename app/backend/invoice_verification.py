@@ -183,6 +183,7 @@ def _fee_family_c(value):
 def match_score(a,b):
     return _match_score(str(a or ''),str(b or ''))
 
+_OFTEN_ONE=({'CUSTOMS_CLEARANCE','CUSTOMS_DECLARATION','FORWARDING'},{'HANDLING','AGENCY','ADMIN'},{'DOCUMENTATION','BILL_OF_LADING'},{'EDI','MANIFEST'},{'FUMIGATION','ISPM'},{'DEPOT_GATE','GATE_PASS'})      # as SOFT of web/fee_types.js
 _TRAILER,_LORRY=re.compile(r'\bTRAILERS?\b',re.I),re.compile(r'\bLORR(?:Y|IES)\b|\bTRUCKS?\b',re.I)
 @functools.lru_cache(maxsize=60000)
 def _match_score(a,b):
@@ -208,6 +209,10 @@ def _match_score(a,b):
     if verdict=='' and {ma.primary,mb.primary}=={'CUSTOMS_CLEARANCE','CUSTOMS_DECLARATION'} and len(ma.types)==len(mb.types)==1 \
             and not ({ma.side,mb.side}=={'ORIGIN','DESTINATION'}) and not _hard_conflict(a,b):
         return .6
+    # 1D52: names suppliers use for one work ("Forwarding fee" billed, "Customs clearance" quoted): offered in the same way
+    if verdict=='' and len(ma.types)==len(mb.types)==1 and ma.dg==mb.dg and any({ma.primary,mb.primary}<=g for g in _OFTEN_ONE) \
+            and not ({ma.side,mb.side}=={'ORIGIN','DESTINATION'}) and not _hard_conflict(a,b):
+        return .55
     if verdict=='' or (verdict=='same' and base==0 and _hard_conflict(a,b)):
         return 0
     wa,wb=set(canonical_fee(a).split()),set(canonical_fee(b).split())

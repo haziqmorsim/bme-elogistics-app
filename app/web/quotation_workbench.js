@@ -2468,10 +2468,12 @@ function hgBox(){const C=window.BMQuoteCalc,K=window.BMKindHistory,LP=window.BMJ
  if(!got.size&&K&&LP){const f=K.facts(doc,LP.records());if(f&&C.isBoxLoad(f.load)&&f.load!=='CONT')got.add(f.load==='20FT'?'20GP':f.load==='40FT'?'40GP':f.load)}
  return got.size===1?[...got][0]:''}
 /** what the earlier prices of one fee are looked for by: a lorry by its size, any other fee by its name, size and unit */
-function hgItemOf(name,o={}){name=String(name||'').split('\n')[0].trim();if(!name)return null;const uom=o.uom||'',rows=o.row?[o.row]:[],eq=o.equipment||(HG_PER_BOX.test(uom.toUpperCase().replace(/[^A-Z]/g,''))&&window.BMQuoteCalc&&!BMQuoteCalc.boxes(name).length?hgBox():'');
+/** 1D52: what the suppliers of the job call the fee of this row in their own quotations: their earlier prices are looked for under these words too */
+function ownWords(row,name){const W=new Set();for(const b of Object.values((row&&row.bids)||{})){const q=b&&!b.notApplicable&&b.quote;if(q&&q.src==='qr'&&q.lineId&&q.vehicle&&!/ \u00b7 /.test(q.vehicle))W.add(String(q.vehicle).trim())}W.delete(name);return [...W].slice(0,12)}
+function hgItemOf(name,o={}){name=String(name||'').split('\n')[0].trim();if(!name)return null;const also=(o.names||ownWords(o.row,name)).filter(n=>n&&n!==name);const uom=o.uom||'',rows=o.row?[o.row]:[],eq=o.equipment||(HG_PER_BOX.test(uom.toUpperCase().replace(/[^A-Z]/g,''))&&window.BMQuoteCalc&&!BMQuoteCalc.boxes(name).length?hgBox():'');
  const isTransport=/transport|lorry|truck|haulage|trailer|low\s*loader|crane|forklift|prime\s*mover/i.test(name+' '+(o.section||''))&&!tripExtra(name),sp=isTransport?(hgVehicle(eq)?hgVehicle(eq+' '+name):hgVehicle(name)):null;
- if(sp)return {key:'v|'+BMLorry.key(sp)+'|'+uom,kind:'vehicle',label:sp.label,spec:sp,fee:name,uom,rows};
- return {key:'f|'+name.toLowerCase()+'|'+eq.toLowerCase()+'|'+uom,kind:'fee',label:name.length>38?name.slice(0,36)+'…':name,fee:name,equipment:eq,uom,rows,section:o.section||''}}
+ if(sp)return {key:'v|'+BMLorry.key(sp)+'|'+uom,kind:'vehicle',label:sp.label,spec:sp,fee:name,uom,rows,also};
+ return {key:'f|'+name.toLowerCase()+'|'+eq.toLowerCase()+'|'+uom,kind:'fee',label:name.length>38?name.slice(0,36)+'…':name,fee:name,equipment:eq,uom,rows,also,section:o.section||''}}
 const hgUom=r=>{const u=Object.values(r.bids||{}).map(b=>String(b?.uom||'').trim().toUpperCase()).filter(Boolean);return u.sort((a,b)=>u.filter(x=>x===b).length-u.filter(x=>x===a).length)[0]||''};
 function hgItems(){
  if(!doc)return [];const out=[];const seen=new Map(),K=window.BMKindHistory;
@@ -2479,7 +2481,7 @@ function hgItems(){
  for(const sec of doc.sections||[])for(const r of sec.rows||[]){
   // 1D45: a row for a whole kind of fee ("Freight & surcharges"): the same sum of the earlier quotations; when every supplier has one and the same fee in it, that fee
   const kind=K?K.kindOf(r):'',fees=kind?K.fees(r,doc.suppliers):[];
-  if(fees.length===1){const it=hgItemOf(fees[0].name,{uom:fees[0].uom,section:sec.name,row:r});if(it)it.bids=fees[0].bids;add(it,r);continue}
+  if(fees.length===1){const it=hgItemOf(fees[0].name,{uom:fees[0].uom,section:sec.name,row:r,names:Object.values(fees[0].bids).map(b=>b.name)});if(it)it.bids=fees[0].bids;add(it,r);continue}
   if(fees.length){add({key:'k|'+kind+((window.BMQuoteCalc.kindOfRow(r.name)||{}).size?'|'+window.BMQuoteCalc.kindOfRow(r.name).size:''),kind:'kind',label:String(r.name||'').split('\n')[0].trim(),fee:String(r.name||''),uom:'LOT',rows:[r],section:sec.name||''},r);continue}
   add(hgItemOf(r.name,{equipment:[r.container,r.tonnage,r.lengthFt].filter(Boolean).join(' '),uom:hgUom(r),section:sec.name,row:r}),r);
  }
@@ -2488,7 +2490,8 @@ function hgItems(){
  return out}
 /** 1D45: where its earlier prices are read; '' for a kind of fee (worked out from Quote Data here in the page) */
 function hgUrl(it,o={}){const m=doc.meta||{},q={origin:String(m.origin||'').trim(),destination:String(m.destination||'').trim(),fee:it.fee||'',uom:it.uom||'',exclude:doc.quotationNumber||'',...(o.any?{anyRoute:'1'}:{})};if(it.kind==='kind')return '';
- return it.kind==='vehicle'?'/api/quotation-trips/history?'+new URLSearchParams({...q,lorry:it.label,band:o.band?'4':'0'}):'/api/quotation-trips/fee-history?'+new URLSearchParams({...q,equipment:it.equipment||'',...(o.size?{size:o.size}:{})})}
+ const P=it.kind==='vehicle'?new URLSearchParams({...q,lorry:it.label,band:o.band?'4':'0'}):new URLSearchParams({...q,equipment:it.equipment||'',...(o.size?{size:o.size}:{})});for(const n of it.also||[])P.append('also',n);
+ return '/api/quotation-trips/'+(it.kind==='vehicle'?'history?':'fee-history?')+P}
 async function hgRead(it,o={}){if(it.kind==='kind'){const LP=window.BMJobLorryPick;await LP.load(LP.age()>60000);return BMKindHistory.history(doc,it.rows[0],LP.records(),!!o.any)}
  const r=await fetch(hgUrl(it,o),{credentials:'same-origin',cache:'no-store'});const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||'The earlier prices could not be read');return j}
 function hgCurrent(item){
@@ -4302,7 +4305,9 @@ function qaKindRows(rows){const C=window.BMQuoteCalc,out=new Map();if(!C||!C.kin
 function qaByKind(rows,sid,old){QA.kindRows=qaKindRows(rows);if(!QA.kindRows.size||qaToLeg())return;const C=window.BMQuoteCalc,mine=new Set([...QA.kindRows.values()].map(x=>x.id)),sec=[...QA.kindRows.values()][0].secId;
  // 1D51: the 40ft and the low loader of the paper are two rows, as in Start a job; a kind the job has by size already stays by size
  const as=QA.lines.map(l=>({type:l.description,uom:l.uom,section:l.section,rate:l.rate,...(l.kind?{kind:l.kind}:{})})),rec=QA.record||null,priced=as.filter((x,i)=>QA.lines[i]&&QA.lines[i].rate!=null&&QA.plan[i]&&QA.plan[i].action!=='skip'),KR=C.kindRows([{rec:rec&&rec.lines?rec:{lines:as},lines:priced}]),sizes=C.sizesIn(rec&&rec.lines?rec:{lines:as},as);
- const bySize=k=>KR.split.has(k)||[...QA.kindRows.keys()].some(x=>x.startsWith(k+'|')),nameOf=(k,l)=>C.rowName(k,sizes.get(l)||'',bySize(k));
+ const bySize=k=>KR.split.has(k)||[...QA.kindRows.keys()].some(x=>x.startsWith(k+'|')),sizeRows=k=>[...QA.kindRows.keys()].filter(x=>x.startsWith(k+'|')).map(x=>x.slice(k.length+1));
+ // 1D52: "20ft lorry" goes to the row "Lorry 40T 20ft", "Haulage to port" to the only lorry of the job
+ const nameOf=(k,l)=>{const z=sizes.get(l)||'',main=!!window.BMFeeTypes&&BMFeeTypes.classify(l.type).types.join()==='TRANSPORT',fit=bySize(k)?C.fitSize(sizeRows(k),z,C.factsOf(l.type),main):'',row=fit&&QA.kindRows.get(k+'|'+fit);return row?String(row.name).split('\n')[0].trim():C.rowName(k,z,bySize(k))};
  QA.plan.forEach((p,i)=>{const l=QA.lines[i];if(!l||l.rate==null||p.edited.rowId||p.action==='skip'&&l.family==='TAX')return;
   if(p.action==='match'&&!mine.has(p.rowId)&&['exact','learned'].includes(p.kind))return;                     // the job has a row for this very fee
   const k=C.bucketOf(as[i],rec),label=nameOf(k,as[i]),at=C.kindOfRow(label),to=QA.kindRows.get(at.kind+(at.size?'|'+at.size:''));p.kind='strong';p.score=0;p.byKind=true;

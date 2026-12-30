@@ -33,7 +33,7 @@ const row = (...L) => { const a = T.align(L.map(x => x.map(s => { const [name, u
 for (const [n, got, want] of [
   ['one fee under three names is one row', row(['Ocean freight 40HC', 'B/L fee | SET'], ["O/F 40'HC", 'OBL issuance | SET'], ['Ocen frieght 40HC', 'Bill of landing fee | SET']), "Ocean freight 40HC + O/F 40'HC + Ocen frieght 40HC; B/L fee + OBL issuance + Bill of landing fee"],
   ['the telex release does not stand in the row of the B/L', row(['B/L fee | SET', 'Telex release | SET'], ['Express release | SET']), 'B/L fee; Telex release + Express release'],
-  ['BAF and EBS are two surcharges', row(['BAF'], ['EBS']), 'BAF; EBS'], ['clearance is no declaration', row(['Customs clearance | SET'], ['K2 declaration | SET']), 'Customs clearance; K2 declaration'],
+  ['BAF and EBS are two surcharges', row(['BAF'], ['EBS']), 'BAF; EBS'], ['1D52: clearance beside a declaration, when nobody charges both', row(['Customs clearance | SET'], ['K2 declaration | SET']), 'Customs clearance + K2 declaration'], ['clearance is no declaration for a supplier with both', row(['Customs clearance | SET', 'K2 declaration | SET'], ['K2 declaration | SET']), 'Customs clearance; K2 declaration + K2 declaration'],
   ['per container or per set: one fee', row(['THC 40HC'], ['Terminal charges | SET']), 'THC 40HC + Terminal charges'], ['the far end is another charge', row(['THC'], ['DTHC']), 'THC; DTHC'],
   ['a price per container is none per CBM', row(['Ocean freight 40HC'], ['Ocean freight LCL | W/M']), 'Ocean freight 40HC; Ocean freight LCL'],
   ['two sizes, each with its own', row(['Ocean freight 20GP', 'Ocean freight 40HC'], ['O/F 40HC', 'O/F 20GP']), 'Ocean freight 20GP + O/F 20GP; Ocean freight 40HC + O/F 40HC'],

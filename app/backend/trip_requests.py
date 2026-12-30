@@ -723,7 +723,7 @@ def _left_words(left):
     return ', '.join('%d %s' % (n, words[k]) for k, n in left.items() if n)
 
 
-def history(entries, origin, dest, lorry_text, band=0, exclude_ref='', any_route=False, fee='', uom=''):
+def history(entries, origin, dest, lorry_text, band=0, exclude_ref='', any_route=False, fee='', uom='', names=()):
     """Price history of one route and one vehicle type, per supplier, oldest first. 1D45: only what is that price (same_price.py): the same two places the same way
     round, the same kind of vehicle, length and tonnes, the same unit, a trip and not what is charged beside it. band > 0 also takes up to `band` tonnes more."""
     import same_price
@@ -736,7 +736,7 @@ def history(entries, origin, dest, lorry_text, band=0, exclude_ref='', any_route
     if not any_route and ask.any_route:                     # one end is not written: nothing can be on the same route
         good, left, rest = [], {}, []
     else:
-        good, left, rest, _ = same_price.collect(entries, ask, exclude_ref)
+        good, left, rest, _ = same_price.collect(entries, ask, exclude_ref, names)
     points = []
     for e in good:
         have = same_price.lorry_of(e)
@@ -960,7 +960,7 @@ def check_content(supplier, lines, quotation_id=''):
 
 
 # ── 1C37: price history of any fee line (THC, ocean freight, customs …), per supplier ───────────────────────────────
-def fee_history(entries, fee, origin='', dest='', equipment='', uom='', exclude_ref='', any_route=False, size=''):
+def fee_history(entries, fee, origin='', dest='', equipment='', uom='', exclude_ref='', any_route=False, size='', names=()):
     """Each supplier's earlier price of this fee. 1D45: only what is that price (same_price.py): the same fee and nothing more in it, the same route the same way round
     (when both ends are known; a port's own charge counts the places that ship through it), the same container or lorry, the same unit. A charge per container whose
     size the job does not say is shown for one size at a time ('sizes': how many there are of each)."""
@@ -970,7 +970,7 @@ def fee_history(entries, fee, origin='', dest='', equipment='', uom='', exclude_
     if not fee:
         raise ValueError('Choose a fee line')
     ask = same_price.Ask(fee, origin, dest, equipment, uom, any_route=any_route, size=size)
-    good, left, rest, sizes = same_price.collect(entries, ask, exclude_ref)
+    good, left, rest, sizes = same_price.collect(entries, ask, exclude_ref, names)
     suppliers = _by_supplier([(e.get('supplier'), {**_point(e, cost_history.equipment_label(e.get('equipment') or ())), 'sameType': True}) for e in good])
     eq = ask.box if ask.box else cost_history.equipment_label(cost_history.equipment_set(equipment)) if equipment else ''
     known = not ask.any_route

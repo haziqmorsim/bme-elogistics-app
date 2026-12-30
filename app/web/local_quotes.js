@@ -39,6 +39,13 @@
     // a haulier of this project (or this place) with a price for a lowbed and another for a low loader: they are two lorries there, for every haulier
     const job = w => words(w.x.project || w.r.destination).toLowerCase(), pair = new Set(all.filter(w => Q.lowPair(w.r.lines)).map(job));
     if (pair.size) for (const w of all) if (w.kind === 'low' && pair.has(job(w)) && Q.isBed(w.l)) w.load = w.load.replace(/low loader$/, 'lowbed');
+    // 1D52 (asked): "20ft 40T" of one haulier and "20ft" of another are one lorry, one line; a price that names no lorry stands with the only lorry the others name
+    if (Q.oneSet) { const G = new Map(); for (const w of all) { const k = job(w); if (!G.has(k)) G.set(k, []); G.get(k).push(w); }
+      for (const W of G.values()) {
+        const I = W.filter(w => w.load).map(w => ({ w, n: w.r.id, k: w.load, x: { f: w.f, t: w.t, kind: w.kind, n: / x /.test(w.load) ? +w.load.slice(6, 7) || 1 : 1 } })), O = Q.oneSet(I); for (const i of I) i.w.load = O.get(i);
+        const names = [...new Set(W.map(w => w.load).filter(Boolean))], plain = names.filter(k => !/low loader|lowbed|crane/.test(k)), to = plain.length === 1 ? plain[0] : names.length === 1 ? names[0] : '';
+        if (to) for (const w of W) if (!w.load && !W.some(o => o.r.id === w.r.id && o.load === to)) w.load = to;
+      } }
     // a low loader whose length one haulier leaves out goes with the only length the others write
     for (const k of ['low loader', 'lowbed']) { const low = new Set(all.filter(w => w.load.endsWith('ft ' + k)).map(w => w.load)); if (low.size === 1) for (const w of all) if (w.load === 'LORRY ' + k) w.load = [...low][0]; }
     return all;
@@ -94,8 +101,8 @@
   const title = (w, L) => {
     const all = L || [w], one = k => { const S = [...new Set(all.map(x => x[k]).filter(Boolean))]; return S.length === 1 ? S[0] : 0; }, std = !all.some(x => x.split) && C() && C().LORRY_SIZE && C().LORRY_SIZE[w.load];
     if (std) { const Q = C(), T = w.load.slice(6), f = one('f'); return f && Q.lorryClass && T !== '40ft' && Q.lorryClass(f, 0) !== T ? `${T} ${f}ft` : std; }
-    const v = /^LORRY (.+?) ?(low loader|lowbed|crane)?$/.exec(w.load || ''); if (!v) return ''; const KIND = { 'low loader': 'Low loader', lowbed: 'Lowbed', crane: 'Lorry crane' }, low = [v[1], v[2]].includes('low loader') && all.every(x => C() && C().isBed && x.l && C().isBed(x.l) === true), kind = low ? 'Lowbed' : KIND[v[1]] || KIND[v[2]], size = KIND[v[1]] ? '' : v[1]; if (!kind) return v[1];
-    const t = one('t'), f = one('f'); return [kind, / x /.test(size) ? size : [/T/.test(size) ? size : t ? t + 'T' : '', /ft/.test(size) ? size : f ? f + 'ft' : ''].filter(Boolean).join(' ')].filter(Boolean).join(' ');
+    const v = /^LORRY (.+?) ?(low loader|lowbed|crane)?$/.exec(w.load || ''); if (!v) return ''; const KIND = { 'low loader': 'Low loader', lowbed: 'Lowbed', crane: 'Lorry crane' }, low = [v[1], v[2]].includes('low loader') && all.every(x => C() && C().isBed && x.l && C().isBed(x.l) === true), kind = low ? 'Lowbed' : KIND[v[1]] || KIND[v[2]], size = KIND[v[1]] ? '' : v[1], t = one('t'), f = one('f'); if (!kind) return / x /.test(size) ? size : [/T/.test(size) ? size : t ? t + 'T' : '', /ft/.test(size) ? size : f ? f + 'ft' : ''].filter(Boolean).join(' ');
+    return [kind, / x /.test(size) ? size : [/T/.test(size) ? size : t ? t + 'T' : '', /ft/.test(size) ? size : f ? f + 'ft' : ''].filter(Boolean).join(' ')].filter(Boolean).join(' ');
   };
   /** the lorry in words, as the paper means it: "40 ft lorry, below 22T" is "40ft, below 22T" */
   const lorry = w => { const s = String((w.l || {}).type || ''), up = BELOW.exec(s) || UPTO.exec(s), t = w.t ? (up && +up[1] === w.t ? 'below ' : '') + w.t + 'T' : ''; return ((w.kind === 'low' ? (C() && C().isBed && C().isBed(w.l || {}) ? 'Lowbed ' : 'Low loader ') : w.kind === 'crane' ? 'Lorry crane ' : '') + [w.f ? w.f + 'ft' : '', t].filter(Boolean).join(', ')).trim() || 'Lorry'; };

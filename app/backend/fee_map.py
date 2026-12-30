@@ -450,7 +450,8 @@ def same_fee(a, b):
     # 1D51: a lorry goes by its class: "40ft trailer" and "Lorry 20T 40ft" are one, "Lorry 10T" and "Lorry 40ft" are two (sameLorry of web/quote_record_calc.js)
     ca, cb = _lorry_class(fa), _lorry_class(fb)
     if ca and cb:
-        if ca != cb:
+        import quote_loads
+        if ca != cb and not quote_loads.one_lorry(_lorry_said(fa), _lorry_said(fb)):          # 1D52: "20ft 40T" and "20ft" are one
             return ''
     elif re.fullmatch(r'(?:[1-9]|1[0-4])(?:\.\d)?T', ca or cb or '') and (fb if ca else fa).containers and not (fb if ca else fa).vehicle:
         return ''                      # a 10T lorry carries no 20ft or 40ft container
@@ -481,6 +482,12 @@ def _containers_agree(a, b):
         return {c[2:] if c[:2].isdigit() else c for c in x} - {''}
     sa, sb, ka, kb = size(a), size(b), kind(a), kind(b)
     return (not sa or not sb or bool(sa & sb)) and (not ka or not kb or bool(ka & kb))
+
+
+def _lorry_said(f):
+    feet = [float(v[:-2]) for v in f.vehicle if v.endswith('FT')] + [float(c) for c in f.containers if c.isdigit()]
+    tons = [float(v[:-1]) for v in f.vehicle if v.endswith('T') and not v.endswith('FT') and v[0].isdigit()]
+    return feet[0] if feet else 0, tons[0] if tons else 0, '', 1
 
 
 def _lorry_class(f):
