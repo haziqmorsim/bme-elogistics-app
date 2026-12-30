@@ -1382,10 +1382,20 @@ def pdf_pages(blob, ocr=True, ai=True):
 def sheet_pages(sheets):
     """[(name, rows)] from Excel / CSV → the same page shape; the column number is the position."""
     pages = []
+    import cell_lines
     import sheet_cells
     for n, (name, rows) in enumerate(sheets[:MAX_PAGES]):
-        lines, rows = [], sheet_cells.as_prices(rows)
+        lines, rows, more = [], sheet_cells.as_prices(rows), 0
         for r_i, row in enumerate(rows[:MAX_LINES_PER_PAGE]):
+            # 1D45: a row of tall cells, the prices one under the other in one of them: as many rows as lines
+            each = cell_lines.split([str(v).split('\n') if isinstance(v, str) else [''] if v is None else [_clean(v)] for v in row]) if any(isinstance(v, str) and '\n' in v for v in row or []) else None
+            if each:
+                for k, part in enumerate(each):
+                    cells = [{'t': _clean(v), 'x0': c_i * 10, 'x1': c_i * 10 + 9} for c_i, v in enumerate(part) if _clean(v)]
+                    if cells:
+                        lines.append({'y': (r_i + more + k) * 11, 'cells': cells})
+                more += len(each) - 1
+                continue
             cells = []
             for c_i, v in enumerate(row or []):
                 if v is None:
@@ -1396,6 +1406,6 @@ def sheet_pages(sheets):
                 if t:
                     cells.append({'t': t, 'x0': c_i * 10, 'x1': c_i * 10 + 9})
             if cells:
-                lines.append({'y': r_i * 11, 'cells': cells})          # 1D07: a row's height, as on a printed page (a row left empty is a gap)
+                lines.append({'y': (r_i + more) * 11, 'cells': cells})          # 1D07: a row's height, as on a printed page (a row left empty is a gap)
         pages.append({'page': n + 1, 'sheet': _clean(name)[:60], 'ocr': False, 'width': 400, 'lines': lines, 'noText': not lines})
     return {'pages': pages, 'pageCount': len(sheets), 'truncated': len(sheets) > MAX_PAGES}

@@ -54,7 +54,7 @@ check('the job list knows the site', QT.summarize('x', '', dict(doc, sections=[]
 check('an Excel job sheet: a Site row is read', "'site': 'site'" in read('backend/quotation_excel_import.py'))
 
 # ── 2 / 3 · the quotes of the route, for every kind of job ────────────────────────────────────────────────────
-check('the quotes show once the route is typed', 'function qsQuotesOn()' in wb and "for(const id of ['qtBOrigin','qtBDestination','qtBTrips','qtBCbm','qtBWeight'])" in wb)
+check('the quotes show once the route is typed', 'function qsQuotesOn()' in wb and "for(const id of ['qtBOrigin','qtBDestination','qtBTrips','qtBCbm','qtBWeight','qtBCustomer','qtBSite'])" in wb)
 check('the item asked follows the scenario (a barge is not a lorry type)', "vessel:{label:'Vessel / barge'" in wb and "container:{label:'Containers'" in wb and "lcl:{label:'Cargo (LCL)'" in wb
       and "air:{label:'Air cargo'" in wb and 'data-kind="${esc(qsKind()||\'any\')}"' in wb)
 check('a container job compares the equipment of step 4 when nothing is typed', "qsKind()==='container'?String(QS.eq||'').trim()" in wb)

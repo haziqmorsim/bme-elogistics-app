@@ -357,6 +357,7 @@ html body:is(.bm-request-active,.bm-lorry-active) .rq-switch{border-radius:12px;
 html body:is(.bm-request-active,.bm-lorry-active) .rq-switch button{color:var(--c-ink2);font-weight:600;font-size:14.5px}
 html body:is(.bm-request-active,.bm-lorry-active) .rq-switch button[aria-selected="true"]{background:var(--c-plate);color:var(--c-cobalt);box-shadow:var(--c-sh1)}
 html[data-theme="dark"] body:is(.bm-request-active,.bm-lorry-active) .rq-switch button[aria-selected="true"]{background:var(--c-plate3)}
+@media(max-width:560px){html body:is(.bm-request-active,.bm-lorry-active) .rq-switch{display:flex;flex-wrap:nowrap}html body:is(.bm-request-active,.bm-lorry-active) .rq-switch button{flex:1 1 auto;min-width:0;padding:8px 6px;font-size:13.5px}}
 :is(.ql,#q#q#q#q#q#q) .qr-rates-t tbody tr:not(.qr-sec) td{background:none!important}
 :is(.ql,#q#q#q#q#q#q) .qr-rates-t tbody tr:not(.qr-sec):hover td{background:var(--c-plate2)!important}
 :is(.ql,#q#q#q#q#q#q) .qr-btn:not(.primary):not(.danger){border:1px solid var(--c-line2);border-radius:var(--c-r2);background:var(--c-plate);color:var(--c-ink2);font-weight:600;opacity:1}
@@ -781,3 +782,28 @@ html[data-theme="dark"] :is(.ql,#q#q#q#q#q#q) .ql-lowest{color:#7fd6a5}
 :is(.ql,#q#q#q#q#q#q) .ql-pjend{margin:0 0 10px}
 /* 1D42 · Compare */
 :is(.ql,#q#q#q#q#q#q) .ql-cmppick{flex:1 1 100%;max-width:760px}:is(.ql,#q#q#q#q#q#q) .ql-cmppick select{width:100%}:is(.ql,#q#q#q#q#q#q) .ql-oldlorry{margin-top:14px}
+/* 1D45 · Local Quotes: a trip, its lorries under it, each with its own price */
+:is(.ql,#q#q#q#q#q#q) .ql-locs{display:grid;gap:14px}
+:is(.ql,#q#q#q#q#q#q) .ql-loc{--cols:minmax(0,1.5fr) minmax(0,1.3fr) minmax(0,1.25fr) 150px 112px;margin:0}
+:is(.ql,#q#q#q#q#q#q) .ql-loc .ql-cap b{font-size:15px}
+:is(.ql,#q#q#q#q#q#q) .ql-loc .ql-cap .pj{color:var(--c-cobalt);margin-right:6px}
+:is(.ql,#q#q#q#q#q#q) .ql-loc .ql-cap small{color:var(--c-ink3);font-size:12.5px;margin-left:4px}
+:is(.ql,#q#q#q#q#q#q) .ql-loc .ql-tr{align-items:start}
+:is(.ql,#q#q#q#q#q#q) .ql-loc .ql-tr .z .ql-name{font-size:15.5px;font-weight:700}
+:is(.ql,#q#q#q#q#q#q) .ql-loc .ql-tr .p b{font-size:15.5px}
+:is(.ql,#q#q#q#q#q#q) .ql-loc .ql-tr .g{text-align:right}
+:is(.ql,#q#q#q#q#q#q) .ql-loc .ql-tr .x{grid-column:1/-1;margin-top:3px;font-size:12.5px;line-height:1.4;color:var(--c-ink3)}
+:is(.ql,#q#q#q#q#q#q) .ql-locsz{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+:is(.ql,#q#q#q#q#q#q) .ql-locsz button[aria-pressed="true"]{background:var(--c-cobalt);border-color:var(--c-cobalt);color:#fff}
+html[data-theme="dark"] :is(.ql,#q#q#q#q#q#q) .ql-locsz button[aria-pressed="true"]{background:#2f5fd0;border-color:#2f5fd0}
+:is(.ql,#q#q#q#q#q#q) .ql-locsz button[aria-pressed="true"] b{color:#fff}
+:is(.ql[data-w="m"],#q#q#q#q#q#q) .ql-loc{--cols:minmax(0,1.3fr) minmax(0,1.2fr) minmax(0,1.2fr) 128px 104px}
+:is(.ql[data-w="m"],#q#q#q#q#q#q) .ql-loc :is(.ql-lh,.ql-tr){column-gap:12px}
+:is(.ql[data-w="s"],#q#q#q#q#q#q) .ql-loc .ql-lh{display:none}
+:is(.ql[data-w="s"],#q#q#q#q#q#q) .ql-loc .ql-tr{grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:12px var(--ql-x)}
+:is(.ql[data-w="s"],#q#q#q#q#q#q) .ql-loc .ql-tr>.z{grid-column:1;grid-row:1}
+:is(.ql[data-w="s"],#q#q#q#q#q#q) .ql-loc .ql-tr>.p{grid-column:2;grid-row:1}
+:is(.ql[data-w="s"],#q#q#q#q#q#q) .ql-loc .ql-tr>.s{grid-column:1;grid-row:2}
+:is(.ql[data-w="s"],#q#q#q#q#q#q) .ql-loc .ql-tr>.v{grid-column:2;grid-row:2;text-align:right}
+:is(.ql[data-w="s"],#q#q#q#q#q#q) .ql-loc .ql-tr>.x{grid-row:3}
+:is(.ql[data-w="s"],#q#q#q#q#q#q) .ql-loc .ql-tr>.g{grid-column:1/-1;grid-row:4;text-align:left}

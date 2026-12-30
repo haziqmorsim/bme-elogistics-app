@@ -13,6 +13,10 @@ const rmShort=v=>Math.abs(v)>=10000?'RM '+(v/1000).toFixed(v%1000?1:0)+'k':'RM '
 const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const fmtDate=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s||'');return m?`${+m[3]} ${MONTHS[+m[2]-1]} ${m[1]}`:'no date'};
 const norm=s=>String(s||'').toUpperCase().replace(/\b(SDN|BHD|BERHAD|SENDIRIAN|ENTERPRISE|TRADING|PLT|M)\b/g,'').replace(/[^A-Z0-9]/g,'');
+/* 1D45: one supplier under two spellings ("Orion", "ORION LOGISTICS SDN BHD"; "Quick2Go", "Quick 2 Go Logistic"), never two companies that begin alike ("Beta", "Betamax Logistics") */
+const PLAIN_NAME=/^(?:LOGISTICS?|TRANSPORT(?:ATION)?|FREIGHT|FORWARD(?:ING|ERS?)|SERVICES?|EXPRESS|HAULAGE|SHIPPING|TRADING|GROUP|MALAYSIA|AGENC(?:Y|IES)|LINES?|MARINE|INTERNATIONAL|GLOBAL|HOLDINGS?|CARRIERS?|LORRY|TRUCKING|SPECIALISTS?|CARGO|SOLUTIONS?|COMPANY|CO|INDUSTRIES|ENTERPRISE|SDN|BHD|BERHAD|SENDIRIAN|PLT|M)$/;
+function same(a,b){const x=norm(a),y=norm(b);if(!x||!y)return false;if(x===y)return true;const [s,long]=x.length<y.length?[x,b]:[y,a];if(s.length<3)return false;
+  const w=String(long||'').toUpperCase().split(/[^A-Z0-9]+/).filter(Boolean);let j='';for(let i=0;i<w.length;i++){if(!/^(?:SDN|BHD|BERHAD|SENDIRIAN|ENTERPRISE|TRADING|PLT|M)$/.test(w[i]))j+=w[i];if(j===s)return w.slice(i+1).every(z=>PLAIN_NAME.test(z));if(j.length>=s.length)return false}return false}
 const CSS=`
 .bmhc{--hc-accent:#1c4fb8;--hc-ink:#0b1320;--hc-muted:#56698a;--hc-line:rgba(11,19,32,.10);--hc-panel:#fff;--hc-panel2:#f3f5f8;--hc-up:#d4532f;--hc-down:#10935a;
  color:var(--hc-ink);font-variant-numeric:tabular-nums;display:flex;flex-direction:column;gap:12px;min-width:0;text-align:left}
@@ -86,11 +90,11 @@ function mount(el,opts){
   const doc=el.ownerDocument;css(doc);
   const state={data:opts.data||{suppliers:[]},current:opts.current||{},band:!!(opts.data&&opts.data.band),sel:0,table:false};
   // the suppliers with history, then the suppliers being compared now that have none yet
-  const sups=()=>{const have=state.data.suppliers||[];const extra=Object.keys(state.current).filter(k=>!have.some(s=>{const a=norm(k),b=norm(s.supplier);return a&&b&&(a===b||a.includes(b)||b.includes(a))})).map(k=>({supplier:k,points:[],n:0,empty:true}));return have.concat(extra)};
+  const sups=()=>{const have=state.data.suppliers||[];const extra=Object.keys(state.current).filter(k=>!have.some(s=>same(k,s.supplier))).map(k=>({supplier:k,points:[],n:0,empty:true}));return have.concat(extra)};
   // start with the supplier being compared now, otherwise the one with the most history
   const prefer=opts.selected||Object.keys(state.current)[0];   // 1C67: the supplier picked before a switch stays picked
-  if(prefer){const i=sups().findIndex(s=>norm(s.supplier)===norm(prefer)||norm(s.supplier).includes(norm(prefer))||norm(prefer).includes(norm(s.supplier)));if(i>=0)state.sel=i}
-  const currentFor=s=>{if(!s)return null;for(const [k,v] of Object.entries(state.current)){const a=norm(k),b=norm(s.supplier);if(a&&b&&(a===b||a.includes(b)||b.includes(a)))return Number(v)}return null};
+  if(prefer){const i=sups().findIndex(s=>same(s.supplier,prefer));if(i>=0)state.sel=i}
+  const currentFor=s=>{if(!s)return null;for(const [k,v] of Object.entries(state.current))if(same(k,s.supplier))return Number(v);return null};
   let ro=null;
   function dark(){
     if(doc.documentElement.getAttribute('data-theme')==='dark')return true;
@@ -100,15 +104,17 @@ function mount(el,opts){
   function render(){
     const d=state.data,list=sups();const s=list[state.sel];
     const any=!!d.anyRoute,where=any?'this':'this route and';
-    const route=any?'Any route — each record shows its own':`${esc(d.origin||'—')} ⇄ ${esc(d.destination||'—')}`;
-    let h=`<div class="bmhc"><div class="bmhc-top"><div class="bmhc-route"><b>Price history · ${esc(d.lorry||'')}</b><span title="${any?'The same supplier and the same fee on every route':'Same route in either direction'}">${route}</span></div><div class="bmhc-tools">`;
+    const route=any?'Any route — each record shows its own':`${esc(d.origin||'—')} → ${esc(d.destination||'—')}`;
+    let h=`<div class="bmhc"><div class="bmhc-top"><div class="bmhc-route"><b>Price history · ${esc(d.lorry||'')}</b><span title="${any?'The same supplier and the same fee on every route':'The same route, the same way round'}">${route}</span></div><div class="bmhc-tools">`;
     // 1C67: the same route only, or any route (the same supplier and the same fee wherever it went)
-    if(opts.onRoute)h+=`<div class="bmhc-seg" role="group" aria-label="Which routes"><button type="button" class="bmhc-btn" data-route="same" aria-pressed="${!any}" title="Only this route (either direction)">Same route</button><button type="button" class="bmhc-btn" data-route="any" aria-pressed="${any}" title="Every route — the same supplier and the same fee">Any route</button></div>`;
+    if(opts.onRoute)h+=`<div class="bmhc-seg" role="group" aria-label="Which routes"><button type="button" class="bmhc-btn" data-route="same" aria-pressed="${!any}" title="Only this route, the same way round">Same route</button><button type="button" class="bmhc-btn" data-route="any" aria-pressed="${any}" title="Every route — the same supplier and the same fee">Any route</button></div>`;
+    // 1D45: the job does not say which container or lorry: one size at a time
+    const sz=Object.entries(d.sizes||{}).sort((a,b)=>b[1]-a[1]);if(opts.onSize&&sz.length>1)h+=`<div class="bmhc-seg" role="group" aria-label="Which size">${sz.slice(0,5).map(([k,n])=>`<button type="button" class="bmhc-btn" data-size="${esc(k)}" aria-pressed="${d.size===k}">${esc(k)} (${n})</button>`).join('')}</div>`;
     if(opts.onBand)h+=`<label class="bmhc-toggle" title="Also show the same length with up to 4 tonnes more (each point keeps its own lorry type)"><input type="checkbox" data-band ${state.band?'checked':''}>Include close sizes (+4T)</label>`;
     if(s&&!s.empty)h+=`<button type="button" class="bmhc-btn" data-table aria-pressed="${state.table}">${state.table?'Show graph':'Show table'}</button>`;
     h+='</div></div>';
     if(!(state.data.suppliers||[]).length&&!list.length){
-      h+=`<div class="bmhc-empty"><b>No price history for ${any?'this fee':'this route'} yet</b>${any?'No quotation or invoice of this fee with the same equipment and unit is on record.':'Records appear here once a quotation or an invoice with the same route (either direction) is saved.'}${opts.onBand&&!state.band?' Try “Include close sizes”.':''}${opts.onRoute&&!any?' Try “Any route”.':''}</div></div>`;
+      h+=`<div class="bmhc-empty"><b>No price history for ${any?'this fee':'this route'} yet</b>${any?'No quotation or invoice of this fee with the same equipment and unit is on record.':'Records appear here once a quotation or an invoice of this fee on this route is saved.'}${opts.onBand&&!state.band?' Try “Include close sizes”.':''}${opts.onRoute&&!any?' Try “Any route”.':''}</div></div>`;
       el.innerHTML=h;wire();el.firstElementChild.classList.toggle('dark',dark());return;
     }
     h+='<div class="bmhc-sups" role="tablist" aria-label="Supplier">'+list.map((x,i)=>{const c=currentFor(x);return `<button type="button" role="tab" class="bmhc-sup${x.empty?' new':''}" data-sup="${i}" aria-selected="${i===state.sel}"><b title="${esc(x.supplier)}">${esc(x.supplier)}</b><small>${x.empty?'No history yet':`${x.n} record${x.n>1?'s':''} · latest ${rm(x.latest.rate)}`}${c!=null?` · <span class="bmhc-now">now ${rm(c)}</span>`:''}</small></button>`}).join('')+'</div>';
@@ -128,7 +134,7 @@ function mount(el,opts){
       ${cur!=null?`<div class="bmhc-stat ${vs>0.05?'up':vs<-0.05?'down':''}"><span>This quote</span><b>${rm(cur)}</b><small>${vs==null?'':Math.abs(vs)<0.05?'same as latest':(vs>0?'▲ ':'▼ ')+Math.abs(vs).toFixed(1)+'% vs latest'}</small></div>`:''}
     </div>`;
     if(state.table){
-      h+=`<table class="bmhc-table"><thead><tr><th>Date</th><th>Rate</th><th>Type</th><th>Lorry</th><th>Reference</th><th>Route</th></tr></thead><tbody>${[...s.points].reverse().map(p=>`<tr><td>${fmtDate(p.date)}</td><td class="n">${rm(p.rate)}${p.uom?` <span class="bmhc-note">/${esc(p.uom)}</span>`:''}</td><td>${p.basis==='ACTUAL'?'Invoiced':'Quoted'}</td><td>${esc(p.equipment)}${p.sameType===false?' <span class="bmhc-note">(close size)</span>':''}</td><td>${esc(p.ref||'—')}${p.project?` <span class="bmhc-note">· ${esc(p.project)}</span>`:''}</td><td class="bmhc-note">${esc(p.route)}</td></tr>`).join('')}</tbody></table>`;
+      h+=`<table class="bmhc-table"><thead><tr><th>Date</th><th>Rate</th><th>Type</th><th>Lorry</th><th>Reference</th><th>Fee and route</th></tr></thead><tbody>${[...s.points].reverse().map(p=>`<tr><td>${fmtDate(p.date)}</td><td class="n">${rm(p.rate)}${p.uom?` <span class="bmhc-note">/${esc(p.uom)}</span>`:''}</td><td>${p.basis==='ACTUAL'?'Invoiced':'Quoted'}</td><td>${esc(p.equipment)}${p.sameType===false?' <span class="bmhc-note">(close size)</span>':''}</td><td>${esc(p.ref||'—')}${p.project?` <span class="bmhc-note">· ${esc(p.project)}</span>`:''}</td><td class="bmhc-note">${p.fee?esc(p.fee)+'<br>':''}${esc(p.route)}</td></tr>`).join('')}</tbody></table>`;
     }else{
       h+='<div class="bmhc-plot"><div class="bmhc-tip" role="status"></div></div>';
       h+=`<div class="bmhc-key"><span><i></i>Invoiced (actual)</span><span><i class="q"></i>Quoted</span>${cur!=null?'<span><i class="ref"></i>This quotation</span>':''}${s.points.some(p=>p.sameType===false)?'<span style="opacity:.75">Faded = close size</span>':''}${s.points.some(p=>!p.date)?`<span>${s.points.filter(p=>!p.date).length} without a date — see the table</span>`:''}</div>`;
@@ -164,7 +170,7 @@ function mount(el,opts){
     const svg=box.querySelector('svg'),tip=box.querySelector('.bmhc-tip'),cross=svg.querySelector('.cross');
     const show=i=>{const p=pts[i];if(!p)return;svg.querySelectorAll('.pt').forEach(c=>c.classList.toggle('on',+c.dataset.i===i));
       const sx=box.clientWidth/W;const x=X(p.t)*sx,y=Y(p.rate)*sx;cross.setAttribute('x1',X(p.t));cross.setAttribute('x2',X(p.t));cross.style.opacity=1;
-      tip.innerHTML=`<div><b>${rm(p.rate)}</b>${p.uom?` <span class="k">/ ${esc(p.uom)}</span>`:''}<span class="bmhc-tag ${p.basis==='ACTUAL'?'':'q'}">${p.basis==='ACTUAL'?'INVOICED':'QUOTED'}</span></div><div class="k">${fmtDate(p.date)}</div><div>${esc(p.ref||'—')}${p.project?` · ${esc(p.project)}`:''}</div><div class="k">${esc(p.equipment)}${p.sameType===false?' (close size)':''}</div>${cur!=null?`<div class="k">This quote ${cur>=p.rate?'+':''}${rm(cur-p.rate).replace('RM ','RM ')}</div>`:''}`;
+      tip.innerHTML=`<div><b>${rm(p.rate)}</b>${p.uom?` <span class="k">/ ${esc(p.uom)}</span>`:''}<span class="bmhc-tag ${p.basis==='ACTUAL'?'':'q'}">${p.basis==='ACTUAL'?'INVOICED':'QUOTED'}</span></div><div class="k">${fmtDate(p.date)}</div><div>${esc(p.ref||'—')}${p.project?` · ${esc(p.project)}`:''}</div>${p.fee?`<div class="k">${esc(p.fee)}</div>`:''}${p.route?`<div class="k">${esc(p.route)}</div>`:''}<div class="k">${esc(p.equipment)}${p.sameType===false?' (close size)':''}</div>${cur!=null?`<div class="k">This quote ${cur>=p.rate?'+':''}${rm(cur-p.rate).replace('RM ','RM ')}</div>`:''}`;
       tip.classList.add('on');const tw=tip.offsetWidth,th=tip.offsetHeight;let left=x+14;if(left+tw>box.clientWidth)left=x-tw-14;let top=y-th/2;top=Math.max(0,Math.min(top,box.clientHeight-th));tip.style.left=Math.max(0,left)+'px';tip.style.top=top+'px'};
     const hide=()=>{tip.classList.remove('on');cross.style.opacity=0;svg.querySelectorAll('.pt.on').forEach(c=>c.classList.remove('on'))};
     svg.addEventListener('pointermove',e=>{const r=svg.getBoundingClientRect();const x=(e.clientX-r.left)/r.width*W;let bi=0,bd=1e9;pts.forEach((p,i)=>{const d=Math.abs(X(p.t)-x);if(d<bd){bd=d;bi=i}});show(bi)});
@@ -174,6 +180,7 @@ function mount(el,opts){
     el.querySelectorAll('[data-sup]').forEach(b=>b.onclick=()=>{state.sel=+b.dataset.sup;render()});
     const t=el.querySelector('[data-table]');if(t)t.onclick=()=>{state.table=!state.table;render()};
     const bd=el.querySelector('[data-band]');if(bd)bd.onchange=()=>{state.band=bd.checked;opts.onBand&&opts.onBand(state.band)};
+    el.querySelectorAll('[data-size]').forEach(b=>b.onclick=()=>{const s=sups()[state.sel];opts.onSize&&opts.onSize(b.dataset.size,s&&s.supplier)});
     el.querySelectorAll('[data-route]').forEach(b=>b.onclick=()=>{const any=b.dataset.route==='any';if(any===!!state.data.anyRoute)return;const s=sups()[state.sel];opts.onRoute&&opts.onRoute(any,s&&s.supplier)});
     // keyboard: ← → between suppliers
     const tl=el.querySelector('.bmhc-sups');if(tl)tl.onkeydown=e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();state.sel=(state.sel+(e.key==='ArrowRight'?1:-1)+sups().length)%sups().length;render();el.querySelector(`[data-sup="${state.sel}"]`)?.focus()}};
@@ -182,5 +189,5 @@ function mount(el,opts){
   if(root.ResizeObserver){let w=el.clientWidth;ro=new ResizeObserver(()=>{if(Math.abs(el.clientWidth-w)>24){w=el.clientWidth;render()}});ro.observe(el)}
   return {update(data,current){const name=(sups()[state.sel]||{}).supplier;state.data=data||{suppliers:[]};if(current)state.current=current;state.band=!!state.data.band;const i=sups().findIndex(s=>s.supplier===name);state.sel=i>=0?i:0;render()},destroy(){ro&&ro.disconnect();el.innerHTML=''}};
 }
-root.BMHistoryChart={mount};
+root.BMHistoryChart={mount,same};
 })(typeof window!=='undefined'?window:globalThis);

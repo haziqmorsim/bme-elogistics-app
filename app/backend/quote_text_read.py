@@ -467,15 +467,20 @@ def _plain(t):
     return t
 
 
-def rows_of(doc):
+def rows_of(doc, plain=False):
     """Every printed line of the document in reading order: the e-mail's latest message first, then its pages and the
-    pages of its attachments. OCR lines a few points apart (a skewed scan) are put back on one row."""
+    pages of its attachments. OCR lines a few points apart (a skewed scan) are put back on one row. plain (1D45): as they stand on the page, before
+    the tables with a price for each size are taken apart."""
     rows = []
     body = _latest_message(doc.get('body') or '', doc.get('at'))
     for i, ln in enumerate(_unwrap(body)):
         if ln.strip():
             # a table pasted into an e-mail: its columns apart by tabs (or wide gaps)
             parts = [x for x in re.split(r'\t+|\s{3,}', _plain(ln)) if x.strip()]
+            if re.match(r'^\s*\|[^|]*\|[^|]*\|', ln):                          # "| Route | 10T | 40ft |"
+                parts = [x.strip() for x in _plain(ln).strip().strip('|').split('|') if x.strip()]
+                if not parts or all(re.fullmatch(r'[\s:=-]+', x) for x in parts):
+                    continue
             rows.append(Row([{'t': x, 'x0': j * 120, 'x1': j * 120 + 110} for j, x in enumerate(parts)], page=0, y=i * 12, src='body'))
     pages = list(doc.get('pages') or [])
     for s in doc.get('sources') or []:
@@ -486,7 +491,7 @@ def rows_of(doc):
         lines = [r for r in lines if r.cells and not _PRINTED_BY.match(r.text)]
         if p.get('ocr'):
             lines = _close_gaps(_merge_ocr(lines))
-        rows += _join_wrapped(_join_paragraphs(lines))
+        rows += lines if plain else _join_wrapped(_join_paragraphs(lines))
     if pages and not body.strip():
         whole = rows
         rows = _one_message(rows, doc)
@@ -496,6 +501,8 @@ def rows_of(doc):
         rows = [r for r in rows if r.src not in doc['_twice']]
     if doc.get('_quiet'):
         rows = [r for r in rows if (r.src == 'body') != (doc['_quiet'] == 'body') or not _offers(['\t'.join(c['t'] for c in r.cells)])]
+    if plain:
+        return rows
     import quote_grid
     return _forms(_plain_forms(quote_grid.unfold(_broken_labels(rows))))
 
@@ -525,7 +532,7 @@ def _unwrap(body):
     for ln in str(body or '').splitlines():
         p = out[-1] if out else ''
         if p and 60 <= len(p.split('\n')[-1].rstrip()) and '\t' not in p + ln and ln.strip() and not re.search(r'\s{3,}\S', p.strip() + ln.strip()) and not re.search(r'[.:;!?]\s*$', p) \
-                and not _starts_new(ln) and re.match(r'^\s{0,2}(?:[a-z(&]|\d|RM|USD|MYR)', ln):
+                and not _starts_new(ln) and re.match(r'^\s{0,2}(?:[a-z(&]|\d|RM|USD|MYR)', ln) and not (_ON_TOP.match(ln.strip()) and QP.priced(p)):
             out[-1] = p.rstrip() + '\n' + ln.strip()
         else:
             out.append(ln)
@@ -540,6 +547,8 @@ def _starts_new(t):
 
 # 1D24: "THC @ RM 408.00/40GP / RM 536.00/40HC" under a line that ended with a price: the next fee of a list, not the rest of a paragraph
 _NEXT_FEE = re.compile(r"^[A-Z][\w /&().'+-]{1,48}?\s*(?:[:=@–-]\s*)?(?:" + CUR + r')\s*\d', _F)
+# 1D45: "waiting time rm 50 per hour after 4 hours" under "- rm 2,310.00 - 40ft low loader, nilai to example estate"
+_ON_TOP = re.compile(r"^(?:additional|extra|waiting|overnight|demurrage|detention|stand[\s-]?by|return\s+trip|toll|multi\w*|second\s+drop)\b[\w /&().'+,-]{0,60}?(?:" + CUR + r')\s*\d', _F)
 _PRICE_END = re.compile(r"(?:" + CUR + r")\s*[\d,.]+\s*(?:(?:/|\bper\b|\bfor\b)\s*[\w'’/ ]{1,18})?\W*$", _F)
 
 
@@ -554,7 +563,7 @@ def _join_paragraphs(lines):
     for r in lines:
         prev = out[-1] if out else None
         if prev is not None and len(r.cells) == 1 and len(prev.cells) == 1 and r.page == prev.page and 0 < r.y - getattr(prev, 'y1', prev.y) <= 17 and abs(r.cells[0]['x0'] - prev.cells[0]['x0']) < 25 \
-                and len(prev.text) >= 55 and prev.last1 >= edge - 90 and not (_NEXT_FEE.match(r.text) and _PRICE_END.search(prev.text)) and not re.search(r'[;!?]$', prev.text) and (not prev.text.endswith(':') or re.search(r'[.,;]\s[^.,;:]{2,16}:$', prev.text)) \
+                and len(prev.text) >= 55 and prev.last1 >= edge - 90 and not (_NEXT_FEE.match(r.text) and _PRICE_END.search(prev.text) or _ON_TOP.match(r.text) and QP.priced(prev.text)) and not re.search(r'[;!?]$', prev.text) and (not prev.text.endswith(':') or re.search(r'[.,;]\s[^.,;:]{2,16}:$', prev.text)) \
                 and (not prev.text.endswith('.') or re.match(r'^[a-z]', r.text) or QP.priced(prev.text) and re.match(r'^[A-Z][a-z]+ [a-z]', r.text) and not _starts_new(r.text)) and not _starts_new(r.text) and not _DATE_LINE.match(r.text):
             prev.cells[0]['t'] += ' ' + r.cells[0]['t']
             prev.text = prev.cells[0]['t']
@@ -622,9 +631,14 @@ def _merge_ocr(lines):
 
     def apart(a, b):
         return not any(x['x0'] < y['x1'] and y['x0'] < x['x1'] for x in a.cells for y in b.cells)
+    def told(a, b):                                                        # 1D45: "Quotation :" a little lower than "OLT26-M090" beside it
+        for x, y in ((a, b), (b, a)):
+            if len(x.cells) == 1 and re.fullmatch(r'[A-Za-z][A-Za-z ./]{1,22}\s*:\s*', x.cells[0]['t']) and any(-2 <= c['x0'] - x.cells[0]['x1'] <= 90 for c in y.cells):
+                return True
+        return False
     out = []
     for r in sorted(lines, key=lambda r: r.y):
-        if out and abs(r.y - out[-1].y) <= 4 and apart(out[-1], r):
+        if out and (abs(r.y - out[-1].y) <= 4 or abs(r.y - out[-1].y) <= 6.5 and told(out[-1], r)) and apart(out[-1], r):
             join(out[-1], r)
         else:
             out.append(r)
@@ -1231,6 +1245,29 @@ def _unpriced(rows):
     return {k for k, v in by_src.items() if not PRICED.search('\n'.join(v))}
 
 
+_TRADES = re.compile(COMPANY.pattern + r'|\b(?:movers?|rentals?|hauliers?|carriers?|trucking|lorry|resources|ventures?|solutions|engineering|machinery|brothers|sons|group|global|holdings|supplies|equipment)\b', _F)
+
+
+def _tail_company(body):
+    """1D45 · a message that ends without "Regards": "Robin" over "Orion Lavish Trading", its address or telephone under it. The company in the last lines, written
+    alone, under a person's name or over an address; '' when there is none."""
+    last = body[-9:]
+    small = sum(1 for r in body if r.text.islower()) >= .6 * max(1, len(body))      # everything in small letters
+    person = lambda t: re.fullmatch(r"\W*(?:(?:mr|ms|mrs|en|encik|puan|cik)\.?\s+)?[A-Za-z][a-z'.]+(?:\s+[A-Za-z][A-Za-z'.]*){0,3}\W*", t) is not None and not _TRADES.search(t) and (small or not t.strip().islower())      # noqa: E731
+    for i in range(len(last) - 1, 0, -1):
+        t = re.sub(r'\s+', ' ', last[i].text).strip(' |*,.')
+        w = re.findall(r"[A-Za-z][\w'&.-]*", t)
+        if QP.priced(t):
+            break
+        if not _TRADES.search(t) or not 2 <= len(t.split()) <= 7 or re.search(r'[:@?]|\d{3}|\b(?:manager|executive|director|department|dept|division|team|sales|officer|coordinator|boiler\s*mech|quotation|charges?|rates?|prices?|please|we|our|your|not|the|is|are|for)\b', t, _F) \
+                or NOT_SUPPLIER.search(t) or not small and sum(x[0].isupper() for x in w) < .8 * len(w):
+            continue
+        under = last[i + 1].text if i + 1 < len(last) else ''
+        if person(last[i - 1].text) or _ADDRESS_LINE.search(under) or re.match(r'\W*(?:tel|h/?p|hp|phone|mobile|fax|no\.?\s*\d|lot\b|\+?\d[\d -]{7,})', under, _F):
+            return name_case(t.title() if t.islower() else t)
+    return ''
+
+
 def _supplier(rows, doc):
     """The company that quotes: a company name (… Sdn Bhd, … Pte Ltd) in the letterhead, a page's footer or the e-mail's
     signature, one that is the e-mail sender's own (its words in the sender's address) first — never BoilerMech, never a
@@ -1296,6 +1333,9 @@ def _supplier(rows, doc):
         t = r.text.strip(' |*')
         if COMPANY.search(t) and len(t.split()) <= 7 and not re.search(r'[:@\d]|\b(?:manager|executive|director|department|dept|division|team|sales|officer|coordinator|boiler\s*mech)\b', t, _F) and not NOT_SUPPLIER.search(t):
             return name_case(t)[:160]
+    ended = _tail_company(body)
+    if ended:
+        return ended[:160]
     if doc.get('senderCompany'):
         return str(doc['senderCompany']).strip()[:160]
     if re.search(r'\bpacking\s+list\b', ' '.join(r.text for r in (first or rows)[:14]), _F) and not re.search(r'\bquotation|\bsebut\s+harga', ' '.join(r.text for r in rows[:40]), _F):
@@ -2530,7 +2570,8 @@ def _excluded_names(t):
     ex = EXCL_RX.search(t)
     if ex and re.match(r'\W*(?:prior|further|advance|any\s+(?:prior|further))?\s*notice\b', ex.group('what'), _F):
         return []                                         # 1D41: "subject to change without prior notice" leaves nothing out
-    return [x for x in _names(ex.group('what')) if not re.match(r'(?:shall|will|on|apply|applies|prior|be|to\s+be|is|are|or|of)\b', x, _F)] if ex else []
+    what = re.split(r'(?<=[a-z)])\.\s+(?=["“”*\'A-Z])|\s[*“”]', ex.group('what'), maxsplit=1)[0] if ex else ''      # 1D45: "… handling charge and storage. *Additional services will be provided as agreed"
+    return [x for x in _names(what) if not re.match(r'(?:shall|will|on|apply|applies|prior|be|to\s+be|is|are|or|of)\b', x, _F)] if ex else []
 
 
 def _included_names(t):
@@ -2619,6 +2660,13 @@ def reading(doc):
 
 
 def _read_now(doc):
+    """The quotation read, a haulier's price list of lorries as such a paper is written (1D45: quote_lorry.py)."""
+    import quote_lorry
+    out = _read_general(doc)
+    return quote_lorry.better(out, doc, rows_of(doc, plain=True))
+
+
+def _read_general(doc):
     """The quotation read (_reading) — and, 1D06, when an e-mail changes a price of the quotation under it ("haulage can go down
     to RM 900, the rest remains"), that quotation with the new price in it."""
     out = _uncoded(_reading(doc))
@@ -3958,6 +4006,8 @@ def left_over(text, rec):
                 if v in (20, 40, 45) and re.fullmatch(r'\W*%d\W*' % v, re.sub(r'(?i)rm|myr|usd|sgd|us\$|\$', '', s[a['a']:a['b']])) and \
                         len(re.findall(r"(?<![\d.,])(?:20|40|45)(?![\d.,])\W*(?:gp|hc|hq|ft|dc)?", s, _F)) > 1 and not re.search(r'\d{3}|\d\.\d', s):
                     continue
+                if v == int(v) and v <= 60 and re.search(r'\b(?:by|using|with|dengan)\s*$', lead, _F):
+                    continue                                                 # 1D45: "… to Kulim by 40 RM" over "ft lorry 1,820.00": a lorry
                 if v in known or v in seen or v < 1 or QP._TAX.search(lead) or QP._OLD.search(lead) or QP._VALUE.search(lead) or TOTAL_RX.search(lead) or SKIP_RX.search(lead) \
                         or re.search(r'=\s*$|\btherefore\b|\bthus\b|exchange|\brate\s+of\b|\(\s*$|\byour\s+(?:price|budget|target)|paid[\s-]*up|penalt|interest|claim', lead, _F):
                     continue
@@ -4463,15 +4513,17 @@ def _by_the_rules(doc):
         return
     import difflib
     import ai_quote_read
+    import quote_loads
     flat = lambda t: re.sub(r'\W', '', str(t or '').lower())      # noqa: E731
 
     def way(kind):
         d = {**doc, '_ruled': kind}
-        rec = ai_quote_read.reconcile(ai_quote_read.record_from(reading(d)))
+        got = reading(d)
+        rec = ai_quote_read.reconcile(ai_quote_read.record_from(got))
         priced = [l for l in rec.get('lines') or [] if l.get('rate')]
         return {'exact': bool(exact(rec)), 'open': len(left_over(d['_words'], rec)), 'n': len(priced), 'units': sum(1 for l in priced if l.get('uom') not in ('SHPT', '', None)),
                 'odd': sum(1 for l in priced if l.get('uom') in ('CONT', 'BL', 'SET', 'TRIP', 'SHPT', 'LOT') and l.get('qty') and abs(l['qty'] - round(l['qty'])) > .001),
-                'times': [(float(l['rate']), float(l['qty'])) for l in priced if (l.get('qty') or 1) > 1],
+                'times': [(float(l['rate']), float(l['qty'])) for l in priced if (l.get('qty') or 1) > 1], 'trips': quote_loads.named_places(rec) if got.get('lorry') else 0, 'lorry': bool(got.get('lorry')),
                 'rates': sorted(round(float(l['rate']), 2) for l in priced), 'named': [(round(float(l['rate']), 2), flat(l.get('type'))) for l in priced]}
 
     def better(b, a):
@@ -4491,6 +4543,12 @@ def _by_the_rules(doc):
             cut += hit[1] != n and not hit[1].startswith(n[:8])
         if b['exact'] < a['exact']:
             return False
+        if a['lorry'] and not b['lorry'] and all(r < 30 for r in b['rates'] if r not in a['rates']):      # 1D45: "3 ton" of a row without a price is no fee more
+            return False
+        if b['trips'] != a['trips'] and b['rates'] == a['rates'] and b['open'] <= a['open']:      # 1D45: the lorries of a list with the place each of them goes to
+            return b['trips'] > a['trips']
+        if b['lorry'] != a['lorry'] and b['rates'] == a['rates'] and b['open'] <= a['open']:      # … and with their sizes, not "Transport charges from Subang Jaya,"
+            return b['lorry']
         if b['odd'] < a['odd'] and b['open'] <= a['open'] and b['n'] >= a['n']:
             return True
         if one and kept and b['odd'] <= a['odd'] and b['open'] <= a['open'] and b['n'] >= a['n']:
@@ -4945,6 +5003,7 @@ def read_text(text):
     raw = reading({'body': str(text or '')[:60000], 'pages': []})
     rec = ai_quote_read.reconcile(ai_quote_read.record_from(raw))
     rec['unread'] = left_over(_latest_message(str(text or '')), rec)
+    rec['unread'] += [u for u in raw.get('_left') or [] if not any(u['amount'] == x['amount'] for x in rec['unread'])]
     return {'record': rec, 'readBy': 'text', 'prose': bool(raw.get('prose')), 'seconds': round(time.time() - t0, 2)}
 
 
@@ -5021,9 +5080,11 @@ def read(blob, name='', doc=None):
         rec = by_total(raw, doc, rec) or rec
     if not (rec.get('check') or {}).get('ok') or (rec.get('check') or {}).get('theirs') is None or scan and not exact(rec):
         rec['unread'] = left_over(doc['_words'], rec)       # 1D00: a price in no fee is shown, not lost
+        rec['unread'] += [u for u in raw.get('_left') or [] if not any(u['amount'] == x['amount'] for x in rec['unread'])]
         said = scan_doubts(doc, rec, {(re.sub(r'\s+', ' ', str(l.get('description') or '')).strip()[:200], l.get('rate')) for l in raw.get('lines') or [] if l.get('_agrees')})
         said += [m for m in marks if not any(m['text'][:40] == x['text'][:40] for x in said)]
-        said = [{'amount': 'no price', 'text': re.sub(r'\s+', ' ', str(l.get('description') or '')).strip()[:80], 'other': []} for l in raw.get('lines') or [] if l.get('_garbled')] + said
+        said = [{'amount': 'no price', 'text': re.sub(r'\s+', ' ', str(l.get('description') or '')).strip()[:80], 'other': []} for l in raw.get('lines') or [] if l.get('_garbled')] + [{'amount': format(l['rate'], ',.2f'), 'text': re.sub(r'\s+', ' ', str(l.get('description') or '')).strip()[:80], 'other': []} for l in raw.get('lines') or [] if l.get('_nosize')] + said
+        said = [x for n, x in enumerate(said) if x['amount'] == 'no price' or not any((x['amount'], x['text']) == (y['amount'], y['text']) and not x['other'] for y in said[:n])]      # 1D45: one mark for one doubt
         if said:
             rec['unsure'] = said[:12]
         if any(p.get('blur') for p in list(doc.get('pages') or []) + [p for x in doc.get('sources') or [] for p in x.get('pages') or []]):

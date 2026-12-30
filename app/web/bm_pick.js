@@ -82,18 +82,19 @@ function take(i){if(!cur)return;const {input,o,list}=cur,x=list[i];if(!x)return;
   if(o.pick)o.pick(x.v,x);else{input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}))}}
 function attach(input,o){if(!input||input._bmpk)return;input._bmpk=o;input.setAttribute('autocomplete','off');input.removeAttribute('list');
   input.setAttribute('role','combobox');input.setAttribute('aria-autocomplete','list');input.setAttribute('aria-expanded','false');input.setAttribute('aria-controls','bmPickList');
-  const show=()=>{if(document.activeElement===input)open(input,o)};
-  input.addEventListener('focus',()=>setTimeout(show,0));input.addEventListener('click',()=>{if(!cur)show()});
-  input.addEventListener('input',e=>{if(e.isTrusted)open(input,o)});
-  input.addEventListener('keydown',e=>{if(!cur||cur.input!==input){if(e.key==='ArrowDown'){e.preventDefault();open(input,o)}return}
+  // (_quiet: the page itself put the cursor here: nothing opens until the field is clicked or typed in)
+  const show=()=>{if(document.activeElement===input&&!input._quiet)open(input,o)};
+  input.addEventListener('focus',()=>setTimeout(show,0));input.addEventListener('click',()=>{input._quiet=false;if(!cur)show()});
+  input.addEventListener('input',e=>{if(e.isTrusted){input._quiet=false;open(input,o)}});
+  input.addEventListener('keydown',e=>{if(!cur||cur.input!==input){if(e.key==='ArrowDown'){e.preventDefault();input._quiet=false;open(input,o)}return}
     const n=cur.list.length;if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();cur.at=(cur.at+(e.key==='ArrowDown'?1:-1)+n)%n;mark()}
     else if(e.key==='Enter'&&cur.at>=0){e.preventDefault();e.stopImmediatePropagation();take(cur.at)}
     else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close()}else if(e.key==='Tab')close()});
-  input.addEventListener('blur',()=>setTimeout(()=>{if(cur&&cur.input===input&&document.activeElement!==input)close()},120))}
+  input.addEventListener('blur',()=>{input._quiet=false;setTimeout(()=>{if(cur&&cur.input===input&&document.activeElement!==input)close()},120)})}
 /** the list is drawn again when what it is made of has arrived (the quotes of the route, a moment later) */
 function refresh(){if(cur&&cur.input.isConnected)open(cur.input,cur.o);else close()}
 /** the list of this field, when it has one, opened (what it is made of came after the field was clicked) */
-function show(input){if(input&&input._bmpk&&document.activeElement===input)open(input,input._bmpk)}
+function show(input){if(input&&input._bmpk&&!input._quiet&&document.activeElement===input)open(input,input._bmpk)}
 const api={show,score,rank,complete,mine,keep,attach,close,refresh,words};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.BMPick=api;
 })(typeof self!=='undefined'?self:globalThis);

@@ -470,14 +470,24 @@ def place_match(query, *values):
     """True when a place of the history row is the place asked for. Known places (Port Klang = Westport / Northport,
     Boilermech = BSB = Subang …) must agree; company names must share most of their words ("Soon Hoe Packing" is not
     "Soon Lien Fatt")."""
-    from cost_history import place_keys
+    from cost_history import _where, place_keys, same_place
+    import place_same
     qs, qw, qst = place_keys(query)
-    if not (qs or qw):
-        return False
     for value in values:
         if not value:
             continue
+        # 1D45: one known place however it is written, two known places never one ("Shanghai, China" was "Ningbo, China": the country's name was the word they share)
+        known = same_place(query, value)
+        n, away = place_same.place(_where(query), _where(value))
         vs, vw, vst = place_keys(value)
+        if known:
+            return True
+        if known is False or n == 0 and away or ('PORT KLANG' in qs) != ('PORT KLANG' in vs):      # Port Klang the port, Klang the town
+            continue
+        if place_same.one_town(_where(query), _where(value)):
+            return True
+        if away or not (qs or qw):
+            continue
         if qs and vs:
             if qs & vs and (not qw or not vw or len(qw & vw) / len(qw) >= 0.5 or not (qw - vw)):
                 return True

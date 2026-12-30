@@ -94,8 +94,8 @@ check('Compare at: per 1 unit, a quantity, as quoted', 'data-ja-mode="unit"' in 
 # 1C70: by km is no longer stacked under the chart over time — one chart at a time, a switch Over time / By km (remembered)
 check('by km can be put away (remembered) — the graph over time then shows as in the first version', "localStorage.setItem('bm_ja_view'" in ja and 'data-ja-view="km"' in ja)
 check('by km: the same fee, the same lorry size, km by the same rules as the per-km history check',
-      "'/api/quotation-history?'" in ja and 'function lorrySpec(' in ja and "x.miss||''" in ja and 'api.measure(S.row,s.id,known)' in ja
-      and 'measure:(rid,sid,known)=>' in q and 'quoteMeasures({row:f.r,sec:f.sec},b,known)' in q)
+      "'/api/quotation-history?'" in ja and 'function lorrySpec(' in ja and "x.miss||''" in ja and 'api.measure(S.row,s.id,known' in ja   # 1D45: or one fee of a row that is a kind of fee
+      and 'measure:(rid,sid,known' in q and 'quoteMeasures({row:' in q and ',sec:f.sec},b,known)' in q)
 check('the tick fee by fee: M (manager) and C (COO), each only its own, saved at once, "changed since ticked"',
       ("const canTick=as=>{const r=role();return r==='admin'||r===as}" in ja or "const canTick=as=>role()===as;" in ja
        or "const canTick=as=>{if(as==='manager'){try{if(api.approver)return role()!=='admin'&&!!api.approver()}catch(_){}}return role()===as};" in ja) and 'function changedSince(' in ja and 'api.feeCheck(rowId,as,on)' in ja   # 1C91: the manager's column goes with the Approve right

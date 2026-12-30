@@ -661,73 +661,23 @@ def similar(data):
 
 
 # ── price history per supplier for the route and the lorries ─────────────────────────────────────────────────────
-def history(entries, origin, dest, lorry_text, band=0, exclude_ref='', any_route=False):
-    """Price history of one route (either direction) and one vehicle type, per supplier, oldest first.
-    Same type = the same kind of vehicle, the same length and the same tonnes. band > 0 also takes the same kind and
-    length with up to `band` tonnes more (each point keeps its own type)."""
+def _point(e, equipment):
+    return {'date': e.get('date') or '', 'rate': round(e['unitRate'], 2), 'uom': (e.get('uom') or '').upper(), 'basis': e.get('basis') or '', 'source': e.get('source') or '', 'ref': e.get('ref') or '',
+            'project': e.get('project') or '', 'equipment': equipment, 'fee': _clean(e.get('fee'), 120), 'route': '%s \u2192 %s' % (e.get('origin') or '', e.get('dest') or ''),
+            # 1C71: the Analysis card — where it came from, and as it was billed; 1D45: the jobs that took this quotation
+            'id': str(e.get('id') or ''), 'qty': e.get('qty'), 'net': e.get('net'), 'label': e.get('label') or '', 'usedIn': e.get('usedIn') or []}
+
+
+def _by_supplier(points):
+    """[(name, point)] → each supplier with its prices, oldest first ("ABC Haulage" = "ABC HAULAGE SDN BHD")"""
     import cost_history
-    want = lorry(lorry_text)
-    try:
-        band = max(0.0, min(float(band or 0), 20.0))
-    except (TypeError, ValueError):
-        band = 0.0
-    kind = want['kind']
-    fees = ['Crane hire'] if kind == 'crane' else ['Forklift hire'] if kind == 'forklift' else ['Crane hire', 'Transport'] if kind == 'hiab' else ['Transport']
-    seen, rows = set(), []
-    for fee in fees:
-        # 1C67: "Any route" — the same vehicle type on every route (each point keeps its own route)
-        res = cost_history.search(entries, fee=fee, origin='' if any_route else origin, destination='' if any_route else dest,
-                                  locks=() if any_route else ('route',), reverse=True, limit=5000)
-        if res.get('error'):
-            return {'error': res['error'], 'suppliers': []}
-        for r in res.get('results') or []:
-            k = (r.get('source'), r.get('ref'), r.get('date'), r.get('supplier'), r.get('unitRate'), r.get('fee'))
-            if k not in seen:
-                seen.add(k)
-                rows.append(r)
     by, names = {}, {}
-    for r in rows:
-        if r.get('unitRate') is None or r['unitRate'] <= 0:
-            continue
-        if exclude_ref and r.get('source') == 'quotation' and (str(r.get('ref') or '') == exclude_ref or job_numbers.same(r.get('ref'), exclude_ref)):
-            continue                                         # the quotation being compared is not its own history
-        have = lorry('%s %s' % (r.get('fee') or '', str(r.get('equipment') or '').replace('·', ' ')))
-        crane_rec = have['kind'] in ('crane', 'forklift')
-        if crane_rec != (kind in ('crane', 'forklift')) and kind != 'hiab':
-            continue
-        if want['known']:
-            if not have['known'] or _same_kind(kind, have['kind']) is None:
-                continue
-            if want['feet'] is not None and (have['feet'] is None or abs(have['feet'] - want['feet']) > 1):
-                continue
-            if want['container'] and have['container'] and want['container'][:2] != have['container'][:2]:
-                continue
-            if want['tonnes'] is not None:
-                if have['tonnes'] is None or not want['tonnes'] <= have['tonnes'] <= want['tonnes'] + band:
-                    continue
-            elif want['sized'] is False and have['kind'] != kind:
-                continue
-            if want['wheels'] is not None and have['wheels'] is not None and have['wheels'] != want['wheels']:
-                continue
-            same = ((want['tonnes'] is None or have['tonnes'] == want['tonnes']) and (want['kind'] == have['kind'] or (want['kind'] in _ROAD and have['kind'] in _ROAD))
-                    and (not want['container'] or not have['container'] or want['container'] == have['container'] or len(want['container']) == 2))
-        else:
-            if lorry_fits(want, have)[0] < 40:
-                continue
-            same = True
-        if not band and not same:
-            continue
-        name = _clean(r.get('supplier'), 80) or 'Supplier not recorded'
+    for name, p in points:
+        name = _clean(name, 80) or 'Supplier not recorded'
         key = cost_history._supplier_text(name)
-        key = cost_history._SUPPLIER_CODES.get(key, key) or name          # "ABC Haulage" = "ABC HAULAGE SDN BHD"
+        key = cost_history._SUPPLIER_CODES.get(key, key) or name
         names.setdefault(key, []).append(name)
-        by.setdefault(key, []).append({'date': r.get('date') or '', 'rate': r['unitRate'], 'uom': (r.get('uom') or '').upper(),
-                                       'basis': r.get('basis') or '', 'source': r.get('source') or '', 'ref': r.get('ref') or '',
-                                       'project': r.get('project') or '', 'equipment': have['label'] if have['known'] else (r.get('equipment') or ''),
-                                       'sameType': same, 'fee': _clean(r.get('fee'), 120),
-                                       'route': '%s → %s' % (r.get('origin') or '', r.get('dest') or ''),
-                                       # 1C71: the Analysis card — where it came from, and as it was billed
-                                       'id': r.get('id') or '', 'qty': r.get('qty'), 'net': r.get('net'), 'label': r.get('label') or ''})
+        by.setdefault(key, []).append(p)
     suppliers = []
     for key, pts in by.items():
         name = max(set(names[key]), key=lambda n: (names[key].count(n), len(n)))
@@ -736,15 +686,54 @@ def history(entries, origin, dest, lorry_text, band=0, exclude_ref='', any_route
         mid = len(rates) // 2
         median = rates[mid] if len(rates) % 2 else round((rates[mid - 1] + rates[mid]) / 2, 2)
         dated = [p for p in pts if p['date']]
-        suppliers.append({'supplier': name, 'points': pts, 'n': len(pts), 'latest': (dated or pts)[-1], 'min': rates[0], 'max': rates[-1],
-                          'median': median, 'actual': sum(1 for p in pts if p['basis'] == 'ACTUAL'),
-                          'quoted': sum(1 for p in pts if p['basis'] == 'QUOTED')})
+        suppliers.append({'supplier': name, 'points': pts, 'n': len(pts), 'latest': (dated or pts)[-1], 'min': rates[0], 'max': rates[-1], 'median': median,
+                          'actual': sum(1 for p in pts if p['basis'] == 'ACTUAL'), 'quoted': sum(1 for p in pts if p['basis'] == 'QUOTED')})
     suppliers.sort(key=lambda x: (-x['n'], x['supplier'].lower()))
-    return {'lorry': want['label'], 'band': band, 'origin': origin, 'destination': dest, 'suppliers': suppliers,
-            'count': sum(x['n'] for x in suppliers),
-            'anyRoute': bool(any_route),
-            'note': ('Any route, the same vehicle type — each point shows its route; a longer route costs more. ' if any_route else
-                     'Same route (either direction) and the same vehicle type only. ') + 'Invoiced = ACTUAL, quoted = supplier quotation.'}
+    return suppliers
+
+
+def _left_out(left, rest):
+    """1D45: what is not shown and why — counted, and the ones of this very route listed (the page opens the list when it is asked)"""
+    import same_price
+    return {'left': left, 'leftWhy': {k: same_price.WHY[k] for k in left},
+            'leftRows': [{'why': e['why'], 'supplier': _clean(e.get('supplier'), 80), **_point(e, _box_or_lorry(e))} for e in rest[:60]]}
+
+
+def _box_or_lorry(e):
+    import cost_history
+    import same_price
+    have = same_price.lorry_of(e)
+    return have['label'] if have['known'] else cost_history.equipment_label(e.get('equipment') or ())
+
+
+def _left_words(left):
+    words = {'route': 'on another route', 'way': 'the other way round', 'size': 'of another size, or none written', 'unit': 'in another unit', 'fee': 'a similar fee, not the same', 'open': 'not approved yet', 'trip': 'without one lorry named', 'date': 'without a date'}
+    return ', '.join('%d %s' % (n, words[k]) for k, n in left.items() if n)
+
+
+def history(entries, origin, dest, lorry_text, band=0, exclude_ref='', any_route=False, fee='', uom=''):
+    """Price history of one route and one vehicle type, per supplier, oldest first. 1D45: only what is that price (same_price.py): the same two places the same way
+    round, the same kind of vehicle, length and tonnes, the same unit, a trip and not what is charged beside it. band > 0 also takes up to `band` tonnes more."""
+    import same_price
+    want = lorry(lorry_text)
+    try:
+        band = max(0.0, min(float(band or 0), 20.0))
+    except (TypeError, ValueError):
+        band = 0.0
+    ask = same_price.Ask(fee, origin, dest, uom=uom, lorry=lorry_text, any_route=any_route, band=band)
+    if not any_route and ask.any_route:                     # one end is not written: nothing can be on the same route
+        good, left, rest = [], {}, []
+    else:
+        good, left, rest, _ = same_price.collect(entries, ask, exclude_ref)
+    points = []
+    for e in good:
+        have = same_price.lorry_of(e)
+        points.append((e.get('supplier'), {**_point(e, have['label'] if have['known'] else ''), 'sameType': want['tonnes'] is None or have['tonnes'] == want['tonnes']}))
+    suppliers = _by_supplier(points)
+    return {'lorry': want['label'], 'band': band, 'origin': ask.origin, 'destination': ask.dest, 'suppliers': suppliers, 'count': sum(x['n'] for x in suppliers), 'anyRoute': bool(any_route),
+            'unit': ask.unit, **_left_out(left, rest),
+            'note': ('Any route, the same vehicle type and unit. Each point shows its route; a longer route costs more. ' if any_route else 'The same route, the same way round, the same vehicle type and unit. ')
+                    + ('Left out: %s. ' % _left_words(left) if left else '') + 'Invoiced = ACTUAL, quoted = supplier quotation.'}
 
 
 # ── supplier quotations already used ─────────────────────────────────────────────────────────────────────────────
@@ -959,50 +948,21 @@ def check_content(supplier, lines, quotation_id=''):
 
 
 # ── 1C37: price history of any fee line (THC, ocean freight, customs …), per supplier ───────────────────────────────
-def fee_history(entries, fee, origin='', dest='', equipment='', uom='', exclude_ref='', any_route=False):
-    """Each supplier's earlier price of this fee: the same fee, the same route (either direction, when both ends are
-    known), the same equipment (20GP / 40HC / 20T …) and the same billing unit when those are given."""
+def fee_history(entries, fee, origin='', dest='', equipment='', uom='', exclude_ref='', any_route=False, size=''):
+    """Each supplier's earlier price of this fee. 1D45: only what is that price (same_price.py): the same fee and nothing more in it, the same route the same way round
+    (when both ends are known; a port's own charge counts the places that ship through it), the same container or lorry, the same unit. A charge per container whose
+    size the job does not say is shown for one size at a time ('sizes': how many there are of each)."""
     import cost_history
+    import same_price
     fee = _clean(fee, 200)
     if not fee:
         raise ValueError('Choose a fee line')
-    locks = ['equipment', 'uom']
-    if str(origin).strip() and str(dest).strip() and not any_route:   # 1C67: "Any route" leaves the route open
-        locks.append('route')
-    res = cost_history.search(entries, fee=fee, origin=origin if 'route' in locks else '', destination=dest if 'route' in locks else '',
-                              equipment=equipment, uom=uom, locks=tuple(locks), reverse=True, limit=2000, fee_mode='similar')
-    if res.get('error'):
-        return {'error': res['error'], 'suppliers': []}
-    by, names = {}, {}
-    for r in res.get('results') or []:
-        if r.get('unitRate') is None or r['unitRate'] <= 0:
-            continue
-        if exclude_ref and r.get('source') == 'quotation' and (str(r.get('ref') or '') == exclude_ref or job_numbers.same(r.get('ref'), exclude_ref)):
-            continue
-        name = _clean(r.get('supplier'), 80) or 'Supplier not recorded'
-        key = cost_history._supplier_text(name)
-        key = cost_history._SUPPLIER_CODES.get(key, key) or name
-        names.setdefault(key, []).append(name)
-        by.setdefault(key, []).append({'date': r.get('date') or '', 'rate': r['unitRate'], 'uom': (r.get('uom') or '').upper(),
-                                       'basis': r.get('basis') or '', 'source': r.get('source') or '', 'ref': r.get('ref') or '',
-                                       'project': r.get('project') or '', 'equipment': r.get('equipment') or '', 'sameType': True,
-                                       'fee': _clean(r.get('fee'), 120), 'route': '%s → %s' % (r.get('origin') or '', r.get('dest') or ''),
-                                       'id': r.get('id') or '', 'qty': r.get('qty'), 'net': r.get('net'), 'label': r.get('label') or ''})   # 1C71
-    suppliers = []
-    for key, pts in by.items():
-        name = max(set(names[key]), key=lambda n: (names[key].count(n), len(n)))
-        pts.sort(key=lambda p: (p['date'] or '9999', p['rate']))
-        rates = sorted(p['rate'] for p in pts)
-        mid = len(rates) // 2
-        median = rates[mid] if len(rates) % 2 else round((rates[mid - 1] + rates[mid]) / 2, 2)
-        dated = [p for p in pts if p['date']]
-        suppliers.append({'supplier': name, 'points': pts, 'n': len(pts), 'latest': (dated or pts)[-1], 'min': rates[0], 'max': rates[-1],
-                          'median': median, 'actual': sum(1 for p in pts if p['basis'] == 'ACTUAL'),
-                          'quoted': sum(1 for p in pts if p['basis'] == 'QUOTED')})
-    suppliers.sort(key=lambda x: (-x['n'], x['supplier'].lower()))
-    eq = cost_history.equipment_label(cost_history.equipment_set(equipment)) if equipment else ''
-    return {'lorry': fee + (' · ' + eq if eq else '') + (' · per ' + uom.upper() if uom else ''), 'origin': origin if 'route' in locks else 'any place',
-            'destination': dest if 'route' in locks else 'any place', 'suppliers': suppliers, 'count': sum(x['n'] for x in suppliers),
-            'anyRoute': 'route' not in locks,
-            'note': ('Same fee, same route (either direction)' if 'route' in locks else 'Same fee, any route — each point shows its route' if any_route else 'Same fee (any route — fill in Origin and Destination to narrow it)')
-                    + (', same equipment' if eq else '') + (', same unit' if uom else '') + '. Invoiced = ACTUAL, quoted = supplier quotation.'}
+    ask = same_price.Ask(fee, origin, dest, equipment, uom, any_route=any_route, size=size)
+    good, left, rest, sizes = same_price.collect(entries, ask, exclude_ref)
+    suppliers = _by_supplier([(e.get('supplier'), {**_point(e, cost_history.equipment_label(e.get('equipment') or ())), 'sameType': True}) for e in good])
+    eq = ask.box if ask.box else cost_history.equipment_label(cost_history.equipment_set(equipment)) if equipment else ''
+    known = not ask.any_route
+    return {'lorry': fee + (' \u00b7 ' + eq if eq else '') + (' \u00b7 per ' + uom.upper() if uom else ''), 'origin': ask.origin if known else 'any place', 'destination': ask.dest if known else 'any place',
+            'suppliers': suppliers, 'count': sum(x['n'] for x in suppliers), 'anyRoute': ask.any_route, 'unit': ask.unit, 'size': ask.box, 'sizes': sizes, **_left_out(left, rest),
+            'note': ('Same fee, same route, the same way round' if known else 'Same fee, any route. Each point shows its route' if any_route else 'Same fee, any route: fill in Origin and Destination to narrow it')
+                    + (', same equipment' if eq else '') + (', same unit' if uom else '') + '. ' + ('Left out: %s. ' % _left_words(left) if left else '') + 'Invoiced = ACTUAL, quoted = supplier quotation.'}

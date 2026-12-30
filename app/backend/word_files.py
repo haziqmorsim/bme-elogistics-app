@@ -60,7 +60,7 @@ def _block(el):
         if x.tag == W + 'p':
             num = x.find(W + 'pPr/' + W + 'numPr') is not None
             t = _words(x)
-            out.append('<p>%s%s</p>' % ('- ' if num and t.strip() else '', t))
+            out.append('<p>%s%s</p>' % ('- ' if num and t.strip() else '', t if t.strip() else '&nbsp;'))      # (1D45: an empty line keeps its place)
         elif x.tag == W + 'tbl':
             out.append(_table(x))
         elif x.tag in (W + 'sdt', W + 'sdtContent', W + 'ins', W + 'smartTag', W + 'customXml'):

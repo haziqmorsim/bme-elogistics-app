@@ -317,7 +317,8 @@ def _paper_light(grey):
 
 
 def even(img, force=False):
-    """(grey picture with an even, white background, True) or (img, False) when the light is even already."""
+    """(grey picture with an even, white background, True) or (img, False) when the light is even already. 1D45: in colour when there is a stamp, a pen or a
+    marker on it — page_ocr.py takes them out by their colour."""
     from PIL import Image
     g = img.convert('L')
     if min(g.size) < 200:
@@ -339,16 +340,20 @@ def even(img, force=False):
         return img, False
     full = bg.resize(g.size, Image.BILINEAR)
     levels = [30, 45, 65, 90, 120, 155, 195, 235]
-    out = None
-    for i, b in enumerate(levels):
-        part = g.point(lambda v, b=b: min(255, int(v * 246.0 / b)))
-        if out is None:
-            out = part
-            continue
-        a = levels[i - 1]
-        ramp = full.point(lambda v, a=a, b=b: 0 if v <= a else 255 if v >= b else int(255 * (v - a) / (b - a)))
-        out = Image.composite(part, out, ramp)
-    return out, True
+    ramps = [None] + [full.point(lambda v, a=a, b=b: 0 if v <= a else 255 if v >= b else int(255 * (v - a) / (b - a))) for a, b in zip(levels, levels[1:])]
+
+    def lit(c):
+        out = None
+        for b, ramp in zip(levels, ramps):
+            part = c.point(lambda v, b=b: min(255, int(v * 246.0 / b)))
+            out = part if out is None else Image.composite(part, out, ramp)
+        return out
+    try:
+        import page_ocr
+        ink = img.mode == 'RGB' and page_ocr.coloured(img)
+    except Exception:  # noqa: BLE001
+        ink = False
+    return (Image.merge('RGB', [lit(c) for c in img.split()]) if ink else lit(g)), True
 
 
 def angle(img, most=14.0):

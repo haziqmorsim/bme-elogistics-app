@@ -10,8 +10,12 @@
    backend/project_no.py has the same rules. */
 (function (root) {
   'use strict';
-  const up = v => String(v == null ? '' : v).toUpperCase().replace(/[\u2010-\u2015]/g, '-').replace(/\s*-\s*COPY\s*\d*$/, '').trim();
+  const up = v => String(v == null ? '' : v).toUpperCase().replace(/[\u2010-\u2015]/g, '-').replace(/\s*-\s*COPY\s*\d*$/, '').replace(/\bP\s?[./]\s?O\b\.?(?=[\s:#\d])/g, 'PO').replace(/\bPO\s*(?:NUMBER|NUM|NO)\b\s*[.:#]*\s*(?=[A-Z0-9])/g, 'PO ').trim();
   const ONE = /^([A-Z]{1,5})[\s._-]*(\d{2,}[A-Z]?)$/, TAIL = /^\d{1,}[A-Z]?$/;
+  // 1D45: words beside the number do not make another project: "P-2601 Example Mill", "Project No. PB0958 (boiler 2)", "Example Mill PB0958"
+  const LEAD = /^(?:(?:PROJECT|PROJ|PJ|JOB|REF|ORDER)?\s*(?:NUMBER|NUM|NO)?\s*[.:#]*\s*)([A-Z]{1,5})[\s._-]*(\d{3,}[A-Z]?)(?=$|[^A-Z0-9/-]|-(?!\d))/, INNER = /(?:^|[^A-Z0-9/-])(?:([A-Z]{1,5})-?|(PB|MP|PO)\s)(\d{4,}[A-Z]?)(?=$|[^A-Z0-9/-]|-(?!\d))/, LONG = /^(\d{6,})(?=[^A-Z0-9/-])/;
+  const NOT = /^(NO|NUM|JOB|REF|REV|LOT|UNIT|TEL|HP|KG|CBM|RM)$/;
+  const code = p => { let m = LEAD.exec(p); if (m && !NOT.test(m[1])) return m[1] + m[2]; m = INNER.exec(p); if (m && !NOT.test(m[1])) return (m[1] || m[2]) + m[3]; m = LONG.exec(p); return m ? m[1] : ''; };
   function pieces(v) {
     const out = []; let head = '', wide = 0;
     for (const raw of up(v).split(/\s*[,&;+\n]\s*|(?<=\d[A-Z]?)\s+AND\s+(?=[A-Z0-9])/)) {
@@ -27,7 +31,7 @@
     return out;
   }
   const tight = p => p.replace(/\s+/g, '');
-  const keys = v => [...new Set(pieces(v).map(tight))].filter(p => p.length >= 2);
+  const keys = v => [...new Set(pieces(v).map(p => ONE.test(p) ? tight(p) : code(p) || tight(p)))].filter(p => p.length >= 2);
   const key = v => { const K = keys(v); return K.length ? K.sort().join('&') : tight(up(v)); };
   const shown = v => pieces(v).join(' & ');
   const same = (a, b) => { const A = keys(a).filter(p => p.length >= 3); return A.length > 0 && keys(b).some(p => A.includes(p)); };

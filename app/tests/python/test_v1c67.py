@@ -103,7 +103,7 @@ check('quotation list: no Price column (not wanted); the phone cards follow the 
       and 'tr.quotation-list-row>td:nth-child(5){grid-column:2;grid-row:1' in read('web/bm_mobile_frame.css'))
 check('price change: the verdict words filter the table (higher / lower / same / to check)', 'function pcDir(v)' in q and 'data-pc="show"' in q and "PC.show===k" in q)
 check('price change: its last invoice and its last quotation both shown', 'function pcAlt(v)' in q and 'qx-pc-alt' in q)
-check('one-line check: invoices and quotations, same route or any route', "quotation_price_history.quote_rows(cost_history_entries(),val('docId')[:80])" in srv
+check('one-line check: invoices and quotations, same route or any route', "quotation_price_history.quote_rows(cost_history_entries(),val('docId')[:80]" in srv
       and 'id="historyRoute"' in read('web/quotation_workbench.html') and "history-kind ${r.kind==='quote'?'q':'i'}" in q)
 
 # ── database (test database only): the delivery references are read again only when a delivery changes

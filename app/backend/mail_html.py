@@ -11,6 +11,8 @@ several rows and an old price crossed out all came out wrong. Now the page is wa
 import re
 from html.parser import HTMLParser
 
+import cell_lines
+
 PIC = '\ue000%s\ue001'
 PRE = '\ue002'                 # at the head of a line whose spaces were typed to line things up
 PIC_RX = re.compile('\ue000([^\ue001]*)\ue001')
@@ -160,8 +162,10 @@ class _Reader(HTMLParser):
         if tag in ('td', 'th') and self.tables and self.tables[-1]['cell'] is not None:
             t = self.tables[-1]
             c = t['cell']
-            lines = _lines(self.boxes.pop())
+            box = self.boxes.pop()
+            lines = _lines(box)
             c['lines'] = [] if c.pop('skip') else lines
+            c['all'] = [re.sub(r'\s+', ' ', ''.join(p).replace('\xa0', ' ').replace(PRE, '')).strip() for p in box] if c['lines'] else []      # 1D45: with its empty lines
             t['row'].append(c)
             t['cell'] = None
         elif tag == 'tr' and self.tables and self.tables[-1]['row'] is not None:
@@ -224,6 +228,15 @@ def _table(rows):
         same = [c for c in full if len(c['lines']) == tall]
         split = tall >= 2 and len(same) >= 2 and all(len(c['lines']) in (1, tall) for c in full) and any(all(_MONEY.search(x) for x in c['lines']) for c in same) \
             and any(not any(_MONEY.search(x) for x in c['lines']) for c in same)
+        if not split and tall >= 2 and not over and len(full) >= 2:                    # 1D45: "Low loader / Cargo" beside five sizes and five prices: line by line, the empty ones too
+            each = cell_lines.split([c['all'] for c in r]) if all('all' in c for c in r) else None      # (a table of a PDF, page_grid.py, has the lines of its cells alone)
+            if each:
+                for part in each:
+                    cells = [w for c, x in zip(r, part) for w in [x] + [''] * (c['wide'] - 1)]
+                    if any(cells):
+                        out.append('\t'.join(cells).rstrip('\t'))
+                real = True
+                continue
         for k in range(tall if split else 1):
             cells, col, k_ = [], 0, 0
             queue = list(r)

@@ -44,8 +44,9 @@ def judge(case, rec):
     """What is wrong with a reading ([] = every fee right: name, price, unit, currency, condition, alternative, what it covers)."""
     L, bad, used = [line(l) for l in rec.get('lines') or []], [], set()
     for e in case.get('fees', []):
-        same = [i for i, l in enumerate(L) if i not in used and re.search(e['rx'], l['name'] + ' ' + ' '.join(l['incl']) + ' ' + l['note'], re.I) and (l['rate'] or None) == e['rate']]
-        same.sort(key=lambda i: not re.search(e['rx'], L[i]['name'], re.I))
+        rx = re.sub(r'\btan\b', 't[ao]n', e['rx'])                              # (1D45: "Lori 3 tan" is kept as "Lorry 3 ton", so that a job finds it)
+        same = [i for i, l in enumerate(L) if i not in used and re.search(rx, l['name'] + ' ' + ' '.join(l['incl']) + ' ' + l['note'], re.I) and (l['rate'] or None) == e['rate']]
+        same.sort(key=lambda i: not re.search(rx, L[i]['name'], re.I))
         if not same:
             bad.append(f"missing {e['rx']}={e['rate']}")
             continue

@@ -30,9 +30,9 @@ qwb, jobs_css, idx, qhtml = read('web/quotation_workbench.js'), read('web/jobs_1
 
 # ── Analysis · over time: one fee, every price for ONE unit ───────────────────────────────────────────────────────
 check('over time is for one unit — "Compare at" × 3 is the table\'s only (no line adds up several trips)',
-      "if(row)list.forEach((s,i)=>{const c=cell(row,s);if(c.kind==='price'){out[i].now=c.unit;" in ja and 'p.v*=mult' not in ja and 'x.now*=mult' not in ja
-      and "`RM per ${uom?esc(uom):'unit'} · over time`" in ja)
-check('the unit is written on the axis (RM / TRIP), from the left edge', '<text class="ja-unit" x="2" y="${pt-14}">RM / ${esc(unit||\'unit\')}</text>' in ja and '.ja-svg .ja-unit{' in jacss)
+      ("if(row)list.forEach((s,i)=>{const c=cell(row,s);if(c.kind==='price'){out[i].now=c.unit;" in ja or "const c=nowOf(a,s);if(c){out[i].now=c.unit;" in ja) and 'p.v*=mult' not in ja and 'x.now*=mult' not in ja
+      and "RM per ${uom?esc(uom):'unit'} · over time`" in ja)
+check('the unit is written on the axis (RM / TRIP), from the left edge', '<text class="ja-unit" x="2" y="${pt-14}">${esc(perWord(unit))}</text>' in ja and "'RM / '+(u||'unit')" in ja and '.ja-svg .ja-unit{' in jacss)
 check('Quotes · Invoices · Both (remembered); the line runs through the quotes, an invoice is a dot',
       'data-ja-kind="${k}"' in ja and "localStorage.setItem('bm_ja_kind',S.kind)" in ja and "const onLine=pts.filter(q=>q.p.inv===lineInv)" in ja   # 1C76
       and "const showQ=()=>S.kind!=='inv',showI=()=>S.kind!=='quote';" in ja)
@@ -44,7 +44,7 @@ check("today's quotes named at the end with their price, spread apart rather tha
 
 # ── Analysis · every point clickable ─────────────────────────────────────────────────────────────────────────────
 check('a click on a point: its details (price, as billed, route, project, equipment, where from, this job against it — 1C76: in the Details card)',
-      'function popHtml(h,plot)' in ja and '<span>Billed ${fmtQty(h.qty)}' in ja and "cmpCell('This job vs this',h.nowV,h.v,'')" in ja and '.ja-pop{position:absolute' in jacss)
+      'function popHtml(h,plot)' in ja and "<span>${h.inv?'Billed':'Quoted'} ${fmtQty(h.qty)}" in ja and "cmpCell('This job vs this',h.nowV,h.v,'')" in ja and '.ja-pop{position:absolute' in jacss)
 check('… and where to open it, in a new tab: the job, the invoice check, the invoice in Journey',
       "out.push({href:'index.html#open=quotation:'+m[1]" in ja and "out.push({href:'index.html#open=verification:'+m[1]" in ja
       and "href:'index.html?journeyInvoice='+encodeURIComponent(h.ref)" in ja and 'target="_blank" rel="noopener"' in ja)

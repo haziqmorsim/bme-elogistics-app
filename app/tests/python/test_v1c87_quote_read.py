@@ -407,7 +407,8 @@ d21 = doc((50, [('CONTOH LORI DAN KREN ENTERPRISE', 50, 280), ('Rujukan: CLK/SH/
           (195, [('Sebut harga ini sah sehingga 31 Januari 2027.', 50, 280)]))
 r21 = rec_of(d21)
 check('21 · the total names its fees: the other lorry is an alternative; adds up', [(l['type'], bool(l.get('alt'))) for l in r21['lines'][:4]] ==
-      [('Lori 3 tan', True), ('Lori 10 tan', False), ('Kren 25 tan', False), ('Caj menunggu', False)] and r21['check']['ok'] and r21['check']['mine'] == 3000.0,
+      [('Lorry 3 ton', True), ('Lorry 10 ton', False), ('Kren 25 tan', False), ('Caj menunggu', False)]      # (1D45: a lorry in the words the jobs use)
+      and r21['check']['ok'] and r21['check']['mine'] == 3000.0,
       ([(l['type'], l.get('alt')) for l in r21['lines']], r21['check']))
 es = line(r21, 'escort')
 check('21 · "Remarks: escort charges … at cost" is a charge from the terms; what the rates exclude', es and es.get('cond') == 'cost' and es.get('from') == 'terms'

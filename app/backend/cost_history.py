@@ -27,6 +27,8 @@ from invoice_verification import SUPPLIER_LEGAL_ALIASES, canonical_fee, _fee_fam
 import fee_names
 import job_numbers   # 1C75
 import place_canon
+import place_same
+import route_side
 from invoice_scanner import VENDORS
 
 # ───────────────────────── text helpers ─────────────────────────
@@ -166,7 +168,7 @@ def strict_place(a,b):
 
 def strict_uom(value):
     u=re.sub(r'[^A-Z0-9/]', '', str(value or '').upper().replace('³','3'))
-    return {'M3':'CBM','PERCBM':'CBM','WM':'W/M','TRIPS':'TRIP','PERTRIP':'TRIP','KGS':'KG','TONNES':'MT','TONNE':'MT','HOURS':'HOUR','HR':'HOUR','HRS':'HOUR','DAYS':'DAY','SHP':'SHIPMENT','PERSET':'SET','PERSHIPMENT':'SHIPMENT','PERBL':'BL','B/L':'BL','PERKG':'KG','PERMT':'MT','CONTR':'CONTAINER','CNTR':'CONTAINER'}.get(u,u) if u not in ('','UNIT','UNITS','EA','EACH','PCS','PC','UN','NO','NOS') else ''
+    return {'M3':'CBM','PERCBM':'CBM','WM':'W/M','TRIPS':'TRIP','PERTRIP':'TRIP','KGS':'KG','TONNES':'MT','TONNE':'MT','HOURS':'HOUR','HR':'HOUR','HRS':'HOUR','DAYS':'DAY','SHP':'SHIPMENT','PERSET':'SET','PERSHIPMENT':'SHIPMENT','PERBL':'BL','B/L':'BL','PERKG':'KG','PERMT':'MT','CONTR':'CONTAINER','CNTR':'CONTAINER','CONT':'CONTAINER','CONTAINERS':'CONTAINER','PERCONTAINER':'CONTAINER'}.get(u,u) if u not in ('','UNIT','UNITS','EA','EACH','PCS','PC','UN','NO','NOS') else ''
 
 def uom_class(value):
     u = re.sub(r"[^A-Z0-9/]", '', str(value or '').upper())
@@ -209,6 +211,8 @@ _PLACES = (
 )
 _STATES = {'SELANGOR', 'JOHOR', 'PAHANG', 'PERAK', 'KEDAH', 'KELANTAN', 'TERENGGANU', 'MELAKA', 'MALACCA',
            'SABAH', 'SARAWAK', 'PERLIS', 'NEGERI', 'SEMBILAN', 'PUTRAJAYA', 'LABUAN', 'MALAYSIA', 'INDONESIA'}
+# 1D45: the words of the other countries say no more than a state does ("Shanghai, China" and "Ningbo, China" were one place)
+_STATES |= {w for c in route_side._COUNTRIES for w in c.upper().replace('-', ' ').split() if len(w) >= 4 and w not in ('GUINEA', 'NEW')} | {'KOREA', 'KINGDOM', 'EMIRATES'}
 _PLACE_STOP = {'SDN', 'BHD', 'BERHAD', 'ENGINEERING', 'INDUSTRIES', 'INDUSTRY', 'ENTERPRISE', 'TRADING', 'COMPANY', 'CO',
                'PALM', 'OIL', 'MILL', 'ESTATE', 'PLANTATION', 'GROUP', 'HOLDINGS', 'LIMITED', 'LTD', 'PT', 'THE',
                'INTEGRATED', 'INTERGRATED', 'SUSTAINABLE', 'NOT', 'SUPPLIED', 'STATED', 'SITE', 'FACTORY', 'PORT',
@@ -254,25 +258,35 @@ def same_place(a, b):
     return False if (_company(x) and _company(y)) or (x.startswith('S_') and y.startswith('S_')) else None
 
 
+def _where(text):
+    """1D45: a mill or factory that is known, with the town it is in ("KKS Seri Intan" is in Teluk Intan); any other text as it is"""
+    pid = _canon(str(text or ''))
+    return place_canon.P[pid][0] if pid and pid != 'X' and pid in place_canon.P else str(text or '')
+
+
 @functools.lru_cache(maxsize=200000)
 def place_score(query, value):
     # 1C23: two known companies are the same place or not — “Refracon (Kampung Baru Subang)” is not Boilermech
     # Subang, “Cathay, Klang” is not “Julik, Klang”; “ISPOC INTERGRATED” is “ISPOC INTEGRATED … O8L”
+    if not str(query or '').strip():
+        return 1.0
     same = same_place(query, value)
     if same is not None:
         return 1.0 if same else 0.0
     qs, qw, qst = place_keys(query)
     vs, vw, vst = place_keys(value)
-    if not (qs or qw or qst):
+    # 1D45: by the towns both name and how far apart they are — one word in common ("Sungai Petani", "Sungai Buloh"; "China") made two places one, and a name
+    # with no word of four letters was every place
+    x, y = _where(query), _where(value)
+    n, away = place_same.place(x, y)
+    if ('PORT KLANG' in qs) != ('PORT KLANG' in vs):
+        return 0.6 if n >= 2 else 0.0                             # Port Klang the port, Klang the town
+    if place_same.one_town(x, y) or qs & vs and not away:
         return 1.0
-    if qs & vs:
-        return 1.0
-    if qw & vw:
-        return 0.85
-    if (qs & {'PORT KLANG'} and vs & {'KLANG'}) or (qs & {'KLANG'} and vs & {'PORT KLANG'}):
-        return 0.6
-    if qst and qst & vst and not qs and not qw:
-        return 0.75
+    if n >= 2:
+        return 0.6                                                # the next town: close, another trip
+    if n == 1 or qst & vst and not qs and not qw and not away:
+        return 0.75 if not qs and not qw else 0.5                 # "Pahang" asked finds every place of Pahang; "Kuantan" asked is not proven by "Pahang"
     return 0.0
 
 
@@ -302,6 +316,32 @@ def _equipment_cached(text):
     if re.search(r'\bPRIME\s+MOVER\b', s):
         out.add('PRIME MOVER')
     return frozenset(out)
+
+
+_BOX_KIND = re.compile(r'(?:20|40|45)(?:HC|GP|FR|OT|RF)')
+_BOX_FEET = re.compile(r"(?<![\d.,])(20|40|45)\s*(?:['’′`]|FT\b|FEET\b|FOOT(?:ER)?\b)")
+_BY_LORRY = re.compile(r'\b(?:LORR(?:Y|IES)|TRUCKS?|TRAILERS?|PRIME\s*MOVERS?|LOW\s*-?\s*(?:LOADER|BED)S?|FLAT\s*-?\s*BEDS?|TONNERS?|TRANSPORT\w*)\b')
+_PER_BOX = re.compile(r'(?:PER)?(?:CONT(?:AINER)?S?|CONTR|CNTRS?|CTNR|BOX)')
+
+
+def only_box(texts):
+    """1D45: the one container size a job or a quotation names ('40HC'; the length of a lorry is no container): its price "per container" that says no size is for
+    that one. '' when it names two sizes, or none. The page has the same rule for the job that asks (hgBox in web/quotation_workbench.js)."""
+    kinds, feet = set(), set()
+    for t in texts:
+        t = str(t or '').upper()
+        kinds |= {x for x in equipment_set(t) if _BOX_KIND.fullmatch(x)}
+        if not _BY_LORRY.search(t):
+            feet |= set(_BOX_FEET.findall(t))
+    kinds |= {f + 'GP' for f in feet if not any(k.startswith(f) for k in kinds)}
+    return kinds.pop() if len(kinds) == 1 else ''
+
+
+def _for_box(equipment, uom, box):
+    """the size of a price per container that says none is the only one its job or quotation names"""
+    if box and _PER_BOX.fullmatch(re.sub(r'[^A-Z]', '', str(uom or '').upper())) and not any(x[:2] in ('20', '40', '45') for x in equipment):
+        return equipment | {box}
+    return equipment
 
 
 def equipment_label(items):
@@ -500,8 +540,8 @@ def last_quote_price(entries, *, fee, origin, destination, equipment, uom, suppl
     }
 
 
-def normalise_sources(journey=(), quotations=(), reviews=(), exclude_review=''):
-    """Flatten every source into comparable history entries."""
+def normalise_sources(journey=(), quotations=(), reviews=(), exclude_review='', records=()):
+    """Flatten every source into comparable history entries. records (1D45): the quotations of Quote Data — source 'record', which only same_price.py looks at."""
     entries = []
     for r in journey or ():
         if not isinstance(r, dict) or r.get('_archived'):
@@ -538,6 +578,11 @@ def normalise_sources(journey=(), quotations=(), reviews=(), exclude_review=''):
             'equipment': equipment, 'qty': qty if qty and qty > 0 else None, 'uom': str(r.get('uom') or ''),
             'net': round(net, 2), 'ref': str(r.get('invoiceRef') or ''), 'project': str(r.get('shipment') or r.get('projectNo') or ''),
             'doRef': do.group(1) if do else '', 'status': str(r.get('status') or ''), 'trusted': bool(r.get('verificationId') or r.get('verifiedAt') or any(t in str(r.get('auditStatus') or '').upper() for t in ('FEE_LEVEL_VERIFIED','LINE_VERIFIED')) ) and not any(t in str(r.get('amountQuality') or '').upper()+' '+str(r.get('auditStatus') or '').upper()+' '+str(r.get('status') or '').upper() for t in ('UNVERIFIED','PENDING','REJECTED','ESTIMATED','MISSING','REVIEW REQUIRED','REVIEW_REQUIRED','CHECK SOURCE')), 'recorded': bool(r.get('invoiceRef')) and not any(t in (str(r.get('amountQuality') or '')+' '+str(r.get('auditStatus') or '')).upper() for t in ('MISSING','ESTIMATED','REJECTED','UNVERIFIED')), 'verifiedKey': (str(r.get('verificationId'))+':'+str(r.get('verificationLineId'))) if r.get('verificationId') and r.get('verificationLineId') else '', 'id': f"J{r.get('id')}"})
+        if land:
+            # 1D45: a row of the transport register is one trip; how many lorries it names, and the day it drove (its invoice dates are often day and month turned round)
+            src = r.get('excelSource') if isinstance(r.get('excelSource'), dict) else {}
+            entries[-1].update(lorries=len(re.findall(r'[A-Z]{1,4}\s?\d{1,4}\s?[A-Z]?(?![A-Z0-9])', str(src.get('lorry_no') or r.get('lorryNo') or '').upper())),
+                               tripDate=_iso(r.get('deliveryDate')) or _iso(r.get('serviceDate')), lorryType=str(src.get('lorry_type') or ''))
         entries[-1].update(
             invoiceDate=_valid_invoice_date(r.get('invoiceDate')), lastEquipment=last_equipment,
             evidence=_history_evidence(r),
@@ -552,6 +597,9 @@ def normalise_sources(journey=(), quotations=(), reviews=(), exclude_review=''):
         selected = doc.get('selectedSupplierId')
         date = _iso(meta.get('date')) or _iso(doc.get('quoteDate')) or _iso(job_numbers.my_day(doc.get('updatedAt'))) or _iso(job_numbers.my_day(doc.get('createdAt')))
         suppliers = {s.get('id'): s for s in doc.get('suppliers') or [] if isinstance(s, dict)}
+        bids_of = lambda row: [b for b in (row.get('bids') or {}).values() if isinstance(b, dict)]
+        the_box = only_box(t for section in doc.get('sections') or [] for row in section.get('rows') or [] for t in
+                           [f"{row.get('name') or ''} {row.get('container') or ''}", *(b.get('uom') for b in bids_of(row)), *(f"{p['description']} {p['uom']}" for b in bids_of(row) for p in whole_parts.of(b))])
         for section in doc.get('sections') or []:
             for row in section.get('rows') or []:
                 name = str(row.get('name') or '').strip()
@@ -571,10 +619,12 @@ def normalise_sources(journey=(), quotations=(), reviews=(), exclude_review=''):
                         'label': 'Job ' + str(job_numbers.display(doc.get('quotationNumber')) or '') + (' · selected' if selected == sid and decision == 'Finalized' else ''),
                         'date': date, 'supplier': str(supplier.get('name') or ''), 'supplierShort': '',
                         'fee': fee[:220], 'feeText': fee, 'origin': str(meta.get('origin') or ''), 'dest': str(meta.get('destination') or ''),
-                        'equipment': equipment_set(fee + ' ' + spec + ' ' + uom),
+                        'equipment': _for_box(equipment_set(fee + ' ' + spec + ' ' + uom), uom, the_box),
                         'qty': qty, 'uom': uom, 'net': net, 'unitRate': unit,
                         'ref': str(doc.get('quotationNumber') or ''), 'project': str(meta.get('project') or ''),
-                        'doRef': '', 'status': decision, 'trusted': decision.upper() in ('FINALIZED','APPROVED') and selected==sid, 'id': f"Q{doc.get('id')}:{row.get('id')}{part}:{sid}"})
+                        'doRef': '', 'status': decision, 'trusted': decision.upper() in ('FINALIZED','APPROVED') and selected==sid, 'id': f"Q{doc.get('id')}:{row.get('id')}{part}:{sid}",
+                        'quoteId': _paper_of(bid)})
+    entries += _record_entries(records)
     posted_keys={entry['verifiedKey'] for entry in entries if entry.get('verifiedKey')}
     for rec in reviews or ():
         if not isinstance(rec, dict) or (exclude_review and rec.get('id') == exclude_review):
@@ -615,15 +665,54 @@ def normalise_sources(journey=(), quotations=(), reviews=(), exclude_review=''):
     return entries
 
 
+def _paper_of(bid):
+    """1D45: the quotation of Quote Data a price of a job was taken from ('' when it was typed)"""
+    q = bid.get('quote') if isinstance(bid, dict) else None
+    return str(q.get('id') or '') if isinstance(q, dict) and q.get('src') == 'qr' else ''
+
+
+def _record_entries(records):
+    """1D45: every price of the quotations kept in Quote Data, in ringgit, dated by the quotation: a price quoted for this route is known also when no job took it."""
+    import quote_loads
+    out = []
+    for r in records or ():
+        if not isinstance(r, dict) or r.get('withdrawn') or not r.get('id'):
+            continue
+        date = _iso(r.get('quoteDate')) or _iso(job_numbers.my_day(r.get('createdAt')))
+        the_box = only_box(f"{ln.get('section') or ''} {ln.get('type') or ''} {ln.get('uom') or ''}" for ln in r.get('lines') or [] if isinstance(ln, dict))
+        for i, ln in enumerate(r.get('lines') or []):
+            if not isinstance(ln, dict) or str(ln.get('uom') or '').strip() == '%' or ln.get('cond') == 'incl':
+                continue
+            rate, currency = _num(ln.get('rate')), str(ln.get('currency') or 'MYR').upper()
+            fx = 1.0 if currency in ('MYR', 'RM', '') else _num(ln.get('fx')) or 0.0
+            name = str(ln.get('type') or '').strip()
+            if not name or not rate or rate <= 0 or not fx or fx <= 0:              # USD without its rate: no price in ringgit
+                continue
+            uom = str(ln.get('uom') or '')
+            # a haulier's list with prices for several places: each price is for its own trip; the size of a lorry or a container can stand in the heading above the fee
+            o, d = str(r.get('origin') or ''), str(r.get('destination') or '')
+            away = quote_loads.away_of(ln) if r.get('mode') == 'Land' else None
+            to = away['to'] if away and away['to'] and place_same.place(away['to'], d)[0] < 3 else ''
+            start = away['from'] if away and away['from'] and place_same.place(away['from'], o)[0] < 3 else ''
+            if to or start:
+                name, o, d = away['name'], start or o, to or d
+            size = equipment_set(name + ' ' + uom) or equipment_set(f"{ln.get('load') or ''} {ln.get('section') or ''}")
+            out.append({'source': 'record', 'basis': 'QUOTED', 'label': 'Quote Data', 'date': date, 'supplier': str(r.get('supplier') or ''), 'supplierShort': '',
+                        'fee': name[:220], 'feeText': name, 'origin': o, 'dest': d, 'equipment': _for_box(size, uom, the_box),
+                        'qty': 1.0, 'uom': uom, 'net': round(rate * fx, 2), 'unitRate': round(rate * fx, 4), 'ref': str(r.get('recordNo') or ''), 'project': str(r.get('project') or ''),
+                        'doRef': '', 'status': '', 'trusted': False, 'id': f"D{r['id']}:{i}", 'quoteId': str(r['id']), 'quoteRef': str(r.get('quoteRef') or '')})
+    return out
+
+
 def _dedupe(rows):
     """One charge recorded in several places (ledger + review, two Excel sheets) counts once."""
     seen = {}
-    rank = {'review': 0, 'journey': 1, 'land': 2, 'quotation': 3}
+    rank = {'review': 0, 'journey': 1, 'land': 2, 'quotation': 3, 'record': 3}
     for e in rows:
         ref = re.sub(r'[^A-Z0-9]', '', (e.get('ref') or e.get('doRef') or '').upper())
         if e.get('verifiedKey'):
             key = ('verified',e['verifiedKey'])
-        elif e['source'] == 'quotation':
+        elif e['source'] in ('quotation', 'record'):
             key = (e['id'],)
         else:
             key = (ref or e['id'], round(e['net'], 2), e.get('date') or '', str(e.get('supplier') or '').upper(), str(e.get('origin') or '').upper(), str(e.get('dest') or '').upper(), e.get('qty'), strict_uom(e.get('uom')),

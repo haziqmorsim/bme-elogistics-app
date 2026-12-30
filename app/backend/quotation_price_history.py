@@ -1,4 +1,5 @@
 """Read-only comparison candidates; never changes historical ledger or current quotes."""
+import functools
 import re, math, statistics
 from logistics_semantics import fee_family, equipment
 
@@ -89,6 +90,18 @@ def _feet(text, bare=False):
     return float(str(text).strip()) if bare and re.fullmatch(r'\d{1,2}(?:\.\d+)?',str(text or '').strip()) else None
 
 
+@functools.lru_cache(maxsize=20000)
+def _same_ride(asked, had):
+    """1D45: what is charged beside a trip (another stop, waiting, a permit …) is not the price of the trip, and a low loader or a crane is not a lorry"""
+    import same_price
+    import trip_requests
+    if same_price.trip_extra(asked) != same_price.trip_extra(had):
+        return False
+    a, b = trip_requests.lorry(asked), trip_requests.lorry(had)
+    x, y = ('lorry' if v['kind'] == 'container' else v['kind'] for v in (a, b))                      # the haulage of a 40 ft container: a 40 ft trailer drives it
+    return not (a['known'] and b['known'] and x and y) or trip_requests._same_kind(x, y) is not None
+
+
 def _other_route_entry(row, got, fee, tonnage, length_ft, container, supplier, saved, seen):
     """A fee line of the same fee on another lane, for the per-km comparison: ACTUAL, positive, dated, the same lorry
     size / container when one was asked for, with its km."""
@@ -169,7 +182,7 @@ def query(rows, *, fee, origin, destination, supplier='', uom='', tonnage='', le
         if (not relation and sc!='TRANSPORT' and want.types and set(want.types)==set(got.types) and want.containers and got.containers
                 and fee_map.same_fee(want_nobox,fee_map.classify(_no_box(description)))=='same'):
             relation='same'   # 1C64c: the same fee for another box — on record as "another container size", never compared
-        if not relation:continue
+        if not relation or sc=='TRANSPORT' and not _same_ride(fee,description):continue
         row_from=next((str(v) for v in (row.get('origin'),row.get('sourceFrom'),got.origin) if v),'')
         row_to=next((str(v) for v in (row.get('dest'),row.get('sourceTo'),got.destination) if v),'')
         o_ok=_o_match(row.get('origin'),row.get('sourceFrom'),got.origin)
@@ -356,9 +369,10 @@ def _on_record(q, mine=None):
 VALUE_BASED = {'IMPORT_DUTY', 'VAT', 'INSURANCE', 'DISBURSEMENT', 'CARGO_VALUE'}
 
 
-def quote_rows(entries, exclude_doc=''):
+def quote_rows(entries, exclude_doc='', records=False):
     """1C64c: the suppliers' earlier quotations (cost_history entries of basis QUOTED) as ledger rows for query(): one
-    row per fee line and supplier, at the quoted unit rate, dated by the quotation. The quotation being checked is left out."""
+    row per fee line and supplier, at the quoted unit rate, dated by the quotation. The quotation being checked is left out.
+    1D45 records: the quotations of Quote Data too (the Analysis by km, as over time has them) — not those this job took, and one a job took at its price once."""
     import price_scope
     out = []
     mine = ('Q' + str(exclude_doc) + ':') if exclude_doc else None
@@ -367,8 +381,16 @@ def quote_rows(entries, exclude_doc=''):
     cur_date = str((cur or {}).get('date') or '')
     num = lambda r: int(m.group(1)) if (m := re.search(r'(\d+)\s*$', str(r or ''))) else None
     cur_no = num((cur or {}).get('ref'))
+    if records:
+        import same_price
+        priced = [e for e in entries or () if e.get('source') in ('quotation', 'record') and isinstance(e.get('unitRate'), (int, float)) and e['unitRate'] > 0]
+        job = [e for e in priced if mine and str(e.get('id') or '').startswith(mine)]
+        own, keys = {e['quoteId'] for e in job if e.get('quoteId')}, {k for e in job for k in same_price._keys(e)}
+        days = {str(e.get('date') or '') for e in job}
+        entries = same_price.once([dict(e) for e in priced if e not in job and e.get('quoteId') not in own
+                                   and not ((str(e.get('date') or '') in days or e.get('quoteRef')) and any(k in keys for k in same_price._keys(e)))])
     for e in entries or ():
-        if e.get('basis') != 'QUOTED' or e.get('source') != 'quotation':
+        if e.get('basis') != 'QUOTED' or e.get('source') != 'quotation' and not (records and e.get('source') == 'record'):
             continue
         if mine and str(e.get('id') or '').startswith(mine):
             continue

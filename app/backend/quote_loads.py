@@ -29,7 +29,8 @@ _LCL = re.compile(r'\blcl\b|less\s+than\s+(?:a\s+)?(?:full\s+)?container', _F)
 _FCL = re.compile(r'\bfcl\b|full\s+container', _F)
 
 
-_VEHICLE = re.compile(r'(LORRY|BARGE)(?: ((?:\d+(?:\.\d+)?(?:T|ft))?) ?(crane|low loader)?)?')
+_VEHICLE = re.compile(r'(LORRY|BARGE)(?: ((?:\d x )?(?:\d+(?:\.\d+)?(?:T|ft))?) ?(crane|low loader)?)?')
+_MANY = re.compile(r"(?:^|[^\d.,x\u00d7])([2-9])\s*(?:x|\u00d7|units?(?:\s+of)?|nos?\.?(?:\s+of)?)\s*(?:(?:low\s*-?\s*(?:loader|bed)s?|lorr(?:y|ies)|lori|trucks?|trailers?|cargo)\s+)*(?=\d{1,3}(?:\.\d)?\s*-?\s*(?:tonners?|tonnes?|tons?|mt\b|t\b|ft|feet|foot|['\u2019\u2032]))", _F)      # "2 x 10T lorry"
 _ROAD = re.compile(r'\blorr(?:y|ies)\b|\btrucks?\b|\btrailers?\b|\bprime\s*-?\s*movers?\b|\blow\s*-?\s*(?:loader|bed)s?\b|\bflat\s*-?\s*beds?\b|\bvans?\b|\btonners?\b|\bwheelers?\b|\bhiab\b|\btippers?\b', _F)
 _LIFT = re.compile(r'\bcranes?\b|\bfork\s*-?\s*lifts?\b|\bexcavators?\b|\bboom\s*lifts?\b', _F)
 _VESSEL = re.compile(r'\bbarges?\b|\blanding\s*crafts?\b|\blct\b|\bvessels?\b|\btugs?\b', _F)
@@ -37,6 +38,7 @@ _FEET = re.compile(r"(?:^|[^\d.])(\d{2,3})\s*-?\s*(?:(?:ft|fts|feet|foot|footers
 _TONS = re.compile(r'(?:^|[^\d.a-z])(\d{1,3}(?:\.\d)?)\s*-?\s*(?:tonners?|tonnes?|tons?|mt|t)(?![a-z])', _F)
 _LORRY_CRANE = re.compile(r'\bhiab\b|\blorry\s*(?:with\s*)?crane\b|\bcrane\s*lorry\b|\btruck\s*crane\b', _F)
 _LOW = re.compile(r'\blow\s*-?\s*(?:loader|bed)s?\b', _F)
+_UP_TO = re.compile(r'(?:[<\u2264]|\b(?:below|under|up\s*to|less\s+than))\s*\d+(?:\.\d+)?\s*-?\s*t|\bt(?:on(?:ne)?s?)?\s*(?:and|&|or)\s*(?:below|under)\b', _F)
 
 
 def fam(load):
@@ -53,12 +55,13 @@ def name(load):
 
 def order(load):
     v = _VEHICLE.fullmatch(str(load or ''))
-    size = (float(re.match(r'[\d.]+', v.group(2)).group()) + (100 if v.group(2).endswith('ft') else 0)) if v and v.group(2) else 0
+    size = (float(re.search(r'[\d.]+(?=T|ft)', v.group(2)).group()) + (100 if v.group(2).endswith('ft') else 0) + (.2 if ' x ' in v.group(2) else 0)) if v and v.group(2) else 0
     return _AT.get(fam(load), 99) + (size / 2000 + (.5 if v.group(3) else 0) if v else 0)
 
 
 def vehicle_of(line, family='LORRY'):
-    """The vehicle a fee is for: '10T', '40ft', '35T low loader', '10T crane'; for a barge its length. '' when it does not say."""
+    """The vehicle a fee is for: '10T', '40ft', '35T low loader', '10T crane'; for a barge its length. '' when it does not say. '2 x 10T': the price of two
+    lorries together is not the price of one (1D45)."""
     l = line or {}
     num = lambda x: str(int(float(x))) if float(x) == int(float(x)) else str(float(x))
     for at in ('type', 'section'):
@@ -68,10 +71,14 @@ def vehicle_of(line, family='LORRY'):
             if _VESSEL.search(s) and f:
                 return num(f.group(1)) + 'ft'
             continue
+        if l.get('cond') and w and not f and _UP_TO.search(s):
+            continue                                          # 1D45: "Additional pick up point, lorry below 10T" is for every lorry up to that size
         crane, low = _LORRY_CRANE.search(s), _LOW.search(s)
         if not _ROAD.search(s) and not crane and (_LIFT.search(s) or not f and not w or quote_kinds.kind(l) not in ('haul', 'freight') or at != 'type'):
             continue
         size = f.group(1) + 'ft' if f and f.group(1) in ('40', '45') else num(w.group(1)) + 'T' if w else num(f.group(1)) + 'ft' if f else ''
+        many = _MANY.search(s) if size else None
+        size = (many.group(1) + ' x ' if many else '') + size
         what = 'low loader' if low else 'crane' if crane else ''
         if size or what:
             return ' '.join(x for x in (size, what) if x)
@@ -118,6 +125,51 @@ def boxes_of(line):
         if b:
             return b
     return []
+
+
+_NOWHERE = re.compile(r"(?:(?:THE|YOUR|OUR|JOB|PROJECT|CUSTOMERS?|CONSIGNEES?|BUYERS?|SAME|ANY|EACH|ONE) )*(?:SITES?|JOBSITE|FACTORY|PREMISES?|DOOR|WARE ?HOUSE|YARD|PORT|WHARF|JETTY|DEPOT|CUSTOMER|CONSIGNEE|DESTINATION|PLACES?|LOCATIONS?|STORE|POINTS?|STATE|AREA)$")
+
+
+# "Transport from Klang to Kulim, Kedah by 10T lorry": the whole trip in the words of one fee
+_BY_LORRY = re.compile(r"^(?:[Tt]ransport(?:ation)?|[Dd]eliver(?:y|ies)|[Tt]rucking|[Hh]aulage|[Tt]rips?|[Pp]engangkutan)(?:\s+(?:charges?|costs?|services?|rates?))?\s+(?:from\s+(?P<a>[A-Z][^()]{2,60}?)\s+)?to\s+(?P<b>[A-Z][^()]{2,60}?)\s+(?:by|using|with|via)\s+(?:an?\s+|one\s+|1\s+x\s+)?(?P<v>\S.{1,60})$")
+
+
+def away_of(line):
+    """1D45: the place a lorry's price names besides the trip of its paper ("Lorry 10T to Ipoh", "Lorry 10T from Rawang"): {'to', 'from', 'name': the lorry without
+    them}, None when it names none. awayOf in web/quote_record_calc.js is the same rule."""
+    t = str((line or {}).get('type') or '').strip()
+    try:
+        priced = float(str((line or {}).get('rate') or 0).replace(',', '')) > 0
+    except ValueError:
+        priced = False
+    if not line or line.get('cond') or not priced or not re.search(r'\s(?:to|from)\s+[A-Z]', t):
+        return None
+    m = _BY_LORRY.match(t)
+    if m and vehicle_of({'type': m.group('v'), 'uom': 'TRIP'}):
+        end = lambda x: '' if _NOWHERE.match(re.sub(r'[^A-Z0-9]+', ' ', str(x or '').upper()).strip()) else re.sub(r'[\s.,;]+$', '', x or '')      # noqa: E731
+        if end(m.group('b')) or end(m.group('a')):
+            return {'to': end(m.group('b')), 'from': end(m.group('a')), 'name': m.group('v')[:1].upper() + m.group('v')[1:]}
+    back = re.search(r',?\s*\(?return trip\)?$', t, re.I)
+    t = t[:back.start()].strip() if back else t
+    got = {}
+    for word in ('to', 'from'):
+        m = re.match(r'^(.*\S)\s+' + word + r'\s+([A-Z][^()]{2,70})$', t)
+        if m:
+            t = m.group(1)
+            place = re.sub(r'[^A-Z0-9]+', ' ', m.group(2).upper()).strip()
+            got[word] = '' if _NOWHERE.match(place) else re.sub(r'[\s.,;]+$', '', m.group(2))
+    if not (got.get('to') or got.get('from')) or not (vehicle_of({'type': t, 'uom': 'TRIP'}) or _ROAD.search(t)):
+        return None
+    return {'to': got.get('to', ''), 'from': got.get('from', ''), 'name': t + (', return trip' if back else '')}
+
+
+def named_places(rec):
+    """how many lorries of a quotation name a place of their own that is known, less those that name one nobody knows: of two readings of one paper the one that knows more"""
+    if rec.get('mode') != 'Land':
+        return 0
+    import quote_lorry
+    named = [a for a in (away_of(l) for l in rec.get('lines') or []) if a]
+    return sum(1 if quote_lorry._known(v) else -1.5 for a in named for v in (a['to'], a['from']) if v)
 
 
 def same_size(a, b):
@@ -174,6 +226,13 @@ def kind_of(rec):
     return m or 'Other'
 
 
+def _money(v):
+    try:
+        return float(str(v or 0).replace(',', ''))
+    except ValueError:
+        return 0.0
+
+
 def loads(rec):
     """The loads a quotation has a price for, LCL first, then the containers from the smallest."""
     if not rec:
@@ -182,7 +241,7 @@ def loads(rec):
     family = kind.upper()
     priced = [l for l in _lines(rec) if l.get('cond') in (None, '', 'cost')]
     if family in ('LORRY', 'BARGE'):
-        said = {vehicle_of(l, family) for l in priced} - {''}
+        said = {vehicle_of(l, family) for l in priced if l.get('cond') == 'cost' or _money(l.get('rate')) > 0} - {''}
         return sorted((f'{family} {v}' for v in said), key=lambda k: (order(k), k)) or [family]
     if kind not in ('LCL', 'Container'):
         return [family]

@@ -186,7 +186,7 @@ const cellsOf = (ch, name) => { const sp = ch.suppliers.find(s => s.name === nam
   check('the mark: the same rate is not "changed"; another one is', mark('44', { rate: 44, per: 'W/M' }) === 'qx-qsrc' && /edited/.test(mark('50', { rate: 44, per: 'W/M' })));
   check('the mark, a job made before: USD 10 kept for RM 44.00, a percentage — not "changed"', mark('44', { rate: 10, fx: 4.4, currency: 'USD', per: 'W/M' }) === 'qx-qsrc' && mark('34.68', { rate: 12, per: '%' }) === 'qx-qsrc');
   check('the mark: a rate kept in US dollars says USD, with what the quotation says', (mark('USD 10', { rate: 10, currency: 'USD', fx: 4.4, per: 'W/M', quoted: 'USD 10.00 / W/M' }), /Fee USD 10\.00 \/ w\/m \(USD 10\.00 \/ W\/M\)/.test(mk.title)) && mk.className === 'qx-qsrc', mk.title);
-  check('the aligner keeps where a rate from a quote record came from (the QR mark)', /const q=qsrc\(x,bid\);if\(q\)bid\.quote=q/.test(wb) && /src:'qr',id:r\.id,lineId:String\(l\.recLine\?\?''\)/.test(wb));
+  check('the aligner keeps where a rate from a quote record came from (the QR mark)', /const q=qsrc\(x,bid\);if\(q\)bid\.quote=q/.test(wb) && /src:'qr',id:(?:r\.paperId\|\|)?r\.id,lineId:String\(l\.recLine\?\?''\)/.test(wb));
   ctx.doc.meta = { cbm: '0.5', weight: '300', trips: '' }; ctx.qaUseRecord(QR.records[1]);
   LB = Object.fromEntries(ctx.QA.lines.map(l => [l.description.replace(/ \(.*$/, ''), l]));
   check('the aligner\'s lines say what the quotation says when it is not the rate (a percentage, a minimum)', LB.BAF.quoted === '12% of the freight' && LB['Ocean freight'].quoted === '85.00 / W/M, minimum 85.00' && LB.THC.recLine === 2, [LB.BAF.quoted, LB['Ocean freight'].quoted, LB.THC.recLine]);

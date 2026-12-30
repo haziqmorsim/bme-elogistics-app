@@ -33,7 +33,7 @@ except ValueError:
     check('a trip needs a vehicle', True)
 check('free text vehicle allowed', T._lorries([{'type': 'Example brand open truck', 'qty': 2}])[0]['qty'] == 2)
 
-# ── price history: same route either direction, same vehicle type, per supplier ──
+# ── price history: same route, the same way round (1D45: the trip back is another trip), same vehicle type, per supplier ──
 def q(n, date, orig, dest, rows):
     return {'id': 'q' + n, 'quotationNumber': 'Q-T' + n, 'meta': {'date': date, 'origin': orig, 'destination': dest, 'project': 'PX'},
             'suppliers': [{'id': 'a', 'name': 'Alpha Example Haulage'}, {'id': 'b', 'name': 'BETA EXAMPLE SDN BHD'}],
@@ -42,17 +42,19 @@ def q(n, date, orig, dest, rows):
                                    for i, (nm, ra, rb, u) in enumerate(rows)]}]}
 docs = [q('1', '2026-01-05', 'Example Yard', 'Example Port', [('Transportation — 20T 40ft', 1000, 990, 'TRIP'), ('Crane hire — 50T crane', 2000, 2100, 'DAY')]),
         q('2', '2026-06-05', 'Example Port', 'Example Yard', [('Transportation — 20T 40ft', 1100, 1050, 'TRIP'), ('Transportation — 22T 40ft', 1150, 1120, 'TRIP')]),
-        q('3', '2026-07-05', 'Example Yard', 'Other Town', [('Transportation — 20T 40ft', 500, 480, 'TRIP')])]
+        q('3', '2026-07-05', 'Example Yard', 'Other Town', [('Transportation — 20T 40ft', 500, 480, 'TRIP')]),
+        q('6', '2026-08-05', 'Example Yard', 'Example Port', [('Transportation — 20T 40ft', 1200, 1180, 'TRIP')])]
 E = cost_history.normalise_sources(quotations=docs)
 h = T.history(E, 'Example Yard', 'Example Port', '20T 40ft')
 alpha = next((s for s in h['suppliers'] if s['supplier'].startswith('Alpha')), None)
-check('history per supplier, both directions, oldest first', alpha and [p['rate'] for p in alpha['points']] == [1000, 1100], h)
+check('history per supplier, the same way round, oldest first', alpha and [p['rate'] for p in alpha['points']] == [1000, 1200], h)
+check('1D45: the trip back is not in it, and is said to be left out', all(p['rate'] not in (1100, 1050) for s in h['suppliers'] for p in s['points']) and h['left'].get('way') and any(r['why'] == 'way' and r['rate'] == 1100 for r in h['leftRows']), h['left'])
 check('another route is not in the history', all(p['rate'] not in (500, 480) for s in h['suppliers'] for p in s['points']))
 check('a different size is not in the history', all(p['rate'] not in (1150, 1120) for s in h['suppliers'] for p in s['points']))
-check('close sizes only when asked', any(p['rate'] == 1150 and not p['sameType'] for s in T.history(E, 'Example Yard', 'Example Port', '20T 40ft', 4)['suppliers'] for p in s['points']))
+check('close sizes only when asked', any(p['rate'] == 1150 and not p['sameType'] for s in T.history(E, 'Example Port', 'Example Yard', '20T 40ft', 4)['suppliers'] for p in s['points']))
 check('a crane has its own history', [p['rate'] for s in T.history(E, 'Example Yard', 'Example Port', '50T crane')['suppliers'] for p in s['points']] in ([2000, 2100], [2100, 2000]))
-check('the quotation being compared is left out', all(p['ref'] != 'Q-T2' for s in T.history(E, 'Example Yard', 'Example Port', '20T 40ft', 0, 'Q-T2')['suppliers'] for p in s['points']))
-check('latest / min / max / median', alpha and alpha['latest']['rate'] == 1100 and alpha['min'] == 1000 and alpha['max'] == 1100 and alpha['median'] == 1050)
+check('the quotation being compared is left out', all(p['ref'] != 'Q-T6' for s in T.history(E, 'Example Yard', 'Example Port', '20T 40ft', 0, 'Q-T6')['suppliers'] for p in s['points']))
+check('latest / min / max / median', alpha and alpha['latest']['rate'] == 1200 and alpha['min'] == 1000 and alpha['max'] == 1200 and alpha['median'] == 1100)
 
 # ── 1C38: history of any fee line (no vehicle needed), per supplier ──
 sea = [q('4', '2026-02-01', 'Example Port', 'Other Port', [('THC 20GP', 650, 700, 'CNTR'), ('Ocean freight 20GP', 1200, 1250, 'CNTR')]),

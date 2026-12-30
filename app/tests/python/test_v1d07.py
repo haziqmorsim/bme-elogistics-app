@@ -89,7 +89,8 @@ r, f = fees([['Description', 'Qty', 'Rate (RM)', 'Amount (RM)'], ['Haulage', 2, 
 check('formulas are worked out', r['quotedTotal'] == {'total': 2650} and r['check']['ok'], (f, r['quotedTotal']))
 
 r, f = fees([['From', 'To', '3 ton lorry', '10 ton lorry'], ['Example Works', 'Example Mill', 450, 980], ['Example Works', 'Example Port', 300, 760]])
-check('a price for every trip and lorry', [x[:2] for x in f] == [('Example Works → Example Mill — 3 ton lorry', 450), ('Example Works → Example Mill — 10 ton lorry', 980), ('Example Works → Example Port — 3 ton lorry', 300), ('Example Works → Example Port — 10 ton lorry', 760)]
+check('a price for every trip and lorry', [x[:2] for x in f] == [('3 ton lorry', 450), ('10 ton lorry', 980), ('3 ton lorry to Example Port', 300), ('10 ton lorry to Example Port', 760)]
+      and (r['origin'], r['destination']) == ('Example Works', 'Example Mill')      # 1D45: the first place is the trip of the paper, the others say where they go
       and [x[4] for x in f] == [False, True, True, True] and {x[3] for x in f} == {'TRIP'}, f)
 r, f = fees([['Description', 'Rate (RM)', None, 'Unit'], [None, "20'GP", "40'HC", None], ['THC', 520, 780, 'per container'], ['Seal', 25, 25, 'per container']])
 check('sizes under one heading on two lines', [x[1] for x in f if x[0].startswith('THC')] == [520, 780], f)

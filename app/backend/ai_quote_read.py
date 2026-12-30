@@ -367,11 +367,11 @@ it is not MYR. "kind" only when the fee's name does not say it.
 Rules:
 - One line per charge, in printed order. Leave out totals rows, bank details and signatures. A packing list, a shipping
   mark or a picture of the cargo attached to the e-mail is not a quotation: no lines, supplier or route from it.
-- "supplier": the company in the letterhead, the footer or the sender's signature — never the consignee, a delivery
-  address ("Transportation to: …") or a name in a shipping mark.
+- "supplier": the company in the letterhead, the footer or the sender's signature, also one without Sdn Bhd ("… Trading", "… Transport") — never
+  the company under "To" / "Quotation for", the consignee, a delivery address ("Transportation to: …") or a name in a shipping mark.
 - "quotationNo": the supplier's own quotation number or reference ("Quotation No.", "Our ref", "Reference"); when the
   quotation prints none, a reference in the e-mail subject or the file name may be it (e.g. "QT-2026-0123"). Never
-  BoilerMech's own PO, project or RFQ number.
+  BoilerMech's own PO, project or RFQ number. Its revision belongs to it ("QT-0123 (REV01)").
 - "direction": "Import" for goods coming into Malaysia from abroad (also the local charges and the delivery after they
   arrive), "Export" for goods leaving Malaysia, "Domestic" within Malaysia — Peninsular Malaysia to Sabah / Sarawak /
   Labuan (or back) is Domestic even when the forwarder's form says "export". A file name or subject that says IMPORT or
@@ -446,6 +446,23 @@ Rules:
   terms ("50% upon confirmation"), the amount in words, PO / phone numbers. "RM4.5k" is 4,500.
 - The same service quoted for several sizes ("20ft RM 550, 40ft RM 620"; "3 ton RM 950 / 10 ton RM 1,350"; "+100kg …, +300kg …")
   is one line for each size: the first, or the size of this cargo, alt=false, the others alt=true.
+- A haulier's price list of lorries (a column "Type of lorry", "Lorry size" or "Capacity" with "40 ft, below 22T", "10T, 24ft"; or the lorries as
+  column headings): mode "Land", one line for EACH lorry with its size as printed in the description, the length and the tonnage ("Lorry 40 ft, below
+  22T", "Low loader 35T, 40ft") — never in "note". A size can be broken over two lines of its cell; "Low loader" / "Cargo" can stand in another
+  column. Unit "TRIP", the first alt=false, the others alt=true, no "quotedTotal" (a "Total" column beside one trip is none). Each price belongs
+  to the lorry on its own printed line.
+- The trip of such a list: "origin" and "destination" are the town and the state, from the From and To columns, "From: … To: …" under the item or the
+  title ("TRANSPORTATION : EXAMPLE TOWN, PERAK (PB0958)"); the customer named there goes into "consignee". BoilerMech's own address as one end is
+  "Boilermech, Subang". "project" is the code in the title or beside "Project code" ("PB 0958" -> "PB0958"). "Term : 30 days" beside the date
+  is "payment", not the validity. Prices for several destinations: the one of the title or the first is the destination; the lines of the others say
+  "to <town>" at the end of their description ("Lorry 10T to Taiping, Perak"), those that start somewhere else "from <town>" ("Lorry 10T from Rawang to
+  Taiping"), and are alt.
+- A price for several lorries together ("2 x 10 ton lorry RM 2,600") keeps the number in its description ("2 x 10 ton lorry"), no "qty"; said for each of
+  them ("RM 1,300 each") it is "qty" 2. A lorry whose price is to be advised is a line without "rate", cond "tba". "KM", "Distance", "Days" are no prices.
+- Extra pick-up or drop points, waiting, overnight, labour, a cancelled trip: cond "if", with the lorry they are for ("Additional pick up point, 40ft
+  lorry"). "The price does not include tax", "subject to SST 6%", "revised subject to SST 6%": sst true on every price, "sstPercent" 6.
+- Ticks, circles and handwriting on the paper are the reader's own marks: no price and no name from them. A printed price with a line drawn through it
+  stays, its "note" says "crossed out on the paper".
 - A price that is for one container size, or for LCL beside container prices, says so in its description: "Ocean freight (40HC)",
   "THC (20GP)", "CFS charges (LCL)", also when the size stands only in the unit ("per 40'HC"), the column heading or the heading
   above the fees. A quotation that is wholly for one size keeps it in cargo "text" ("2 x 40HC").
@@ -761,7 +778,8 @@ def read_saving(blob, name='', later=False, split=False):
     if mail and mail['mail']['shut'] and not mail['mail']['from'] and not (mine and [l for l in mine['record'].get('lines') or [] if l.get('rate')]):
         x = mail['mail']['shut'][0]                                      # 1D43: the quotation is in a file nobody can open: said at once, the AI not asked
         raise ValueError('“%s” in this e-mail: %s' % (x['name'], x['why']))
-    proven = bool(mine) and settled(mine['record'], own)
+    import quote_lorry
+    proven = bool(mine) and (settled(mine['record'], own) or quote_lorry.sure(mine['record'], (own or {}).get('text')))      # 1D45: a typed list of lorries has no total
     ai = enabled() and not ai_agent.paused()
     if proven:
         r = mine['record']
@@ -1189,6 +1207,11 @@ def record_from(r, carried=False):
         k = l.pop('_kind', None)
         if k and k != 'other' and quote_kinds.kind(l, out) == 'other':
             l['kind'] = k
+    try:
+        import quote_lorry
+        quote_lorry.tidy(out)                                       # 1D45: the lorries of a haulier's price list, whoever read it
+    except Exception:  # noqa: BLE001 — as it was read
+        pass
     validity(out, num(r.get('validityDays')))
     return out
 

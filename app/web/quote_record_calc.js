@@ -247,14 +247,15 @@
     ['20RF', '20ft reefer'], ['40RF', '40ft reefer'], ['CONT', 'Container'], ['LORRY', 'Lorry'], ['BARGE', 'Barge'], ['AIR', 'Air'], ['COURIER', 'Courier'], ['OTHER', 'Other cargo']];
   const LOAD_AT = new Map(LOADS.map(([k], i) => [k, i])), LOAD_SHORT = new Map(LOADS);
   const isBoxLoad = k => /^(\d\d[A-Z]{2}|CONT)$/.test(k);
-  const VEHICLE = /^(LORRY|BARGE)(?: ((?:\d+(?:\.\d+)?(?:T|ft))?) ?(crane|low loader)?)?$/;
+  const VEHICLE = /^(LORRY|BARGE)(?: ((?:\d x )?(?:\d+(?:\.\d+)?(?:T|ft))?) ?(crane|low loader)?)?$/;
+  const MANY = /(?:^|[^\d.,x\u00d7])([2-9])\s*(?:x|\u00d7|units?(?:\s+of)?|nos?\.?(?:\s+of)?)\s*(?:(?:low\s*-?\s*(?:loader|bed)s?|lorr(?:y|ies)|lori|trucks?|trailers?|cargo)\s+)*(?=\d{1,3}(?:\.\d)?\s*-?\s*(?:tonners?|tonnes?|tons?|mt\b|t\b|ft|feet|foot|['\u2019\u2032]))/i;   // 1D45: "2 x 10T lorry": the price of two together is not the price of one
   /** the family a load belongs to: LORRY for a LORRY 10T */
   const loadFam = k => String(k || '').split(/[ +]/)[0];
   /** "40HC", "Lorry 10T", "20ft + 40HC"; long: "40HC container" */
   const loadName = (k, long) => { if (String(k).includes('+')) return String(k).split('+').map(x => loadName(x)).join(' + ');
     const v = VEHICLE.exec(k || ''); if (v && k.includes(' ')) return [v[1] === 'BARGE' ? 'Barge' : v[3] === 'low loader' ? 'Low loader' : v[3] === 'crane' ? 'Lorry crane' : 'Lorry', v[2]].filter(Boolean).join(' ');
     const w = LOAD_SHORT.get(k) || String(k || '').charAt(0) + String(k || '').slice(1).toLowerCase(); return long && /^(20FT|40FT|40HC|45HC)$/.test(k) ? w + ' container' : long && k === 'CONT' ? 'Container, size not written' : w; };
-  const loadOrder = k => { const f = loadFam(k), v = VEHICLE.exec(k || ''), size = v && v[2] ? parseFloat(v[2]) + (/ft$/.test(v[2]) ? 100 : 0) : 0; return (LOAD_AT.has(f) ? LOAD_AT.get(f) : LOADS.length) + (v ? size / 2000 + (v[3] ? .5 : 0) : 0); };
+  const loadOrder = k => { const f = loadFam(k), v = VEHICLE.exec(k || ''), size = v && v[2] ? parseFloat(/[\d.]+(?=T|ft)/.exec(v[2])[0]) + (/ft$/.test(v[2]) ? 100 : 0) + (v[2].includes(' x ') ? .2 : 0) : 0; return (LOAD_AT.has(f) ? LOAD_AT.get(f) : LOADS.length) + (v ? size / 2000 + (v[3] ? .5 : 0) : 0); };
 
   const MARK = "(?:['’′`´]|ft\\b|fts\\b|feet\\b|foot\\b|footers?\\b)", KIND_OF_BOX = '(?:gp|dc|dv|dry|std|hc|hq|high[\\s-]*cube|hi[\\s-]*cube|ot|open[\\s-]*top|fr|flat[\\s-]*rack|rf|rh|reefer)';
   const BOTH = new RegExp(`\\b(20|40)\\s*(?:and|&|\\/|,|\\+|-)\\s*(40|45)(?=\\s*-?\\s*(?:${MARK}|${KIND_OF_BOX}\\b))`, 'gi');          // "20/40GP", "20/40'"
@@ -285,9 +286,10 @@
   function vehicleOf(l, fam) {
     for (const t of [l && l.type, l && l.section]) { const s = String(t || ''), f = FEET.exec(s), w = TONS.exec(s);
       if (fam === 'BARGE') { if (VESSEL.test(s) && f) return +f[1] + 'ft'; continue; }
+      if (l.cond && w && !f && /(?:[<\u2264]|\b(?:below|under|up\s*to|less\s+than))\s*\d+(?:\.\d+)?\s*-?\s*t|\bt(?:on(?:ne)?s?)?\s*(?:and|&|or)\s*(?:below|under)\b/i.test(s)) continue;   // 1D45: "Additional pick up point, lorry below 10T" is for every lorry up to that size
       const crane = /\bhiab\b|\blorry\s*(?:with\s*)?crane\b|\bcrane\s*lorry\b|\btruck\s*crane\b/i.test(s), low = /\blow\s*-?\s*(?:loader|bed)s?\b/i.test(s);
       if (!ROAD.test(s) && !crane && (LIFT.test(s) || !f && !w || !/^(haul|freight)$/.test(bucketOf(l)) || t !== l.type)) continue;
-      const size = f && /^(40|45)$/.test(f[1]) ? f[1] + 'ft' : w ? +w[1] + 'T' : f ? +f[1] + 'ft' : '', kind = low ? 'low loader' : crane ? 'crane' : '';
+      const one = f && /^(40|45)$/.test(f[1]) ? f[1] + 'ft' : w ? +w[1] + 'T' : f ? +f[1] + 'ft' : '', many = one && MANY.exec(s), size = (many ? many[1] + ' x ' : '') + one, kind = low ? 'low loader' : crane ? 'crane' : '';
       if (size || kind) return [size, kind].filter(Boolean).join(' '); }
     return '';
   }
@@ -321,7 +323,7 @@
     const kind = kindOf(rec), fam = kind.toUpperCase();
     // a fee that is an alternative counts here: the reader keeps the price of the size that was not shipped as one
     const P = (rec.lines || []).filter(l => l && (!l.cond || l.cond === 'cost')), main = P.filter(l => bucketOf(l, rec) === 'freight');
-    if (/^(LORRY|BARGE)$/.test(fam)) { const S = [...new Set(P.map(l => vehicleOf(l, fam)).filter(Boolean))]; return (kept.loads = S.length ? S.map(v => fam + ' ' + v).sort((a, b) => loadOrder(a) - loadOrder(b) || (a < b ? -1 : 1)) : [fam]); }
+    if (/^(LORRY|BARGE)$/.test(fam)) { const S = [...new Set(P.filter(l => n(l.rate) > 0 || l.cond === 'cost').map(l => vehicleOf(l, fam)).filter(Boolean))]; return (kept.loads = S.length ? S.map(v => fam + ' ' + v).sort((a, b) => loadOrder(a) - loadOrder(b) || (a < b ? -1 : 1)) : [fam]); }
     if (!/^(LCL|Container)$/.test(kind)) return (kept.loads = [fam]);
     const lcl = kind === 'LCL' || P.some(lclLine) || main.some(boxLine) && main.some(l => MEASURED.test(unitOf(l)) && !boxLine(l));
     const box = kind === 'Container' || main.some(boxLine), out = lcl ? ['LCL'] : [];
@@ -449,8 +451,41 @@
     const out = []; for (const x of rows) { const hit = out.filter(g => g.some(y => sameTrip(x, y))); if (!hit.length) { out.push([x]); continue; } hit[0].push(x); for (const g of hit.slice(1)) { hit[0].push(...g); out.splice(out.indexOf(g), 1); } }
     return out;
   }
+  /* 1D45 · a haulier's list with prices for several places. The trip of the paper has its lorries as they are ("Lorry 10T"); a lorry for another place says so in its
+     name ("Lorry 10T to Ipoh", "Lorry 10T from Rawang"). For a job each place is a quotation of its own: the same paper, its own prices. The history has the same rule
+     (away_of in backend/quote_loads.py). */
+  const NOWHERE = /^(?:(?:THE|YOUR|OUR|JOB|PROJECT|CUSTOMERS?|CONSIGNEES?|BUYERS?|SAME|ANY|EACH|ONE) )*(?:SITES?|JOBSITE|FACTORY|PREMISES?|DOOR|WARE ?HOUSE|YARD|PORT|WHARF|JETTY|DEPOT|CUSTOMER|CONSIGNEE|DESTINATION|PLACES?|LOCATIONS?|STORE|POINTS?|STATE|AREA)$/;
+  /** the place a lorry's price names besides the trip of its paper: {to, from, name: the lorry without them}, null when it names none */
+  const BY_LORRY = /^(?:[Tt]ransport(?:ation)?|[Dd]eliver(?:y|ies)|[Tt]rucking|[Hh]aulage|[Tt]rips?|[Pp]engangkutan)(?:\s+(?:charges?|costs?|services?|rates?))?\s+(?:from\s+([A-Z][^()]{2,60}?)\s+)?to\s+([A-Z][^()]{2,60}?)\s+(?:by|using|with|via)\s+(?:an?\s+|one\s+|1\s+x\s+)?(\S.{1,60})$/;   // "Transport from Klang to Kulim, Kedah by 10T lorry"
+  function awayOf(l) {
+    let t = String((l && l.type) || '').trim(); if (!l || l.cond || !(n(l.rate) > 0) || !/\s(?:to|from)\s+[A-Z]/.test(t)) return null;
+    const by = BY_LORRY.exec(t); if (by && vehicleOf({ type: by[3], uom: 'TRIP' }, 'LORRY')) { const end = x => !x || NOWHERE.test(plainUp(x)) ? '' : x.replace(/[\s.,;]+$/, ''), to = end(by[2]), from = end(by[1]); if (to || from) return { to, from, name: by[3][0].toUpperCase() + by[3].slice(1) }; }
+    const back = /,?\s*\(?return trip\)?$/i.exec(t); if (back) t = t.slice(0, back.index).trim();
+    const cut = word => { const m = new RegExp('^(.*\\S)\\s+' + word + '\\s+([A-Z][^()]{2,70})$').exec(t); if (!m) return ''; t = m[1]; return NOWHERE.test(plainUp(m[2])) ? '' : m[2].replace(/[\s.,;]+$/, ''); };
+    const to = cut('to'), from = cut('from');
+    if (!to && !from || !vehicleOf({ type: t, uom: 'TRIP' }, 'LORRY') && !ROAD.test(t)) return null;
+    return { to, from, name: t + (back ? ', return trip' : '') };
+  }
+  /** a quotation as the trips it has prices for: [itself] for nearly all of them; of a list [its own trip, the other places …], each line with its place in the paper (at) */
+  function trips(rec) {
+    if (!rec || rec.mode !== 'Land' || rec.paperId || !(rec.lines || []).some(l => /\s(?:to|from)\s+[A-Z]/.test(String(l.type || '')))) return [rec];
+    const G = new Map(), main = [], more = [], late = [], L = (rec.lines || []).map((l, at) => ({ ...l, at }));
+    for (const l of L) {
+      const open = !(n(l.rate) > 0) && (!l.cond || l.cond === 'tba') && !!vehicleOf({ ...l, cond: '' }, 'LORRY');      // a lorry whose price is still to come
+      const a = awayOf(open ? { ...l, rate: 1, cond: '' } : l), to = a && a.to && !sameEnd(a.to, rec.destination, null, rec.destinationGeo, '', '') ? a.to : '', from = a && a.from && !sameEnd(a.from, rec.origin, null, rec.originGeo, '', '') ? a.from : '';
+      if (!to && !from) { (l.cond && !open ? more : main).push(l); continue; }
+      const k = plainUp(from) + '>' + plainUp(to); if (open) { late.push([k, { ...l, type: a.name }]); continue; }
+      const g = G.get(k) || { to, from, lines: [] }; g.lines.push({ ...l, type: a.name, alt: g.lines.length > 0 }); G.set(k, g);
+    }
+    if (!G.size) return [rec];
+    for (const [k, l] of late) if (G.has(k)) G.get(k).lines.push(l);
+    const own = main.some(l => n(l.rate) > 0 && (vehicleOf(l, 'LORRY') || ROAD.test(String(l.type || '')))), names = [...G.values()].map(g => [g.from && 'from ' + g.from, g.to && 'to ' + g.to].filter(Boolean).join(' '));
+    return [{ ...rec, paperId: rec.id, lines: own ? L.filter(l => main.includes(l) || more.includes(l)) : rec.lines, also: names },
+      ...[...G.values()].map((g, i) => ({ ...rec, id: rec.id + '~' + (i + 2), paperId: rec.id, origin: g.from || rec.origin, destination: g.to || rec.destination, originGeo: g.from ? null : rec.originGeo, destinationGeo: g.to ? null : rec.destinationGeo,
+        pol: '', pod: '', consignee: g.to ? '' : rec.consignee, quotedTotal: null, slips: [], lines: [...g.lines, ...more] }))];
+  }
   /** the quotation whose From and To say the most: the name the trip goes by */
   const fullest = rows => rows.slice().sort((a, b) => !!b.destinationGeo + !!b.originGeo - !!a.destinationGeo - !!a.originGeo || /,/.test(b.destination) + /,/.test(b.origin) - /,/.test(a.destination) - /,/.test(a.origin) || String(b.origin + b.destination).length - String(a.origin + a.destination).length)[0];
-  root.BMQuoteCalc = { sameTrip, tripGroups, fullest, sstRate, airKg, noFx, forCargo, withFx, qty, perBox, amount, estimate, sections, unitWord, condWord, cargoOf, bucketOf, includedKinds, gaps, pctOn, BUCKETS, KINDS, UNIT_WORD, UNIT_HINT, COND_WORD, kindOf, LOADS, loads, forLoad, shippedLoads, quotedLoad, routeLoads, sameLoad, loadName, loadFam, loadOrder, isBoxLoad, boxes, boxesOf, vehicleOf, sameSize, feeName, unitOf, sizesOf, extras, together, linesFor };
+  root.BMQuoteCalc = { awayOf, trips, sameTrip, tripGroups, fullest, sstRate, airKg, noFx, forCargo, withFx, qty, perBox, amount, estimate, sections, unitWord, condWord, cargoOf, bucketOf, includedKinds, gaps, pctOn, BUCKETS, KINDS, UNIT_WORD, UNIT_HINT, COND_WORD, kindOf, LOADS, loads, forLoad, shippedLoads, quotedLoad, routeLoads, sameLoad, loadName, loadFam, loadOrder, isBoxLoad, boxes, boxesOf, vehicleOf, sameSize, feeName, unitOf, sizesOf, extras, together, linesFor };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.BMQuoteCalc;
 })(typeof window !== 'undefined' ? window : globalThis);

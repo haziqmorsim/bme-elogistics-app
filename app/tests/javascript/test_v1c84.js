@@ -15,6 +15,7 @@ ok(k('40HC')==='container'&&k("40' HC")==='container'&&k('1 x 20GP DG')==='conta
 ok(T.specOf('40HC').key==='C:40HC'&&T.specOf('1 x 20GP DG').label==='20GP DG','a container keeps its size and type (and DG)');
 ok(k('20T 40ft')==='lorry'&&k('35T low loader')==='lorry'&&k('lorry 20ft container trailer')==='lorry'&&k('40ft container haulage')==='lorry'&&k('20 ton')==='lorry','a lorry (also one carrying a container) is a lorry');
 ok(k('LCL freight')==='lcl'&&k('Ocean freight per W/M')==='lcl'&&k('Air freight')==='air'&&k('Courier')==='courier'&&k('Customs clearance')==='service'&&k('THC')==='service','LCL, air, courier and the other charges');
+{const one=T.specOf('10T lorry'),two=T.specOf('2 x 10 ton lorry');ok(two.kind==='lorry'&&two.many===2&&/^2 x /.test(two.label)&&two.key!==one.key&&T.fits(one,two)===0&&T.fits(two,T.specOf('2 units 10T lorry'))===100&&!T.specOf('2 x 40HC').many,'1D45: the price of two lorries together is not the price of one')}
 const B=T.specOf('Barge 300ft');
 ok(T.fits(B,T.specOf('Barge 300ft'))===100&&T.fits(B,T.specOf('Barge 320ft'))>=60&&T.fits(B,T.specOf('Barge 180ft'))===0&&T.fits(B,T.specOf('20T 40ft'))===0,'a barge fits a barge of about the same length — never a lorry');
 ok(T.fits(T.specOf('40HC'),T.specOf('40GP'))===0&&T.fits(T.specOf('40HC'),T.specOf('40HC'))===100,'40HC is not 40GP');

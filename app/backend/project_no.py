@@ -4,12 +4,18 @@ import re
 
 _ONE = re.compile(r'([A-Z]{1,5})[\s._-]*(\d{2,}[A-Z]?)')
 _TAIL = re.compile(r'\d+[A-Z]?')
+# 1D45: words beside the number do not make another project: "P-2601 Example Mill", "Project No. PB0958 (boiler 2)", "Example Mill PB0958"
+_LEAD = re.compile(r'(?:(?:PROJECT|PROJ|PJ|JOB|REF|ORDER)?\s*(?:NUMBER|NUM|NO)?\s*[.:#]*\s*)([A-Z]{1,5})[\s._-]*(\d{3,}[A-Z]?)(?=$|[^A-Z0-9/-]|-(?!\d))')
+_INNER = re.compile(r'(?:^|[^A-Z0-9/-])(?:([A-Z]{1,5})-?|(PB|MP|PO)\s)(\d{4,}[A-Z]?)(?=$|[^A-Z0-9/-]|-(?!\d))')
+_LONG = re.compile(r'(\d{6,})(?=[^A-Z0-9/-])')
+_NOT = {'NO', 'NUM', 'JOB', 'REF', 'REV', 'LOT', 'UNIT', 'TEL', 'HP', 'KG', 'CBM', 'RM'}
 _CUT = re.compile(r'\s*[,&;+\n]\s*|(?<=\d)\s+AND\s+(?=[A-Z0-9])|(?<=\d[A-Z])\s+AND\s+(?=[A-Z0-9])')
 
 
 def _up(v):
     v = re.sub(r'[\u2010-\u2015]', '-', str('' if v is None else v).upper())
-    return re.sub(r'\s*-\s*COPY\s*\d*$', '', v).strip()
+    v = re.sub(r'\bP\s?[./]\s?O\b\.?(?=[\s:#\d])', 'PO', re.sub(r'\s*-\s*COPY\s*\d*$', '', v))
+    return re.sub(r'\bPO\s*(?:NUMBER|NUM|NO)\b\s*[.:#]*\s*(?=[A-Z0-9])', 'PO ', v).strip()
 
 
 def _pieces(v):
@@ -33,8 +39,22 @@ def _pieces(v):
     return out
 
 
+def _code(p):
+    """what one piece is compared by"""
+    if _ONE.fullmatch(p):
+        return re.sub(r'\s+', '', p)
+    m = _LEAD.match(p)
+    if m and m.group(1) not in _NOT:
+        return m.group(1) + m.group(2)
+    m = _INNER.search(p)
+    if m and m.group(1) not in _NOT:
+        return (m.group(1) or m.group(2)) + m.group(3)
+    m = _LONG.match(p)
+    return m.group(1) if m else re.sub(r'\s+', '', p)
+
+
 def keys(v):
-    return [p for p in dict.fromkeys(re.sub(r'\s+', '', p) for p in _pieces(v)) if len(p) >= 2]
+    return [p for p in dict.fromkeys(_code(p) for p in _pieces(v)) if len(p) >= 2]
 
 
 def key(v):
@@ -60,10 +80,10 @@ def used():
 
     def add(no, what, when, route, valid=False):
         for p in _pieces(no):
-            k = re.sub(r'\s+', '', p)
+            k = _code(p)
             if len(k) < 3 or not re.search(r'\d', k):
                 continue
-            x = out.setdefault(k, {'k': k, 'no': p, 'quotes': 0, 'valid': 0, 'jobs': 0, 'route': '', '_at': ''})
+            x = out.setdefault(k, {'k': k, 'no': k if re.fullmatch(r'[A-Z]{1,5}\d{3,}[A-Z]?', k) else p, 'quotes': 0, 'valid': 0, 'jobs': 0, 'route': '', '_at': ''})
             x[what] += 1
             x['valid'] += bool(valid)
             if str(when or '') >= x['_at'] or not x['route']:

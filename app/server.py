@@ -400,7 +400,7 @@ def cost_history_entries(unavailable=None):
         except Exception:conn.rollback()
         try:import payload_cache;reviews=[json.loads(t) for t in payload_cache.payloads(conn,'bm_invoice_verifications')]
         except Exception:conn.rollback()
-        got=cost_history.normalise_sources(unified_journey_records(missing),quotations,reviews)
+        got=cost_history.normalise_sources(unified_journey_records(missing),quotations,reviews,records=_quote_data_records(conn))
         if missing:raise RuntimeError('a history source could not be read')   # never keep an incomplete list
         return got
     try:
@@ -414,13 +414,20 @@ def cost_history_entries(unavailable=None):
             except Exception:conn.rollback()
             try:import payload_cache;reviews=[json.loads(t) for t in payload_cache.payloads(conn,'bm_invoice_verifications')]
             except Exception:conn.rollback()
-        entries=cost_history.normalise_sources(unified_journey_records(unavailable),quotations,reviews)
+            records=_quote_data_records(conn)
+        entries=cost_history.normalise_sources(unified_journey_records(unavailable),quotations,reviews,records=records)
         if unavailable:return entries
     _COST_HISTORY_CACHE.update(at=now,entries=entries,sig=sig)
     return entries
 
+def _quote_data_records(conn):
+    """1D45: the quotations kept in Quote Data, for the price history of a fee ([] before there is one)"""
+    try:return [{**json.loads(r[1]),'id':r[0]} for r in conn.execute('SELECT id,payload FROM bm_quote_records').fetchall()]
+    except Exception:conn.rollback();return []
+
 _COST_HISTORY_VERSION=("SELECT md5(coalesce((SELECT string_agg(id || '@' || updated_at || '#' || length(payload), ',' ORDER BY id) FROM quotation_documents),'')"
     " || coalesce((SELECT string_agg(id || '@' || updated_at || '#' || length(payload), ',' ORDER BY id) FROM bm_invoice_verifications),'')"
+    " || coalesce((SELECT string_agg(id || '@' || updated_at || '#' || length(payload), ',' ORDER BY id) FROM bm_quote_records),'')"
     " || coalesce((SELECT md5(payload) FROM app_state WHERE id=1),'')"
     " || coalesce((SELECT string_agg(md5(payload),'' ORDER BY id) FROM baseline_fees),'')"
     " || coalesce((SELECT string_agg(md5(payload),'' ORDER BY id) FROM land_records WHERE active=1),'')"
@@ -432,6 +439,7 @@ def _cost_history_signature():
     try:
         with db.connect(DB,timeout=15) as conn:
             for sql in ("SELECT COUNT(*), MAX(updated_at) FROM quotation_documents",
+                        "SELECT COUNT(*), MAX(updated_at) FROM bm_quote_records",
                         "SELECT COUNT(*), MAX(updated_at) FROM bm_invoice_verifications",
                         "SELECT COUNT(*), MAX(saved_at) FROM app_state",
                         "SELECT COUNT(*), MAX(id) FROM baseline_fees",
@@ -1994,7 +2002,7 @@ class Handler(SimpleHTTPRequestHandler):
             if val('deep')=='1' or transport:
                 full.extend(_excel_land_rows())
             # 1C67: the one-line check compares with the suppliers' earlier quotations too, not only invoices (this one left out)
-            try:full.extend(quotation_price_history.quote_rows(cost_history_entries(),val('docId')[:80]))
+            try:full.extend(quotation_price_history.quote_rows(cost_history_entries(),val('docId')[:80],records=val('reviews')=='1'))
             except Exception:pass
             # 1C71: the Analysis (by km) — the invoices checked in AI Verification but not posted to Journey yet count too
             # (over time shows them), and more of the earlier trips than the one-line check needs
@@ -2359,7 +2367,7 @@ class Handler(SimpleHTTPRequestHandler):
             import trip_requests
             q=parse_qs(urlsplit(self.path).query or '')
             g=lambda k:(q.get(k) or [''])[0][:200]
-            try:return self.respond(200,trip_requests.fee_history(cost_history_entries(),g('fee'),g('origin'),g('destination'),g('equipment'),g('uom'),g('exclude')[:20],any_route=g('anyRoute')=='1'))
+            try:return self.respond(200,trip_requests.fee_history(cost_history_entries(),g('fee'),g('origin'),g('destination'),g('equipment'),g('uom'),g('exclude')[:20],any_route=g('anyRoute')=='1',size=g('size')[:12]))
             except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)[:200]})
         if url=='/api/quotation-trips/history':
             # 1C36: price history of one route + lorry type, per supplier (Request page and the quotation's history graph)
@@ -2367,7 +2375,7 @@ class Handler(SimpleHTTPRequestHandler):
             q=parse_qs(urlsplit(self.path).query or '')
             g=lambda k:(q.get(k) or [''])[0][:200]
             if not g('lorry').strip():return self.respond(422,{'error':'Choose a lorry type, e.g. 20T 40ft'})
-            try:return self.respond(200,trip_requests.history(cost_history_entries(),g('origin'),g('destination'),g('lorry'),g('band') or 0,g('exclude')[:20],any_route=g('anyRoute')=='1'))
+            try:return self.respond(200,trip_requests.history(cost_history_entries(),g('origin'),g('destination'),g('lorry'),g('band') or 0,g('exclude')[:20],any_route=g('anyRoute')=='1',fee=g('fee'),uom=g('uom')))
             except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)[:200]})
         if url=='/api/quotation-board':
             docs=quotation_board.list_docs()
@@ -3677,7 +3685,9 @@ class Handler(SimpleHTTPRequestHandler):
                         data,_=mail_parts.part(eml_files.read(blob,name),int(part))
                         self.send_response(200);self.send_header('Content-Type','application/octet-stream');self.send_header('Content-Length',str(len(data)));self.send_header('X-Content-Type-Options','nosniff');self.send_header('Cache-Control','no-store')
                         self.end_headers();self.wfile.write(data);return
-                    return self.respond(200,route_side.fill_direction(ai_quote_read.read_saving(blob,name,later=self.headers.get('X-Check-Later')=='1',split=self.headers.get('X-Mail-Split')=='1')))   # 1D19
+                    got=ai_quote_read.read_saving(blob,name,later=self.headers.get('X-Check-Later')=='1',split=self.headers.get('X-Mail-Split')=='1')
+                    got.pop('cost',None)                 # 1D45 (asked): what a reading costs is not for the people who use the page
+                    return self.respond(200,route_side.fill_direction(got))   # 1D19
                 except ValueError as exc:return self.respond(422,{'error':str(exc)})
                 except Exception as exc:return self.respond(502,{'error':'AI reading not available: '+type(exc).__name__})
             fm=re.fullmatch(r'/api/quote-records/files/(record|lorry)/([a-fA-F0-9-]{36})',url)

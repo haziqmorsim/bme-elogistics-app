@@ -176,7 +176,7 @@ check('"Include local charges … | 1,234.56" says what the fee above includes; 
 
 ton = rec_of(doc((60, [('Description', 50, 120), ('Qty', 250, 270), ('UOM', 300, 330), ('Rate', 380, 410)]),
                  (80, [('Example transportation charges', 50, 200), ('1', 250, 256), ('1 TON', 300, 330), ('270.00', 380, 420)])))
-check('"1 TON" under the unit of a transport line is the lorry: per trip', line(ton, 'transportation')['uom'] == 'TRIP' and line(ton, 'transportation')['rate'] == 270, ton['lines'])
+check('"1 TON" under the unit of a transport line is the lorry: per trip', [(l['type'], l['uom'], l['rate']) for l in ton['lines']] == [('Lorry 1 ton', 'TRIP', 270)], ton['lines'])      # 1D45: named by its size
 
 sec = rec_of(doc((40, [('(A) Example shipping charges', 50, 220)]), HEAD,
                  (80, [('Example freight', 50, 150), ('280.00', 300, 340), ('W/M', 380, 410)]),

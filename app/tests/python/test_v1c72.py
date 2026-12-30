@@ -65,7 +65,7 @@ check('what the chart shows is said above it: the lowest of this job against the
       'function kmTiles(M,B)' in ja)   # 1C79: the Over time figures are gone
 check('over time: a quote in another unit is said to be (2,950 / LCL), is not "lowest", and "vs last" is against the same unit',
       "${e.s.nowUom&&unit&&e.s.nowUom!==unit?' / '+esc(e.s.nowUom):''}" in ja
-      and 'const other=s.nowUom&&unit&&s.nowUom!==unit,same=p=>!s.nowUom||!p.uom||p.uom===s.nowUom;' in ja)   # 1C79: no "lowest" figure any more
+      and 'const other=s.nowUom&&unit&&s.nowUom!==unit,same=p=>inUnit(p,s.nowUom);' in ja)   # 1C79: no "lowest" figure any more; 1D45: inUnit()
 
 # ── a narrow card ──────────────────────────────────────────────────────────────────────────────────────────────────
 check('on a narrow card the view switch goes under the title (the title was one word a line)',

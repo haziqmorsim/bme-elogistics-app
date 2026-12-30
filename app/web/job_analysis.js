@@ -48,6 +48,8 @@ const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec
 const fmtDate=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s||'');return m?`${+m[3]} ${MN[+m[2]-1]} ${m[1]}`:'no date'};
 const fmtWhen=s=>{const d=new Date(s||'');if(isNaN(d))return fmtDate(s);return `${d.getDate()} ${MN[d.getMonth()]} ${d.getFullYear()}, ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
 const normSup=s=>String(s||'').toUpperCase().replace(/\b(SDN|BHD|BERHAD|SENDIRIAN|ENTERPRISE|TRADING|PLT|M)\b/g,'').replace(/[^A-Z0-9]/g,'');
+/* 1D45: one supplier under two spellings, never two companies that begin alike (bm_history_chart.js) */
+const sameSup=(a,b)=>window.BMHistoryChart&&BMHistoryChart.same?BMHistoryChart.same(a,b):normSup(a)===normSup(b);
 const dayNo=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s||'');return m?Date.UTC(+m[1],+m[2]-1,+m[3])/864e5:null};
 const median=a=>{const s=[...a].sort((x,y)=>x-y),m=s.length>>1;return s.length?(s.length%2?s[m]:(s[m-1]+s[m])/2):null};
 const fmtQty=q=>{const n=Number(q);return Number.isInteger(n)?String(n):String(Math.round(n*1000)/1000)};
@@ -73,7 +75,7 @@ const esc=api.esc,MONEY=api.MONEY;
 const ls=(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:v}catch(_){return d}};
 const S={open:false,edit:false,dirty:false,mode:'unit',qty:2,group:ls('bm_ja_group','job')==='svc'?'svc':'job',kindMap:new Map(),kindBusy:false,kindErr:false,period:['3','6','12','24','all'].includes(ls('bm_ja_period','12'))?ls('bm_ja_period','12'):'12',view:['km','dist'].includes(ls('bm_ja_view','time'))?ls('bm_ja_view','time'):'time',
   kind:['both','quote','inv'].includes(ls('bm_ja_kind','both'))?ls('bm_ja_kind','both'):'both',sel:null,
-  show:{now:true},any:false,row:null,hide:new Set(),others:false,kmOthers:true,cache:new Map(),seq:0,table:false,wasFull:false,data:null,err:'',
+  show:{now:true},any:false,row:null,part:'',size:'',leftOpen:false,hide:new Set(),others:null,kmOthers:true,cache:new Map(),seq:0,table:false,wasFull:false,data:null,err:'',
   kmCache:new Map(),kmData:null,kmErr:'',kmSeq:0,ticking:new Set()};
 const dark=()=>document.documentElement.dataset.theme!=='light';
 const pal=()=>PAL[dark()?'dark':'light'];
@@ -140,7 +142,9 @@ async function tick(rowId,as){const r=rowsAll().find(x=>x.r.id===rowId)?.r;if(!r
 /* ── by km is for lorry and transport fees (the same words as the per-km history check, quoteMeasures) ── */
 const TRANSPORT=/transport|lorry|truck|haulage|trailer|low\s*-?\s*(?:loader|bed)|prime\s*mover|trucking|delivery/i;
 const TRIP_UOM=/^(?:per\s*)?(?:trips?|trucks?|lorr(?:y|ies)|units?|trailers?|nos?|sets?|lots?|jobs?|ls|lump\s*sum)$/i;   // the units a trip is quoted in
-function kmFits(rowId){const f=rowsAll().find(x=>x.r.id===rowId);if(!f)return false;
+function kmFits(rowId){const f=rowsAll().find(x=>x.r.id===rowId);if(!f)return false;const A=rowId===S.row?about():null;
+  if(A&&A.kind)return !!A.one&&TRANSPORT.test(A.one.name)&&TRIP_UOM.test(A.one.uom)&&!(window.BMTripExtra&&window.BMTripExtra(A.one.name));   // 1D45: a sum of fees has no price per km
+  if(window.BMTripExtra&&window.BMTripExtra(f.r.name))return false;                                                                             // nor has a pick up point, or a waiting hour
   for(const s of sups()){try{const m=api.measure&&api.measure(rowId,s.id,null);if(m)return !!m.transport}catch(_){}}
   return TRANSPORT.test([f.sec?.name,f.r.name].filter(Boolean).join(' '))}
 // 1C72: three views — Over time, Per km (each supplier's rate per km against the usual rate for this distance, a row
@@ -173,11 +177,14 @@ function open(rowId){const d=doc();if(!d)return;const el=shell();
   S.open=true;el.hidden=false;document.body.classList.add('ja-open');
   const first=rowsAll().find(x=>priced(x.r));
   S.row=rowId||S.row&&rowsAll().some(x=>x.r.id===S.row)&&S.row||first?.r.id||rowsAll()[0]?.r.id||null;
-  paint();ensure();setTimeout(()=>el.querySelector('.ja-back')?.focus(),30)}
+  // 1D45: a quotation saved a minute ago counts: nothing is kept from the last time. What a row for a kind of fee is made of stands in Quote Data: it is read first
+  S.cache.clear();S.kmCache.clear();S.part='';S.size='';S.leftOpen=false;S.data=null;const LP=window.BMJobLorryPick,old=LP&&LP.age?LP.age():0;paint();
+  if(old>30000){const wait=!isFinite(old)&&window.BMKindHistory&&rowsAll().some(x=>BMKindHistory.kindOf(x.r)),go=()=>{if(S.open&&doc()&&doc().id===d.id){paintRight();ensure()}};if(!wait)ensure();LP.load(true).then(go,()=>{if(wait)go()})}else ensure();
+  setTimeout(()=>el.querySelector('.ja-back')?.focus(),30)}
 function close(){const el=document.getElementById('jaPage');if(!el||el.hidden)return;el.hidden=true;S.open=false;S.edit=false;document.body.classList.remove('ja-open');if(!S.wasFull)api.hostFull(false);
   if(S.dirty){S.dirty=false;try{api.edited&&api.edited()}catch(_){}}   // 1C77: the worksheet shows what was typed here
   document.getElementById('jaOpenBtn')?.focus()}
-function pick(id){if(!id||id===S.row)return;S.row=id;S.hide.clear();S.sel=null;paintLeftSel();paintRight();ensure()}
+function pick(id){if(!id||id===S.row)return;S.row=id;S.part='';S.size='';S.leftOpen=false;S.hide.clear();S.sel=null;paintLeftSel();paintRight();ensure()}
 /** read what the chart on show needs (the other one is read when it is switched to) */
 function ensure(){if(view()!=='time')loadKm();else load()}
 
@@ -331,22 +338,33 @@ function secTotal(g,list,tk){const rows=g.rows.filter(priced);
     return `<td class="ja-sub${low?' low':''}" title="${x.k?`RM ${MONEY(x.t)} as quoted for the ${x.k} fee${x.k===1?'':'s'} it priced in ${esc(g.name)}${x.miss?` — ${x.miss} not priced`:''}`:'Nothing priced here'}">${x.k?`<span class="ja-amt"><i>RM</i>${MONEY(x.t)}</span>`:'—'}${low?'<em>lowest</em>':''}</td>`}).join('')}</tr>`}
 function paintLeftSel(){document.querySelectorAll('#jaPage tr[data-ja-row]').forEach(tr=>{const on=tr.dataset.jaRow===S.row;tr.classList.toggle('on',on);tr.setAttribute('aria-selected',String(on))})}
 
+/* 1D45 (asked: "make sure the data is true: the same route, and it is this fee") · what the right side is about. The fee of the row — or, in a job that took whole
+   quotations, where a row is a kind of fee ("Freight & surcharges"), that sum for this job's cargo, or one of the fees in it. An earlier price stands here only
+   when it is that fee, on this route and this way round, for the same lorry or container, in the same unit (backend/same_price.py, web/kind_history.js); how many
+   others there are, and why they are left out, is said under the chart and listed when it is clicked. */
+function about(){const r=curRow();if(!r)return null;const K=window.BMKindHistory,kind=K?K.kindOf(r):'',fees=kind?K.fees(r,doc().suppliers):[];
+  const one=fees.length===1?fees[0]:fees.find(f=>f.key===S.part)||null;
+  return {r,kind:fees.length?kind:'',fees,one,name:one?one.name:feeName(r),uom:one?one.uom:fees.length?'LOT':unitOf(r)}}
+/** one supplier's price of it in this job, for ONE unit */
+function nowOf(a,s){if(a.one){const b=a.one.bids[s.id];return b?{unit:b.rate,uom:b.uom}:null}const c=cell(a.r,s);return c.kind==='price'?{unit:c.unit,uom:c.uom}:null}
+const secOf=r=>(rowsAll().find(x=>x.r===r)||{sec:{}}).sec;
+const lorryText=a=>a.one?a.name:[a.r.tonnage,a.r.lengthFt,a.name].filter(Boolean).join(' ');
+/** the day the job is looked at from: today, or its own date when it is older — the earlier prices are those before it */
+const asOf=()=>{const t=api.today(),d=String((doc()?.meta||{}).date||'').slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(d)&&dayNo(t)-dayNo(d)>14?d:t};
+
 /* ── right: the fee you picked — over time (1C71: one fee, every price for ONE unit) ── */
-function itemFor(rowId){const items=api.hgItems?api.hgItems():[];return items.find(it=>(it.rows||[]).some(r=>r.id===rowId))||null}
-function query(it){const m=doc().meta||{};const o=String(m.origin||'').trim(),d=String(m.destination||'').trim();const ar=S.any?{anyRoute:'1'}:{};
-  if(!it)return null;
-  if(it.kind==='vehicle')return '/api/quotation-trips/history?'+new URLSearchParams({origin:o,destination:d,lorry:it.label,band:'0',exclude:doc().quotationNumber||'',...ar});
-  return '/api/quotation-trips/fee-history?'+new URLSearchParams({fee:it.fee,origin:o,destination:d,equipment:it.equipment||'',uom:it.uom||'',exclude:doc().quotationNumber||'',...ar})}
+function itemFor(){const a=about();if(!a)return null;if(a.kind&&!a.one)return {kind:'kind',key:'k|'+a.kind,fee:a.name,uom:'LOT',rows:[a.r]};
+  return api.itemOf?api.itemOf(a.name,{uom:a.uom,equipment:a.one?'':[a.r.container,a.r.tonnage,a.r.lengthFt].filter(Boolean).join(' '),section:secOf(a.r).name,row:a.r}):null}
 async function load(){const row=curRow();if(!row){S.data=null;paintRight();return}
-  const it=itemFor(S.row);const q=query(it);const seq=++S.seq;
+  const it=itemFor(),how={any:S.any,size:S.size},seq=++S.seq;
   const done=()=>{if(view()==='time')paintRight()};
-  if(!q){S.data={suppliers:[]};S.err='';done();return}
-  const m=doc().meta||{};
-  if(!S.any&&(!String(m.origin||'').trim()||!String(m.destination||'').trim())&&it&&it.kind==='vehicle'){S.data={suppliers:[]};S.err='route';done();return}
+  if(!it||!api.read){S.data={suppliers:[]};S.err='';done();return}
+  const m=doc().meta||{},q=api.url(it,how)||[it.key,row.id,S.any,m.origin,m.destination,Object.values(row.bids||{}).map(b=>b&&b.rate)].join('|');
+  const A=about();if(A.one&&!A.uom){S.data={suppliers:[],note:'Only the amount of this fee was kept, and its quotation is no longer in Quote Data: it is not known what one of it costs, so there is nothing to compare it with.'};S.err='';done();return}   // 1D45
+  if(!S.any&&(!String(m.origin||'').trim()||!String(m.destination||'').trim())){S.data={suppliers:[]};S.err='route';done();return}
   if(S.cache.has(q)){S.data=S.cache.get(q);S.err='';done();return}
   S.data=null;S.err='';done();
-  try{const r=await fetch(q,{credentials:'same-origin',cache:'no-store'});const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||'The earlier prices could not be read');
-    S.cache.set(q,j);if(seq!==S.seq)return;S.data=j;S.err=''}
+  try{const j=await api.read(it,how);S.cache.set(q,j);if(seq!==S.seq)return;S.data=j;S.err=''}
   catch(e){if(seq!==S.seq)return;S.data={suppliers:[]};S.err=e.message||'The earlier prices could not be read'}
   done()}
 
@@ -367,34 +385,39 @@ const hitKey=(k,p)=>[k,p.date||'',Number(p.v).toFixed(2),p.inv?'i':'q',p.ref||''
 /* the series: one per supplier of this job (its colour), the others together */
 function series(){const list=sups();const out=list.map(s=>({key:s.id,name:s.name,color:s.color,pts:[],now:null,mine:true}));
   const other={key:'~other',name:'Other suppliers',color:OTHER[dark()?'dark':'light'],pts:[],now:null,mine:false};
-  const by=new Map(list.map((s,i)=>[normSup(s.name),out[i]]));
-  for(const h of (S.data&&S.data.suppliers)||[]){const k=normSup(h.supplier);let t=by.get(k);
-    if(!t){for(const [kk,v] of by)if(kk&&k&&(kk.includes(k)||k.includes(kk))&&Math.min(kk.length,k.length)>=4){t=v;break}}
+  for(const h of (S.data&&S.data.suppliers)||[]){const t=out.find(x=>sameSup(x.name,h.supplier));
     for(const p of h.points||[]){if(!(p.rate>0))continue;
       (t||other).pts.push({date:p.date||'',v:p.rate,inv:String(p.basis||'').toUpperCase()==='ACTUAL',ref:jref(p.ref),project:p.project||'',route:p.route||'',
-        uom:String(p.uom||'').toUpperCase(),sup:h.supplier,id:p.id||'',source:p.source||'',qty:Number(p.qty)||null,net:Number(p.net)||null,label:p.label||'',fee:p.fee||'',eq:p.equipment||''})}}
-  const row=curRow();
+        uom:String(p.uom||'').toUpperCase(),sup:h.supplier,id:p.id||'',source:p.source||'',qty:Number(p.qty)||null,net:Number(p.net)||null,label:p.label||'',fee:p.fee||'',eq:p.equipment||'',usedIn:p.usedIn||[]})}}
+  const a=about();
   // 1C71: today's quote for ONE unit too — "Compare at" (× 3) is the table's, a line never adds up several trips
-  if(row)list.forEach((s,i)=>{const c=cell(row,s);if(c.kind==='price'){out[i].now=c.unit;out[i].nowUom=c.uom}});
+  if(a)list.forEach((s,i)=>{const c=nowOf(a,s);if(c){out[i].now=c.unit;out[i].nowUom=c.uom}});
   for(const x of [...out,other])x.pts.sort((a,b)=>String(a.date).localeCompare(String(b.date)));
   return {mine:out,other}}
 
-const periodCut=()=>S.period==='all'?null:(()=>{const t=api.today();const [y,m,d]=t.split('-').map(Number);const dt=new Date(Date.UTC(y,m-1-(+S.period),d));return dt.toISOString().slice(0,10)})();
-function visible(mine,other){const cut=periodCut();
+const periodCut=()=>S.period==='all'?null:(()=>{const t=asOf();const [y,m,d]=t.split('-').map(Number);const dt=new Date(Date.UTC(y,m-1-(+S.period),d));return dt.toISOString().slice(0,10)})();
+/* 1D45: before = the prices known when the job was made: its median, lowest and last quote are of these. The later ones are drawn too, after the line of the job */
+/* 1D45: the suppliers that are not in the job: drawn when asked for, or when those of the job have no earlier price: then theirs is all there is to compare with */
+const othersOn=(mine,other)=>S.others==null?other.pts.length>0&&!mine.some(s=>s.pts.some(keepKind)):S.others;
+function visible(mine,other){const cut=periodCut(),end=asOf();
   const keep=p=>keepKind(p)&&(!cut||(p.date&&p.date>=cut));
-  const list=[...mine.filter(s=>!S.hide.has(s.key)),...(S.others?[other]:[])];
-  return {cut,keep,list:list.map(s=>({...s,pts:s.pts.filter(keep)}))}}
+  const list=[...mine.filter(s=>!S.hide.has(s.key)),...(othersOn(mine,other)?[other]:[])];
+  return {cut,keep,list:list.map(s=>{const pts=s.pts.filter(keep);return {...s,pts,before:pts.filter(p=>!(p.date>end))}})}}
+/** "RM / TRIP"; a kind of fee is added up for the cargo of the job */
+const perWord=u=>{const a=about();return a&&a.kind&&!a.one?'RM, this cargo':'RM / '+(u||'unit')};
+/** is a price in the unit of the job: the server has seen to it when it says which (a lorry per LOT is a lorry per TRIP) */
+const inUnit=(p,u)=>!!(S.data&&S.data.unit)||!u||!p.uom||p.uom===u;
 
 const periodSeg=()=>`<span class="ja-seg" role="group" aria-label="Period">${[['3','3M','The last 3 months'],['6','6M','The last 6 months'],['12','12M','The last 12 months'],['24','24M','The last 24 months'],['all','All','Every date']].map(([k,l,t])=>`<button type="button" data-ja-period="${k}" aria-pressed="${S.period===k}" title="${t}" aria-label="${t}">${l}</button>`).join('')}</span>`;   // 1C71: short, so one row holds the filters
-const kindSeg=()=>`<span class="ja-seg ja-kind" role="group" aria-label="Which prices">${[['quote','Quotes','The suppliers’ quotes only'],['inv','Invoices','Checked invoices only — what was billed'],['both','Both','The quotes (the line) and the checked invoices (●)']].map(([k,l,t])=>`<button type="button" data-ja-kind="${k}" aria-pressed="${S.kind===k}" title="${t}">${l}</button>`).join('')}</span>`;
-const nowChip=()=>`<button type="button" class="ja-nowchip" data-ja-now aria-pressed="${S.show.now}" title="This job’s quotes (◆) at today">◆ This job</button>`;   // with the supplier chips: what is drawn
+const kindSeg=()=>`<span class="ja-seg ja-kind" role="group" aria-label="Which prices">${[['quote','Quotes','The suppliers’ quotes only'],['inv','Invoices','Invoices only: what was billed'],['both','Both','The quotes (the line) and the invoices (●)']].map(([k,l,t])=>`<button type="button" data-ja-kind="${k}" aria-pressed="${S.kind===k}" title="${t}">${l}</button>`).join('')}</span>`;
+const nowChip=()=>`<button type="button" class="ja-nowchip" data-ja-now aria-pressed="${S.show.now}" title="This job’s quotes (◆)">◆ This job</button>`;   // with the supplier chips: what is drawn
 /** 1C77 · the key under the chart: the suppliers (click to hide / show a line) and then what the marks mean */
 const keyRow=(chips,legend)=>`<div class="ja-keyrow">${chips}${legend?`<span class="ja-keysep" aria-hidden="true"></span>${legend}`:''}</div>`;
 function legendHtml(list,km,noNow){   // noNow: the "◆ This job" chip is beside it already (1C77)
   const keys=list.map(s=>`<span data-k="${esc(s.key||'')}"><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join('');
   const lineQ=!km&&S.kind!=='inv',lineI=!km&&S.kind==='inv';
   const glyph=(cls,line)=>`<svg width="${line?22:12}" height="12" aria-hidden="true">${line?'<path class="ln" d="M1 6 H21"/>':''}<circle class="${cls}" cx="${line?11:6}" cy="6" r="${cls==='inv'?4.5:4}"/></svg>`;
-  const marks=(showQ()?`<span>${glyph('q',lineQ)}Quote</span>`:'')+(showI()?`<span>${glyph('inv',lineI)}Invoice (checked)</span>`:'')
+  const marks=(showQ()?`<span>${glyph('q',lineQ)}Quote</span>`:'')+(showI()?`<span>${glyph('inv',lineI)}Invoice</span>`:'')
     +(S.show.now&&!noNow?'<span><svg width="12" height="12" aria-hidden="true"><path class="now" d="M6 .5 11.5 6 6 11.5 .5 6Z"/></svg>This job</span>':'')
     +(!km?'<span><svg width="20" height="12" aria-hidden="true"><path class="ja-medk" d="M1 6 H19"/></svg>Median before</span>':'')
     +(km?'<span><svg width="20" height="12" aria-hidden="true"><path class="ja-fit" d="M1 6 H19"/></svg>Typical for the distance</span>':'');
@@ -407,12 +430,14 @@ function toolsHtml(v,kmOk){
 function paintRight(){const host=document.querySelector('#jaPage .ja-right');if(!host)return;const det=document.querySelector('#jaPage .ja-detail');selMode(!!S.sel);
   const row=curRow();
   if(!row){host.innerHTML='<p class="ja-empty">Add fees to the worksheet to analyse them.</p>';if(det)det.innerHTML='';return}
-  const kmOk=kmFits(S.row),v=view();
-  const it=itemFor(S.row);const uom=unitOf(row);
-  const sub=v==='km'?'a fair price for this trip?':v==='dist'?'RM per trip · by the km driven, every route':`RM per ${uom?esc(uom):'unit'} · over time`;
+  const kmOk=kmFits(S.row),v=view(),A=about(),D=S.data||{};
+  const it=itemFor()||{},uom=A.uom,whole=A.kind&&!A.one,eq=[D.size||it.equipment||(A.one?'':[row.container,row.tonnage,row.lengthFt].filter(Boolean).join(' '))].filter(x=>x&&!A.name.toUpperCase().includes(String(x).toUpperCase())).join('');
+  const sub=v==='km'?'a fair price for this trip?':v==='dist'?'RM per trip · by the km driven, every route':whole?`RM for this job’s cargo${D.what?' ('+esc(D.what)+')':''} · over time`:`RM per ${uom?esc(uom):'unit'} · over time`;
+  // a row that is a kind of fee: the sum of it, or one of the fees in it
+  const parts=A.fees.length>1?`<select class="ja-part" data-ja-part aria-label="Which fee of ${esc(feeName(row))}"><option value="">All of it, added up</option>${A.fees.slice(0,30).map(f=>`<option value="${esc(f.key)}"${S.part===f.key?' selected':''}>${esc(f.name.length>44?f.name.slice(0,43)+'…':f.name)}</option>`).join('')}</select>`:'';
   host.classList.toggle('km',v!=='time');
   const [top,bottom]=v!=='time'?kmBody(row,v):timeBody();
-  host.innerHTML=`<div class="ja-card-head"><h3>${esc(feeName(row))}${it&&it.equipment?` <small>${esc(it.equipment)}</small>`:''} <small>· ${sub}</small></h3>${toolsHtml(v,kmOk)}</div>`+top;
+  host.innerHTML=`<div class="ja-card-head"><h3>${esc(A.name)}${eq?` <small>${esc(eq)}</small>`:''} <small>· ${sub}</small></h3>${parts}${toolsHtml(v,kmOk)}</div>`+top;
   if(det)det.innerHTML=`<div class="ja-card-head"><h3 title="Click a point on the chart or a price in the table to see where ${v==='time'?'it':'that trip'} came from and how it compares">Details <small>· <b>click a point or a price</b> to see where it came from and how it compares</small></h3></div>
     <div class="ja-dslot">${DHINT}</div>${bottom}`;
   drawPlots()}
@@ -429,17 +454,26 @@ function timeBody(){
   // on and off) sit with the marks in the key under the chart, so the chart has every row it can get
   const filters=`<div class="ja-filters">${periodSeg()}
     <span class="ja-seg" role="group" aria-label="Route">${[['same','Same route','This job’s route only'],['any','Any route','Every route']].map(([k,l,t])=>`<button type="button" data-ja-route="${k}" aria-pressed="${(k==='any')===S.any}" title="${t}">${l}</button>`).join('')}</span>${kindSeg()}</div>`;
-  const chips=`<span class="ja-sups" role="group" aria-label="Suppliers — click to hide or show a line">${mine.map(s=>`<button type="button" data-ja-sup="${esc(s.key)}" data-k="${esc(s.key)}" aria-pressed="${!S.hide.has(s.key)}" title="${S.hide.has(s.key)?'Show':'Hide'} ${esc(s.name)}"><i style="background:${s.color}"></i>${esc(s.name)}<small>${s.pts.filter(keep).length}</small></button>`).join('')}${other.pts.length?`<button type="button" data-ja-sup="~other" data-k="~other" aria-pressed="${S.others}" title="${S.others?'Hide':'Show'} the other suppliers' prices"><i style="background:${other.color}"></i>Other suppliers<small>${other.pts.filter(keep).length}</small></button>`:''}${nowChip()}</span>`;
+  const chips=`<span class="ja-sups" role="group" aria-label="Suppliers — click to hide or show a line">${mine.map(s=>`<button type="button" data-ja-sup="${esc(s.key)}" data-k="${esc(s.key)}" aria-pressed="${!S.hide.has(s.key)}" title="${S.hide.has(s.key)?'Show':'Hide'} ${esc(s.name)}"><i style="background:${s.color}"></i>${esc(s.name)}<small>${s.pts.filter(keep).length}</small></button>`).join('')}${other.pts.length?`<button type="button" data-ja-sup="~other" data-k="~other" aria-pressed="${othersOn(mine,other)}" title="${othersOn(mine,other)?'Hide':'Show'} the other suppliers' prices"><i style="background:${other.color}"></i>Other suppliers<small>${other.pts.filter(keep).length}</small></button>`:''}${nowChip()}</span>`;
   let chart;
   if(S.data===null)chart='<div class="ja-plot ja-wait">Looking for earlier quotes and invoices…</div>';
   else if(S.err==='route')chart='<div class="ja-plot ja-wait">Fill in Origin and Destination to see this route’s earlier prices — or choose <b>Any route</b>.</div>';
   else if(S.err)chart=`<div class="ja-plot ja-wait bad">${esc(S.err)}</div>`;
   else if(S.table)chart=tableView(mine,other);
   else chart='<div class="ja-plot" data-plot="time"></div>';
-  const vis=visible(mine,other).list;
-  return [`${filters}${chart}${keyRow(chips,S.data&&!S.err&&!S.table&&vis.length?legendHtml([],false,true):'')}
-   ${S.data&&!S.err&&!any?`<p class="ja-note">No earlier quote or invoice of this fee${S.any?'':' on this route'} yet${S.any?'':' — try <button type="button" class="ja-link" data-ja-route="any">Any route</button>'}.</p>`:''}`,
-   statsHtml(mine,other)]}
+  const vis=visible(mine,other).list,D=S.data||{},sz=Object.entries(D.sizes||{}).sort((a,b)=>b[1]-a[1]);
+  // the job does not say which container or lorry it is for: one size at a time, never two in one line
+  const sizes=sz.length>1?`<span class="ja-seg ja-size" role="group" aria-label="Which size">${sz.slice(0,5).map(([k,n])=>`<button type="button" data-ja-size="${esc(k)}" aria-pressed="${D.size===k}" title="${n} price${n===1?'':'s'} for ${esc(k)}">${esc(k)} <i>${n}</i></button>`).join('')}</span>`:'';
+  return [`${sizes?filters.replace(/<\/div>$/,sizes+'</div>'):filters}${chart}${keyRow(chips,S.data&&!S.err&&!S.table&&vis.length?legendHtml([],false,true):'')}
+   ${S.data&&!S.err&&!any?`<p class="ja-note">${D.note&&(D.kind?!D.facts:!D.left)?esc(D.note):`No earlier quote or invoice of this fee${S.any?'':' on this route'} yet${S.any?'':' — try <button type="button" class="ja-link" data-ja-route="any">Any route</button>'}.`}</p>`:''}${leftHtml()}`,
+   S.leftOpen?leftList():statsHtml(mine,other)]}
+/* 1D45 · only what is that price is drawn: how many others there are and why they are not — and, clicked, which ones */
+const LEFT={route:'on another route',way:'the other way round',size:'of another size, or none written',unit:'in another unit',fee:'a similar fee, not the same',open:'not approved yet',trip:'in the register without one lorry named',date:'without a date',fx:'without the exchange rate'};
+function leftHtml(){if(!S.data||S.err||S.data.note&&!S.data.left)return '';const L=S.data.left||{},K=Object.keys(LEFT).filter(k=>L[k]);
+  const list=(S.data.leftRows||[]).length,text=K.map(k=>`${L[k]} ${LEFT[k]}`).join(', ');
+  return `<p class="ja-left-out"><span>${S.any?'Every route':'Same route, same way round'}${S.data.kind?', same load':', same size, same unit'}.</span>${text?(list?` <button type="button" class="ja-link" data-ja="left" aria-expanded="${S.leftOpen}">Not shown: ${esc(text)}</button>`:` <span>Not shown: ${esc(text)}.</span>`):''}</p>`}
+function leftList(){const rows=S.data.leftRows||[];
+  return `<div class="ja-leftlist"><div class="ja-leftlist-h"><b>Not shown on the chart</b><button type="button" class="ja-link" data-ja="left">Close</button></div><table><thead><tr><th>Why</th><th>Date</th><th>Supplier</th><th>Written as</th><th>Route</th><th>Price</th></tr></thead><tbody>${rows.slice(0,60).map(r=>`<tr><td>${esc(LEFT[r.why]||'')}</td><td>${fmtDate(r.date)}<small>${esc(jref(r.ref))}</small></td><td>${esc(r.supplier||'')}</td><td>${esc(r.fee||'')}</td><td>${esc(r.route||'')}</td><td>RM ${MONEY(r.rate)}<small>${r.uom?'per '+esc(String(r.uom).toLowerCase()):'no unit'}</small></td></tr>`).join('')}</tbody></table>${S.data.left&&S.data.left.route&&!S.any?`<p class="ja-note">${S.data.left.route} on another route: choose Any route to see them.</p>`:''}</div>`}
 
 /* 1C79: the three figures above the Over time chart (lowest for this job, median before, latest) are gone — asked
    for; the chart has their room. The legend under the chart still names each supplier with its price. */
@@ -450,7 +484,7 @@ const kpis=list=>`<div class="ja-kpis">${list.map(t=>`<div class="ja-kpi"><span>
 
 /* the chart over time — x the date, y the price for ONE unit; a line per supplier through its quotes (through its
    invoices when only invoices are shown), ● a checked invoice, ◆ this job's quote at today */
-function plotTime(W,H){const {mine,other}=series();const {cut,list}=visible(mine,other);const today=api.today();const unit=unitOf(curRow());
+function plotTime(W,H){const {mine,other}=series();const {cut,list}=visible(mine,other);const today=asOf(),old=today!==api.today();const A=about(),unit=A.uom;
   const ends=S.show.now?list.filter(s=>s.now!=null):[];
   const endTxt=s=>s.name.length>18?s.name.slice(0,17)+'…':s.name;
   const longest=Math.max(0,...ends.map(s=>endTxt(s).length+short(s.now).length+1));
@@ -462,7 +496,7 @@ function plotTime(W,H){const {mine,other}=series();const {cut,list}=visible(mine
   // of prices in a 12-month window filled only the right quarter of the chart; the period still decides what is shown
   const first=allPts.length?Math.min(...allPts.map(p=>dayNo(p.date))):dayNo(today)-30;
   let x0=Math.max(cut?dayNo(cut):-Infinity,first-Math.max(10,(dayNo(today)-first)*.06));if(dayNo(today)-x0<60)x0=dayNo(today)-60;
-  const x1=dayNo(today)+Math.max(6,(dayNo(today)-x0)*.03);
+  const newest=Math.max(dayNo(today),...allPts.map(p=>dayNo(p.date))),x1=newest+Math.max(6,(newest-x0)*.03),after=newest>dayNo(today);   // 1D45: an older job: what was quoted since stands after its line
   if(!isFinite(x0))x0=dayNo(today)-365;
   let lo=Math.min(...vals),hi=Math.max(...vals);if(hi-lo<1e-6){lo=lo*.9;hi=hi*1.1||1}const pad=(hi-lo)*.16;lo=Math.max(0,lo-pad);hi=hi+pad;
   const step=niceStep(hi-lo,ih<150?3:ih>=250?5:4);
@@ -472,14 +506,14 @@ function plotTime(W,H){const {mine,other}=series();const {cut,list}=visible(mine
     for(let k=0;k<=months+1;k++){const d=Date.UTC(y,m-1+k,1)/864e5;if(d<x0||d>x1)continue;const dt=new Date(d*864e5);if((dt.getUTCMonth())%every)continue;mt.push({d,l:MN[dt.getUTCMonth()]+(dt.getUTCMonth()===0||!mt.length?' '+String(dt.getUTCFullYear()).slice(2):'')})}}
   let g=`<g class="ja-grid">${ticks.map(v=>`<line x1="${pl}" x2="${pl+iw}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}"/>`).join('')}</g>`;
   const big=hi>=10000;   // one style per axis: compact (5K, 10K) once it reaches 10,000
-  g+=`<text class="ja-unit" x="2" y="${pt-14}">RM / ${esc(unit||'unit')}</text>`;
+  g+=`<text class="ja-unit" x="2" y="${pt-14}">${esc(perWord(unit))}</text>`;
   g+=ticks.map(v=>`<text class="ja-ax" x="${pl-8}" y="${(Y(v)+4).toFixed(1)}" text-anchor="end">${axisNum(v,big)}</text>`).join('');
   g+=mt.map(t=>`<text class="ja-ax" x="${X(t.d).toFixed(1)}" y="${H-7}" text-anchor="middle">${t.l}</text>`).join('');
   g+=`<line class="ja-base" x1="${pl}" x2="${pl+iw}" y1="${pt+ih}" y2="${pt+ih}"/>`;
-  const tx=X(dayNo(today));g+=`<line class="ja-today" x1="${tx.toFixed(1)}" x2="${tx.toFixed(1)}" y1="${pt}" y2="${pt+ih}"/><text class="ja-ax ja-today-l" x="${(tx-5).toFixed(1)}" y="${pt-5}" text-anchor="end">Today</text>`;
+  const tx=X(dayNo(today)),left=tx-pl<130&&tx+130<pl+iw;g+=`<line class="ja-today" x1="${tx.toFixed(1)}" x2="${tx.toFixed(1)}" y1="${pt}" y2="${pt+ih}"/><text class="ja-ax ja-today-l" x="${(left?tx+5:tx-5).toFixed(1)}" y="${pt-5}" text-anchor="${left?'start':'end'}">${old?'This job, '+fmtDate(today):'Today'}</text>`;
   // 1C76 · the look: a band a month (every other one shaded), the median of the earlier prices as a dashed line
   for(let i=0;i<mt.length;i++)if(i%2===0){const xa=Math.max(pl,X(mt[i].d)),xb=Math.min(pl+iw,i+1<mt.length?X(mt[i+1].d):pl+iw);if(xb>xa)g=`<rect class="ja-mband" x="${xa.toFixed(1)}" y="${pt}" width="${(xb-xa).toFixed(1)}" height="${ih}"/>`+g}
-  const sameU=p=>!unit||!p.uom||p.uom===unit;const medVals=allPts.filter(sameU).map(p=>p.v);const med=medVals.length>=2?median(medVals):null;
+  const sameU=p=>inUnit(p,unit);const medVals=list.flatMap(s=>s.before.filter(p=>p.date)).filter(sameU).map(p=>p.v);const med=medVals.length>=2?median(medVals):null;
   if(med!=null){const ym=Y(med);g+=`<line class="ja-med" x1="${pl}" x2="${(tx).toFixed(1)}" y1="${ym.toFixed(1)}" y2="${ym.toFixed(1)}"/>`}
   // 1C76 · two suppliers at the same price on the same day were drawn one on top of the other (one colour showed):
   // points that meet are set a few px apart, each line beside the other
@@ -489,18 +523,19 @@ function plotTime(W,H){const {mine,other}=series();const {cut,list}=visible(mine
   const hits=[];let marks='',areas='',defs='';const lineInv=S.kind==='inv';
   plan.forEach(({s,pts,nowY,nowOff},si)=>{const k=esc(s.key);const at=q=>q.y+q.off();
     const onLine=pts.filter(q=>q.p.inv===lineInv);const xy=onLine.map(q=>[q.x,at(q)]);
-    if(xy.length>1){defs+=`<linearGradient id="jaA${si}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${s.color}" stop-opacity=".24"/><stop offset=".85" stop-color="${s.color}" stop-opacity="0"/></linearGradient>`;
+    // 1D45: a line is one supplier's price as it changed: the prices of several others stand as points
+    if(xy.length>1&&(s.key!=='~other'||new Set(onLine.map(q=>normSup(q.p.sup))).size<2)){defs+=`<linearGradient id="jaA${si}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${s.color}" stop-opacity=".24"/><stop offset=".85" stop-color="${s.color}" stop-opacity="0"/></linearGradient>`;
       areas+=`<path class="ja-area${list.length>1?' many':''}" data-k="${k}" fill="url(#jaA${si})" d="M${xy[0][0].toFixed(1)},${(pt+ih).toFixed(1)} L${xy.map(([x,y])=>x.toFixed(1)+','+y.toFixed(1)).join(' L')} L${xy[xy.length-1][0].toFixed(1)},${(pt+ih).toFixed(1)} Z"/>`;
       g+=`<path class="ja-line" data-k="${k}" style="stroke:${s.color}" d="M${xy.map(([x,y])=>x.toFixed(1)+','+y.toFixed(1)).join(' L')}"/>`}
     const ny=nowY!=null?nowY+nowOff():null;
-    if(ny!=null){const last=(xy.length?xy:pts.map(q=>[q.x,at(q)])).slice(-1)[0];
+    if(ny!=null){const was=l=>l.filter(q=>!(q.p.date>today)),last=(was(onLine).length?was(onLine):was(pts)).map(q=>[q.x,at(q)]).slice(-1)[0];
       if(last)g+=`<path class="ja-line dash" data-k="${k}" style="stroke:${s.color}" d="M${last[0].toFixed(1)},${last[1].toFixed(1)} L${tx.toFixed(1)},${ny.toFixed(1)}"/>`}
     pts.forEach((q,qi)=>{const p=q.p,x=q.x,y=at(q);const prev=qi?pts[qi-1].p:null;
       marks+=p.inv?`<circle class="ja-pt inv" data-k="${k}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5.2" style="fill:${s.color}"/>`:`<circle class="ja-pt q" data-k="${k}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4.6" style="stroke:${s.color}"/>`;
       hits.push({key:hitKey(s.key,p),k:s.key,x,y,c:s.color,s:s.name,kind:p.inv?'Invoice':'Quote',inv:p.inv,date:p.date,v:p.v,ref:p.ref,project:p.project,route:p.route,sup:p.sup,
-        id:p.id,source:p.source,qty:p.qty,net:p.net,label:p.label,fee:p.fee,eq:p.eq,uom:p.uom||unit,nowV:s.now,med,prevV:prev&&sameU(prev)&&sameU(p)?prev.v:null,prevDate:prev?prev.date:'',prevInv:prev?prev.inv:false,mine:s.mine})});
+        id:p.id,source:p.source,qty:p.qty,net:p.net,label:p.label,fee:p.fee,eq:p.eq,usedIn:p.usedIn,uom:p.uom||unit,nowV:s.now,med,prevV:prev&&sameU(prev)&&sameU(p)?prev.v:null,prevDate:prev?prev.date:'',prevInv:prev?prev.inv:false,mine:s.mine})});
     if(ny!=null){const y=ny;marks+=`<path class="ja-pt now" data-k="${k}" d="M${tx.toFixed(1)},${(y-7).toFixed(1)} L${(tx+7).toFixed(1)},${y.toFixed(1)} L${tx.toFixed(1)},${(y+7).toFixed(1)} L${(tx-7).toFixed(1)},${y.toFixed(1)} Z" style="fill:${s.color}"/>`;
-      const last=pts.length?pts[pts.length-1].p:null;const lq=[...pts].reverse().find(q=>!q.p.inv),li=[...pts].reverse().find(q=>q.p.inv);
+      const was=pts.filter(q=>!(q.p.date>today)).reverse(),lq=was.find(q=>!q.p.inv),li=was.find(q=>q.p.inv);
       hits.push({key:s.key+'|now',k:s.key,x:tx,y,c:s.color,s:s.name,kind:'This job',now:true,inv:false,date:today,v:s.now,ref:doc().quotationNumber||'',project:doc().meta?.project||'',
         route:[doc().meta?.origin,doc().meta?.destination].filter(Boolean).join(' → '),sup:s.name,uom:s.nowUom||unit,med:s.nowUom&&unit&&s.nowUom!==unit?null:med,
         lastQ:lq&&sameU(lq.p)?{v:lq.p.v,date:lq.p.date}:null,lastI:li&&sameU(li.p)?{v:li.p.v,date:li.p.date}:null,mine:true})}});
@@ -510,38 +545,38 @@ function plotTime(W,H){const {mine,other}=series();const {cut,list}=visible(mine
     g=g.replace(/<text class="ja-ax" x="[\d.]+" y="([\d.]+)" text-anchor="end">[^<]*<\/text>/g,(m,y)=>Math.abs(+y-4-ym)<11?'':m);
     g+=`<g class="ja-medtag"><title>The median of the earlier prices shown: RM ${MONEY(med)}</title><rect x="${(pl-tw-3).toFixed(1)}" y="${(ym-8.5).toFixed(1)}" width="${tw.toFixed(1)}" height="17" rx="4"/><text x="${(pl-tw/2-3).toFixed(1)}" y="${(ym+3.8).toFixed(1)}" text-anchor="middle">${txt}</text></g>`}
   // today's quotes named at the end with their price, spread apart (14 px) rather than left out
-  const E=ends.map(s=>({s,y:Y(s.now)})).sort((a,b)=>a.y-b.y);
+  const E=ends.map(s=>({s,y:Y(s.now),at:Y(s.now)})).sort((a,b)=>a.y-b.y),ex=after?pl+iw:tx;
   for(let i=1;i<E.length;i++)if(E[i].y-E[i-1].y<14)E[i].y=E[i-1].y+14;
   if(E.length&&E[E.length-1].y>pt+ih+4){const d=E[E.length-1].y-(pt+ih+4);E.forEach(e=>e.y-=d)}
-  for(const e of E)g+=`<text class="ja-end" data-k="${esc(e.s.key)}" x="${(tx+11).toFixed(1)}" y="${(e.y+4).toFixed(1)}">${esc(endTxt(e.s))} <tspan class="v">${short(e.s.now)}${e.s.nowUom&&unit&&e.s.nowUom!==unit?' / '+esc(e.s.nowUom):''}</tspan></text>`;
-  return {html:svgWrap(W,H,pt,ih,g,marks,`Price of ${feeName(curRow())} for one ${unit||'unit'} over time: ${list.map(s=>s.name).join(', ')}`),hits,tip:tipHtml}}
+  if(after)for(const e of E)g+=`<path class="ja-lead" data-k="${esc(e.s.key)}" style="stroke:${e.s.color}" d="M${(tx+9).toFixed(1)},${e.at.toFixed(1)} L${ex.toFixed(1)},${e.at.toFixed(1)} L${(ex+8).toFixed(1)},${e.y.toFixed(1)}"/>`;
+  for(const e of E)g+=`<text class="ja-end" data-k="${esc(e.s.key)}" x="${(ex+11).toFixed(1)}" y="${(e.y+4).toFixed(1)}">${esc(endTxt(e.s))} <tspan class="v">${short(e.s.now)}${e.s.nowUom&&unit&&e.s.nowUom!==unit?' / '+esc(e.s.nowUom):''}</tspan></text>`;
+  return {html:svgWrap(W,H,pt,ih,g,marks,`Price of ${A.name} for one ${unit||'unit'} over time: ${list.map(s=>s.name).join(', ')}`),hits,tip:tipHtml}}
 
-function statsHtml(mine,other){const {list}=visible(mine,other);if(!list.length)return '';const unit=unitOf(curRow());
+function statsHtml(mine,other){const {list}=visible(mine,other);if(!list.length)return '';const unit=(about()||{}).uom;
   const pick=(s,p)=>p?`<button type="button" class="ja-pick" data-ja-pick="time" data-key="${esc(hitKey(s.key,p))}" title="Show it on the chart"><b>${MONEY(p.v)}</b><small>${fmtDate(p.date)}</small></button>`:'—';
-  const rows=list.map(s=>{const q=s.pts.filter(p=>!p.inv),iv=s.pts.filter(p=>p.inv);const lastQ=q[q.length-1],lastI=iv[iv.length-1];
-    const all=s.pts.map(p=>p.v);
+  const rows=list.map(s=>{const q=s.before.filter(p=>!p.inv),iv=s.before.filter(p=>p.inv);const lastQ=q[q.length-1],lastI=iv[iv.length-1];
+    const all=s.before.map(p=>p.v);
     // 1C72: "vs last" against the last price in the same unit as today's (a quote per LCL is not set against trips)
-    const other=s.nowUom&&unit&&s.nowUom!==unit,same=p=>!s.nowUom||!p.uom||p.uom===s.nowUom;
-    const last=[...s.pts].filter(same).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0];
+    const other=s.nowUom&&unit&&s.nowUom!==unit,same=p=>inUnit(p,s.nowUom);
+    const last=[...s.before].filter(same).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0];
     return `<tr data-k="${esc(s.key)}"><th scope="row"><i class="ja-key" style="background:${s.color}"></i>${esc(s.name)}</th><td>${s.now!=null?`<b>${MONEY(s.now)}</b>${other?`<small>per ${esc(s.nowUom)}</small>`:''}`:'—'}</td>
      <td>${pick(s,lastQ)}</td><td>${pick(s,lastI)}</td>
      <td>${all.length?MONEY(Math.min(...all)):'—'}</td><td>${all.length?MONEY(median(all)):'—'}</td>
      <td>${s.now!=null&&last?chg(s.now,last.v)||'—':'—'}</td></tr>`}).join('');
-  return `<div class="ja-stats"><table><thead><tr><th scope="col">Supplier</th><th scope="col">This job · RM / ${esc(unit||'unit')}</th><th scope="col">Last quote</th><th scope="col">Last invoice</th><th scope="col">Lowest</th><th scope="col">Median</th><th scope="col">vs last</th></tr></thead><tbody>${rows}</tbody></table></div>`}
+  return `<div class="ja-stats"><table><thead><tr><th scope="col">Supplier</th><th scope="col">This job · ${esc(perWord(unit))}</th><th scope="col">Last quote</th><th scope="col">Last invoice</th><th scope="col">Lowest</th><th scope="col">Median</th><th scope="col">vs last</th></tr></thead><tbody>${rows}</tbody></table></div>`}
 
 function tableView(mine,other){const {list}=visible(mine,other);const rows=list.flatMap(s=>s.pts.map(p=>({s,p}))).sort((a,b)=>String(b.p.date).localeCompare(String(a.p.date)));
   if(!rows.length)return '<div class="ja-plot ja-wait">Nothing to list for these filters.</div>';
-  return `<div class="ja-plot ja-tablev"><table><thead><tr><th>Date</th><th>Supplier</th><th>Kind</th><th>Ref</th><th>Route</th><th>RM / ${esc(unitOf(curRow())||'unit')}</th></tr></thead><tbody>${rows.map(({s,p})=>`<tr><td>${fmtDate(p.date)}</td><td><i class="ja-key" style="background:${s.color}"></i>${esc(p.sup||s.name)}</td><td>${p.inv?'Invoice':'Quote'}</td><td>${esc(p.ref||'')}${p.project?' · '+esc(p.project):''}</td><td>${esc(p.route||'')}</td><td>${MONEY(p.v)}</td></tr>`).join('')}</tbody></table></div>`}
+  return `<div class="ja-plot ja-tablev"><table><thead><tr><th>Date</th><th>Supplier</th><th>Kind</th><th>Ref</th><th>Written as</th><th>Route</th><th>${esc(perWord((about()||{}).uom))}</th></tr></thead><tbody>${rows.map(({s,p})=>`<tr><td>${fmtDate(p.date)}</td><td><i class="ja-key" style="background:${s.color}"></i>${esc(p.sup||s.name)}</td><td>${p.inv?'Invoice':'Quote'}</td><td>${esc(p.ref||'')}${p.project?' · '+esc(p.project):''}</td><td>${esc(p.fee||'')}</td><td>${esc(p.route||'')}</td><td>${MONEY(p.v)}</td></tr>`).join('')}</tbody></table></div>`}
 
 /* ── right: the same fee by km — every route, one point per earlier trip ── */
-function lorrySpec(row){const L=window.BMLorry;let p=null;try{p=L?L.parse([row.tonnage,row.lengthFt,feeName(row)].filter(Boolean).join(' ')):null}catch(_){}
+function lorrySpec(row){const L=window.BMLorry,A=row&&row===curRow()?about():null;if(A&&A.one)row={name:A.one.name};let p=null;try{p=L?L.parse([row.tonnage,row.lengthFt,feeName(row)].filter(Boolean).join(' ')):null}catch(_){}
   const t=String(row.tonnage||'').trim()||(p&&p.tonnes?p.tonnes+'T':''),f=String(row.lengthFt||'').trim()||(p&&p.feet?p.feet+'FT':'');
+  if(p&&p.feet>=40&&p.known)return {tonnage:'',lengthFt:f,known:true,label:p.label};   // 1D45: a 40 ft lorry is one class: "40 ft, below 22T", "20T 40ft", "40ft" (as over time compares them)
   return {tonnage:t,lengthFt:f,known:!!(t||f||String(row.container||'').trim()),label:p&&p.known?p.label:[t,f].filter(Boolean).join(' ')}}
-function kmQuery(){const row=curRow();if(!row)return null;const m=doc().meta||{};
-  const us=Object.values(row.bids||{}).filter(b=>b&&!b.notApplicable&&String(b.rate??'').trim()).map(b=>String(b.uom||'').trim().toUpperCase()).filter(Boolean);
-  const uom=us.sort((a,b)=>us.filter(x=>x===b).length-us.filter(x=>x===a).length)[0]||'';const sp=lorrySpec(row);
-  return '/api/quotation-history?'+new URLSearchParams({fee:feeName(row),origin:String(m.origin||'').trim(),destination:String(m.destination||'').trim(),supplier:'',uom,
-    tonnage:sp.tonnage,lengthFt:sp.lengthFt,container:row.container||'',docId:doc().id||'',reviews:'1',limit:'120'})}
+function kmQuery(){const A=about();if(!A)return null;const m=doc().meta||{},row=A.r,uom=A.uom,sp=lorrySpec(row);
+  return '/api/quotation-history?'+new URLSearchParams({fee:A.name,origin:String(m.origin||'').trim(),destination:String(m.destination||'').trim(),supplier:'',uom,
+    tonnage:sp.tonnage,lengthFt:sp.lengthFt,container:A.one?'':row.container||'',docId:doc().id||'',reviews:'1',limit:'120'})}
 async function loadKm(){if(!S.open||view()==='time')return;const q=kmQuery();const seq=++S.kmSeq;
   const done=()=>{if(view()!=='time')paintRight()};
   if(!q){S.kmData=null;S.kmErr='';done();return}
@@ -564,7 +599,10 @@ function kmPoints(){const d=S.kmData||{};const all=[...(d.comparable||[]),...(d.
   const row=curRow();const known=row?lorrySpec(row).known:true;
   // the same fee, the same lorry size (another size = "equipment"); with no size written on the fee, every size (said so)
   const ok=['unverified','unit',...(known?[]:['spec'])];
-  const fine=x=>x&&!x.related&&(x.comparable||x.otherRoute||ok.includes(x.miss||''))&&Number(x.km)>0&&Number(x.net)>0&&/^\d{4}-\d{2}-\d{2}/.test(x.date||'');
+  // 1D45: a price per day, per hour or per tonne is no price of a trip; the km of the job when the route is the same one and its own is not known
+  const perTrip=x=>{const u=String(x.uom||'').trim();return !u||TRIP_UOM.test(u)||/^(?:per\s*)?(?:cont|container|cntr|ctr)s?$/i.test(u)},M=(doc().meta||{}),own=Number((d.routeKm&&d.routeKm.own||{}).km)||Number((M.route||{}).km)||Number((d.routeKm||{}).km)||0;
+  for(const x of all)if(x&&!(Number(x.km)>0)&&x.sameRoute&&!x.otherRoute&&!S.any&&own>0){x.km=own;x.kmLabel=x.kmLabel||'the km of this job, the same route'}
+  const fine=x=>x&&!x.related&&perTrip(x)&&(x.comparable||x.otherRoute||ok.includes(x.miss||''))&&Number(x.km)>0&&Number(x.net)>0&&/^\d{4}-\d{2}-\d{2}/.test(x.date||'');
   const seen=new Set(),out=[];
   for(const x of all){if(!fine(x))continue;const k=[x.invoice,x.date,normSup(x.supplier),Number(x.net).toFixed(2),Number(x.km).toFixed(1)].join('|');if(seen.has(k))continue;seen.add(k);
     const trips=Number(x.trips)>0?Number(x.trips):1;
@@ -576,16 +614,15 @@ function kmPoints(){const d=S.kmData||{};const all=[...(d.comparable||[]),...(d.
 const kmWhy=()=>/sea|air/.test(String(S.kmData&&S.kmData.routeKm&&S.kmData.routeKm.mode||''))?'the lorry’s trip is not known. Write it in the fee name, e.g. “Haulage Subang to Port Klang”':'this job’s km is not known. Pick Origin and Destination from the suggestions';
 function kmModel(){const d=S.kmData;const row=curRow();if(!row||!d)return null;
   const list=sups();const known=d.routeKm||null;
-  const mine=list.map(s=>({s,m:api.measure?api.measure(S.row,s.id,known):null})).filter(x=>x.m);
+  const A=about(),mine=list.map(s=>({s,m:api.measure?api.measure(S.row,s.id,known,A.one?{name:A.one.name,...(A.one.bids[s.id]||{})}:null):null})).filter(x=>x.m);
   const transport=d.scope==='TRANSPORT'||mine.some(x=>x.m.transport);
-  const by=new Map(list.map(s=>[normSup(s.name),s]));
-  const match=name=>{const k=normSup(name);let s=by.get(k);if(!s)for(const [kk,v] of by)if(kk&&k&&(kk.includes(k)||k.includes(kk))&&Math.min(kk.length,k.length)>=4){s=v;break}return s||null};
+  const match=name=>list.find(s=>sameSup(s.name,name))||null;
   const cut=periodCut();
   const raw=kmPoints().map(p=>({...p,own:match(p.sup)}));
   const pts=raw.filter(p=>keepKind(p)&&(!cut||p.date>=cut)).filter(p=>p.own?!S.hide.has(p.own.id):S.kmOthers);
   const job=mine.find(x=>x.m.km>0)?.m||null;
   // 1C72: a quote per LCL / CBM / tonne is not the price of a trip — it is shown, never set against trips per km
-  const now=mine.filter(x=>x.m.km>0&&x.m.net!=null&&x.m.net>0&&!S.hide.has(x.s.id)).map(x=>{const u=cell(row,x.s).uom||'';
+  const now=mine.filter(x=>x.m.km>0&&x.m.net!=null&&x.m.net>0&&!S.hide.has(x.s.id)).map(x=>{const u=(nowOf(A,x.s)||{}).uom||'';
     return {s:x.s,km:x.m.km,trips:x.m.trips||1,v:x.m.net/(x.m.trips||1),perKm:x.m.net/(x.m.trips||1)/x.m.km,uom:u,notTrip:!!u&&!TRIP_UOM.test(u)}});
   // 1C72: the typical rate is the market's — every supplier's trips of these dates and kinds, whichever are hidden
   const base=raw.filter(p=>keepKind(p)&&(!cut||p.date>=cut));
@@ -601,7 +638,7 @@ function kmBody(row,v){
   let chart,below='';
   if(S.kmData===null)chart='<div class="ja-plot ja-wait">Measuring the earlier trips by km…</div>';
   else if(S.kmErr)chart=`<div class="ja-plot ja-wait bad">${esc(S.kmErr)}</div>`;
-  else if(M&&!M.transport)chart=`<div class="ja-plot ja-wait">Per km is for lorry and transport fees — ${esc(feeName(row))} does not depend on the distance.</div>`;
+  else if(M&&!M.transport)chart=`<div class="ja-plot ja-wait">Per km is for lorry and transport fees. ${esc(about().name)} does not depend on the distance.</div>`;
   else if(S.table)chart=kmTableView(M,v==='km'?B:null);
   else if(v==='km'){const n=B?benchRows(M,B).length:0;chart=`<div class="ja-plot bench" data-plot="km" style="height:${Math.round(Math.max(1,n)*44+54)}px"></div>`;below=n?benchLegend():''}
   else{chart='<div class="ja-plot" data-plot="dist"></div>';
@@ -791,7 +828,7 @@ function tipHtml(h){const km=h.km!=null;
   return `<b><i style="background:${h.c}"></i><span>${esc(h.s)}</span><em class="k ${kindCls(h)}">${esc(h.kind)}</em></b>
    <div class="d"><span>${fmtDate(h.date)}${h.ref?' · '+esc(h.ref):''}</span></div>
    ${km?`<div class="big"><span>RM ${MONEY(h.perKm)} / km</span><span>${fmtKm(h.km)} km</span></div><div><span>RM ${MONEY(h.v)} a trip</span>${h.same===false?'<span>another route</span>':''}</div>`
-       :`<div class="big"><span>RM ${MONEY(h.v)}</span><span>per ${esc(String(h.uom||'unit').toLowerCase())}</span></div>${h.route&&S.any?`<div><span>${esc(h.route)}</span></div>`:''}`}
+       :`<div class="big"><span>RM ${MONEY(h.v)}</span><span>${S.data&&S.data.kind?'for this cargo':'per '+esc(String(h.uom||'unit').toLowerCase())}</span></div>${h.fee?`<div class="t">${esc(h.fee.length>80?h.fee.slice(0,79)+'…':h.fee)}</div>`:''}${h.route?`<div class="t">${esc(h.route)}</div>`:''}`}
    <div class="hint">${h.now?'This job’s quote — click for the details':'Click for the details'}</div>`}
 /** where a point can be opened: the job it was quoted in, the invoice's review, or the invoice in Journey (a new tab) */
 function linksOf(h){const out=[];const id=String(h.id||'');
@@ -802,6 +839,7 @@ function linksOf(h){const out=[];const id=String(h.id||'');
   if(m&&m[1]!==doc().id)out.push({href:'index.html#open=quotation:'+m[1]+(m[2]?'&fee='+m[2]:'')+(m[2]&&m[3]?'&sup='+m[3]:''),title:`Open ${h.ref||'the job'} in a new tab, at this fee${h.s?' ('+h.s+')':''}`});
   else if(m&&m[2])out.push({fee:m[2],sup:m[3]||'',title:'Show this fee in the worksheet of this job'});
   else if(h.now&&S.row){const n=normSup(h.sup||h.s);const own=sups().find(x=>x.id===h.k)||sups().find(x=>normSup(x.name)===n);out.push({fee:S.row,sup:own?own.id:'',title:'Show this fee in the worksheet of this job'})}
+  m=/^D([a-f0-9-]{36}):/i.exec(id);if(m)return [{href:'index.html#open=quote:'+m[1],title:'Open this quotation in Quote Data, in a new tab'}];
   m=/^R([a-f0-9-]{36}):/i.exec(id);if(m)out.push({href:'index.html#open=verification:'+m[1],title:'Open the invoice check in a new tab'});
   if(h.inv&&h.ref&&!m)out.push({href:'index.html?journeyInvoice='+encodeURIComponent(h.ref),title:'Show the invoice in Journey, in a new tab'});
   return out}
@@ -817,7 +855,7 @@ function popHtml(h,plot){const rows=[];const u=String(h.uom||'unit').toLowerCase
     // 1C76: how it compares, in figures — this job's rate against it, the typical rate for the distance
     if(h.now)cmp.push(cmpCell('vs the fair price',h.v,h.fair,''),cmpCell('per km vs typical',h.perKm,h.typ,''));
     else cmp.push(cmpCell('This job vs this (per km)',h.nowPerKm,h.perKm,''),cmpCell('vs typical (per km)',h.perKm,h.typ,''))}
-  else{fig=`<div class="ja-pop-fig"><small>Per ${esc(u)}</small><b>RM ${MONEY(h.v)}</b>${h.qty>1&&h.net>0?`<span>Billed ${fmtQty(h.qty)} × ${MONEY(h.v)} = RM ${MONEY(h.net)}</span>`:''}</div>`;
+  else{fig=`<div class="ja-pop-fig"><small>${S.data&&S.data.kind?'For this job’s cargo':'Per '+esc(u)}</small><b>RM ${MONEY(h.v)}</b>${h.qty>1&&h.net>0?`<span>${h.inv?'Billed':'Quoted'} ${fmtQty(h.qty)} × ${MONEY(h.v)} = RM ${MONEY(h.net)}</span>`:''}</div>`;
     if(h.now){cmp.push(cmpCell('vs median before',h.v,h.med,''),cmpCell('vs its last quote',h.v,h.lastQ&&h.lastQ.v,h.lastQ?fmtDate(h.lastQ.date):''),cmpCell('vs its last invoice',h.v,h.lastI&&h.lastI.v,h.lastI?fmtDate(h.lastI.date):''))}
     else{cmp.push(cmpCell('This job vs this',h.nowV,h.v,''),cmpCell('vs median before',h.v,h.med,''),cmpCell(`vs its ${h.prevInv?'invoice':'quote'} before`,h.v,h.prevV,h.prevDate?fmtDate(h.prevDate):''))}}
   if(h.now&&h.fair>0&&km){rows.push(['Fair price',`RM ${MONEY(h.fair)} <small class="in">· ${MONEY(h.typ)} / km</small>`]);
@@ -826,7 +864,8 @@ function popHtml(h,plot){const rows=[];const u=String(h.uom||'unit').toLowerCase
   // an invoice from AI Verification carries the job it was checked against (J-75), not a project number
   if(h.project)rows.push([/^R[a-f0-9-]{36}:/i.test(String(h.id||''))?'Job':'Project',esc(h.project)]);
   if(h.eq)rows.push([km?'Lorry':'Equipment',esc(h.eq)]);
-  if(h.fee&&row&&normFee(h.fee)!==normFee(feeName(row)))rows.push(['Written as',esc(h.fee)]);
+  if(h.fee)rows.push([S.data&&S.data.kind&&!km?'Fees in it':'Written as',esc(h.fee)]);   // 1D45: always, so that it is seen to be this fee
+  if((h.usedIn||[]).length)rows.push(['Taken by',esc(h.usedIn.map(jref).join(', '))]);
   // where it came from — not when the header says it already ("QUOTE · J-74"); a quote the job chose says so
   let from=h.label||(km?h.source:'');
   if(from&&h.ref&&/^(?:Quotation|Job)\b/i.test(from)&&from.includes(h.ref))from=/·\s*selected/i.test(from)?`Chosen in ${h.ref}`:'';
@@ -910,12 +949,15 @@ function onClick(e){const b=e.target.closest('button,tr[data-ja-row]');if(!b||b.
   if(b.dataset.jaGroup){S.group=b.dataset.jaGroup==='svc'?'svc':'job';S.kindErr=false;try{localStorage.setItem('bm_ja_group',S.group)}catch(_){}paintLeft();return}   // 1C73
   if(b.dataset.jaPeriod){S.period=b.dataset.jaPeriod;S.sel=null;try{localStorage.setItem('bm_ja_period',S.period)}catch(_){}paintRight();return}
   if(b.dataset.jaKind){S.kind=b.dataset.jaKind;S.sel=null;try{localStorage.setItem('bm_ja_kind',S.kind)}catch(_){}paintRight();return}   // 1C71: quotes · invoices · both
-  if(b.dataset.jaRoute){S.any=b.dataset.jaRoute==='any';S.sel=null;paintRight();load();return}
+  if(b.dataset.jaRoute){S.any=b.dataset.jaRoute==='any';S.sel=null;S.leftOpen=false;paintRight();load();return}
+  if(b.dataset.jaSize!==undefined){S.size=b.dataset.jaSize;S.sel=null;load();return}   // 1D45
+  if(b.dataset.ja==='left'){S.leftOpen=!S.leftOpen;S.sel=null;paintRight();document.querySelector('#jaPage .ja-right [data-ja="left"]')?.focus({preventScroll:true});return}
   if(b.hasAttribute('data-ja-now')){S.show.now=!S.show.now;S.sel=null;paintRight();return}
-  if(b.dataset.jaSup){const k=b.dataset.jaSup;if(k==='~other')S.others=!S.others;else if(k==='~kmother')S.kmOthers=!S.kmOthers;else S.hide.has(k)?S.hide.delete(k):S.hide.add(k);S.sel=null;paintRight();return}}
+  if(b.dataset.jaSup){const k=b.dataset.jaSup;if(k==='~other'){const x=series();S.others=!othersOn(x.mine,x.other)}else if(k==='~kmother')S.kmOthers=!S.kmOthers;else S.hide.has(k)?S.hide.delete(k):S.hide.add(k);S.sel=null;paintRight();return}}
 function onInput(e){const t=e.target;
   if(t.matches('[data-ja-rate]')){if(e.type==='input')typed(t);return}
   if(t.matches('[data-ja-qty]')){const v=Number(t.value);if(v>0&&v!==S.qty){S.qty=v;paintLeft();paintRight()}return}   // the change on blur repeats the input: no redraw under the next click
+  if(t.matches('[data-ja-part]')){if(e.type==='change'){S.part=t.value;S.size='';S.sel=null;S.leftOpen=false;paintRight();ensure();document.querySelector('#jaPage [data-ja-part]')?.focus({preventScroll:true})}return}   // 1D45
   if(t.matches('[data-ja-show]')&&e.type==='change'){S.show[t.dataset.jaShow]=t.checked;S.sel=null;paintRight()}}
 
 document.addEventListener('keydown',e=>{if(S.open&&e.key==='Escape'&&!document.getElementById('jaPage')?.contains(document.activeElement)){e.preventDefault();

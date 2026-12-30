@@ -166,7 +166,7 @@ def container(text):
 
 
 _GENERIC = {'', 'UNIT', 'UNITS', 'UN', 'EA', 'EACH', 'PCS', 'PC', 'NO', 'NOS', 'LOT', 'LS', 'LUMPSUM'}
-_PER_SHIPMENT = {'SHIPMENT', 'BL', 'SET', 'JOB', 'CONSIGNMENT', 'DOC', 'DOCUMENT', 'DECLARATION', 'ENTRY', 'K1', 'K2', 'K8'}
+_PER_SHIPMENT = {'SHIPMENT', 'SHIP', 'SHP', 'SHPT', 'BOL', 'HBL', 'MBL', 'AWB', 'BL', 'SET', 'JOB', 'CONSIGNMENT', 'DOC', 'DOCUMENT', 'DECLARATION', 'ENTRY', 'K1', 'K2', 'K8'}
 
 
 def unit(uom, fee, box=''):
@@ -174,7 +174,7 @@ def unit(uom, fee, box=''):
     raw = re.sub(r'[^A-Z0-9/]', '', str(uom or '').upper().replace('³', '3'))
     if container(uom) and re.fullmatch(r"(?:20|40|45)(?:FT)?(?:GP|HC|HQ|DC|DV|FR|OT|RF)?(?:DG)?|FR|OT", raw):
         return 'CONTAINER'
-    if raw in ('CONTAINER', 'CONTAINERS', 'CONTR', 'CNTR', 'BOX', 'TEU', 'FEU', 'PERCONTAINER', 'PERCNTR', 'CTNR'):
+    if raw in ('CONTAINER', 'CONTAINERS', 'CONT', 'CONTS', 'CONTR', 'CNTR', 'CNTRS', 'BOX', 'TEU', 'FEU', 'PERCONTAINER', 'PERCNTR', 'PERCONT', 'CTNR'):      # 1D45: Quote Data writes CONT
         return 'CONTAINER'
     types = set(fee.types or ())
     if raw in _GENERIC:

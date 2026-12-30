@@ -2684,8 +2684,9 @@
 "rx": "van",
 "rate": 220,
 "unit": "TRIP",
-"cond": ""
-}
+"cond": "",
+    "alt": null
+   }
 ]
 },
 {

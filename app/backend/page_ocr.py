@@ -460,7 +460,7 @@ def _wiped(pic, keep):
     return page_zeros.wipe(pic, keep['zeros'])
 
 
-def coloured(img):
+def coloured(img, few=False):
     """Marker, stamps or handwriting in colour on the page."""
     if img.mode != 'RGB':
         return False
@@ -468,15 +468,126 @@ def coloured(img):
     _, sat, val = s.split()
     from PIL import ImageChops
     m = ImageChops.multiply(sat.point(lambda v: 255 if v > 70 else 0), val.point(lambda v: 255 if v > 60 else 0))
-    return m.histogram()[255] >= .002 * s.width * s.height
+    return m.histogram()[255] >= .002 * s.width * s.height or not few and _over_print(img) is not None
+
+
+def _tints(img):
+    """(the lightest, the darkest of the three colours of every point, the tint of the paper itself)"""
+    from PIL import ImageChops
+    r, g, b = img.split()
+    top, low = ImageChops.lighter(ImageChops.lighter(r, g), b), ImageChops.darker(ImageChops.darker(r, g), b)
+    h = ImageChops.subtract(top, low).histogram()
+    return top, low, max(range(90), key=lambda v: h[v])
+
+
+def _over_print(img):
+    """1D45 · where a small stamp or a stroke of a pen, in colour, lies over the black print or round it (a coloured word in a line of its own does not):
+    a picture of these points, smaller than the page; None when there is none."""
+    return _marked(img)[0]
+
+
+def _marked(img):
+    """(these points, those of them that are the dark line of a pen or a stamp and not the light stripe of a marker, every point with some colour)"""
+    seen = getattr(img, 'info', {}).get('bm_over_print')                      # (asked for more than once while a page is read)
+    if seen and seen[0] == id(img):
+        return seen[1]
+    img.info['bm_over_print'] = (id(img), _over_print_of(img))
+    return img.info['bm_over_print'][1]
+
+
+def _over_print_of(img):
+    from PIL import Image, ImageChops, ImageFilter
+    k = max(1, round(img.width / 700))
+    s = img.reduce(k) if k > 1 else img
+    top, low, paper = _tints(s)
+    t2, l2, _ = _tints(s.filter(ImageFilter.BoxBlur(1)))                      # (the red and blue edges a scanner gives a black letter come to grey)
+    ink = ImageChops.multiply(ImageChops.multiply(ImageChops.subtract(top, low).point(lambda v: 255 if v > 38 + paper else 0), ImageChops.subtract(t2, l2).point(lambda v: 255 if v > 20 + paper else 0)),
+                              top.point(lambda v: 255 if v > 90 else 0))
+    n = ink.histogram()[255]
+    if not 40 <= n <= .04 * s.width * s.height:
+        return None, None, None
+    ground = s.convert('L').reduce(8).filter(fast_filter.MaxFilter(5)).resize(s.size, Image.BILINEAR)
+    black = ImageChops.multiply(ImageChops.subtract(ground, top).point(lambda v: 255 if v > 55 else 0), ImageChops.invert(ink))      # dark against the paper beside it
+    marks = _strokes(ink.filter(fast_filter.MaxFilter(5)))
+    if len(marks) > 900:
+        return None, None, None
+    inside = lambda b: black.crop((b[0] + 2, b[1] + 2, b[2] - 2, b[3] - 2)).histogram()[255] if b[2] - b[0] > 5 and b[3] - b[1] > 5 else 0      # noqa: E731
+    mine = [m for m in marks if inside(m[0]) >= 14]                           # black print inside a ring, under a line, in the frame of a stamp
+    if not mine:
+        return None, None, None
+    rest, grown = [m for m in marks if not any(m is q for q in mine)], True
+    while grown:                                                              # … and the rest of the same mark: the words of the stamp
+        close = [m for m in rest if any(m[0][0] < q[0][2] + 8 and q[0][0] < m[0][2] + 8 and m[0][1] < q[0][3] + 8 and q[0][1] < m[0][3] + 8 for q in mine)]
+        grown, mine, rest = bool(close), mine + close, [m for m in rest if not any(m is q for q in close)]
+    out = bytearray(s.width * s.height)
+    for _, runs in mine:
+        for a, b in runs:
+            out[a:b] = b'\xff' * (b - a)
+    m = ImageChops.multiply(Image.frombytes('L', s.size, bytes(out)), ink)
+    if m.histogram()[255] < 30:
+        return None, None, None
+    return m, ImageChops.multiply(m, ImageChops.subtract(ground, s.convert('L')).point(lambda v: 255 if v > 55 else 0)), ImageChops.subtract(top, low).point(lambda v: 255 if v > 14 + paper else 0)
+
+
+def _strokes(m):
+    """[((x0, y0, x1, y1), [(from, to), …] in the bytes of the picture)] of the parts of a black and white picture that hang together."""
+    w, home, prev, runs = m.width, [], [], []
+
+    def root(i):
+        while home[i] != i:
+            i = home[i]
+        return i
+    for r in re.finditer(rb'\xff+', m.tobytes()):
+        a, b = r.span()
+        while a < b:                                                          # (a run does not go on in the next row)
+            e = min(b, (a // w + 1) * w)
+            runs.append((a, e))
+            a = e
+    row, at = [], -1
+    for i, (a, b) in enumerate(runs):
+        home.append(i)
+        y, x0, x1 = a // w, a % w, a % w + b - a
+        if y != at:
+            prev, row, at = (row if y == at + 1 else []), [], y
+        for j, u0, u1 in prev:
+            if u0 <= x1 and x0 <= u1:
+                p, q = root(i), root(j)
+                if p != q:
+                    home[max(p, q)] = min(p, q)
+        row.append((i, x0, x1))
+    parts = {}
+    for i, (a, b) in enumerate(runs):
+        r = root(i)
+        home[i] = r
+        parts.setdefault(r, []).append((a, b))
+    return [((min(a % w for a, _ in q), q[0][0] // w, max(a % w + b - a for a, b in q), q[-1][0] // w + 1), q) for q in parts.values()]
+
+
+def _pen_off(img):
+    """The page without them: what is black under a stroke stays."""
+    from PIL import Image, ImageChops
+    m = _over_print(img)
+    if m is None:
+        return None
+    region = m.filter(fast_filter.MaxFilter(5)).resize(img.size, Image.NEAREST)
+    top, low, paper = _tints(img)
+    tint = ImageChops.subtract(top, low)
+    ink = ImageChops.multiply(tint.point(lambda v: 255 if v > 26 + paper else 0), top.point(lambda v: 255 if v > 112 else 0))
+    edge = ImageChops.multiply(ImageChops.multiply(tint.point(lambda v: 255 if v > 8 + paper else 0), top.point(lambda v: 255 if v > 92 else 0)), ink.filter(fast_filter.MaxFilter(5)))      # (paler at its edges, in the shade nearly grey)
+    ink = ImageChops.lighter(ImageChops.lighter(ink, edge), top.point(lambda v: 255 if v > 150 else 0))
+    # the paper around a stroke is as light as it is there: no white spots on a photo in the shade
+    ground = img.convert('L').reduce(8).filter(fast_filter.MaxFilter(9)).resize(img.size, Image.BILINEAR)
+    return Image.composite(Image.composite(ground, top, ink), img.convert('L'), region)
 
 
 def inkless(img):
     """The page with stamps, signatures and marker in colour taken out (the black print under them stays), or None when there are none —
     or when the page itself is printed in colour. A coloured band (a table's heading) is no ink: its white letters are needed."""
     from PIL import Image, ImageChops, ImageFilter
-    if img.mode != 'RGB' or not coloured(img):
+    if img.mode != 'RGB':
         return None
+    if not coloured(img, True):
+        return _pen_off(img)
     # looked for at a third of the size: the coloured edges a scanner or a screen gives every black letter are red on one side and
     # blue on the other, and come to grey there; the ink of a stamp stays coloured
     third = img.reduce(3)
@@ -640,16 +751,100 @@ def page_words(img, page_width=595.0, width=None, most=3, seconds=60.0):
         words, unsure = _closer(_wiped(_focus(_grey(img, width or WIDTH, bool(width))), keep), words, unsure, page_width, m, odd)
     if same:
         unsure = _same_print(words, unsure, same)
+
+    def whole():
+        if 'the page' not in keep:
+            keep['the page'] = _grey(img, width or WIDTH, bool(width))
+        return keep['the page']
     if time.time() - t0 < seconds:
         try:
-            words = _head_again([keep.get('plain'), _grey(img, width or WIDTH, bool(width))], words, page_width, m)
+            words = _head_again([keep.get('plain'), whole()], words, page_width, m)
         except Exception:  # noqa: BLE001 — as it was read
             pass
+        try:                                                                   # 1D45: the cells of a haulier's list that no reading had right
+            import lorry_look
+            words, unsure = lorry_look.again(words, unsure, lambda: (keep.get('plain'), whole()), page_width, m, time.time() + max(3.5, min(6.0, room + 2.0 - (time.time() - t0))))
+        except Exception:  # noqa: BLE001 — as it was read
+            pass
+    try:
+        unsure = _crossed_out(img, words, unsure, page_width, m, whole())
+    except Exception:  # noqa: BLE001 — a help only
+        pass
     return words, unsure, len(got)
 
 
+def _lined(grey, words, page_width, slope):
+    """The figures with a line through them, whatever its colour (the crease of a folded page, too): dark without a gap over most of the figure, between the top
+    and the foot of its digits. Digits themselves are never dark over more than one of them."""
+    from PIL import Image, ImageChops
+    paper, ink = _paper(grey)
+    k, limit = grey.width / page_width, paper - .3 * (paper - ink)
+    tall = sorted(w[3] - w[1] for w in words)
+    tall = min(14.0, tall[len(tall) // 2]) if tall else 8.0
+    out = []
+    for w in words:
+        if not re.search(r'\d[\d,.]*\d', w[4]) or w[2] - w[0] < 11:
+            continue
+        h, wide = max(.8 * tall, min(1.5 * tall, w[3] - w[1])), w[2] - w[0]
+        y = (w[1] + w[3]) / 2 + slope * (w[0] + w[2]) / 2
+        x0 = w[0] + _figure_at(w, h, wide)
+        box = tuple(int(round(v * k)) for v in (x0 - .12 * h, y - .36 * h, w[2] + .12 * h, y + .36 * h))
+        if box[2] - box[0] < 12 or box[3] - box[1] < 6 or box[0] < 0 or box[2] > grey.width:
+            continue
+        c = grey.crop(box).point(lambda v: 255 if v < limit else 0)
+        c = ImageChops.lighter(c, ImageChops.offset(c, 0, 1))                  # (a thin line leans a little)
+        need = int(max(.74 * (w[2] - x0), min(2.2 * h, .9 * (w[2] - x0))) * k)
+        run = re.compile(rb'\xff{%d}' % need)
+        for s in (0, .02, -.02, .04, -.04, .065, -.065):
+            t = slope + s
+            b = c.transform(c.size, Image.AFFINE, (1, 0, 0, t, 1, -t * c.width / 2)).tobytes()
+            if any(run.search(b, i * c.width, (i + 1) * c.width) for i in range(1, c.height - 1)):
+                out.append(w)
+                break
+    return out
+
+
+def _figure_at(w, h, wide):
+    """How far into a word its figure begins: "RM905.00", or a box that takes in the RM its text does not have."""
+    cur = re.match(r'(?i)(?:RM|MYR)\W?(?=\d)', w[4])
+    return wide * 1.35 * cur.end() / len(w[4]) if cur else wide - .7 * h * len(w[4]) if wide > .9 * h * len(w[4]) else 0
+
+
+def _crossed_out(img, words, unsure, page_width, slope, grey=None):
+    """1D45 · a figure with a stroke of a pen (or a stamp), in colour, over it is one to be checked: the stroke itself was taken out before the page was read, and
+    a piece of a digit with it."""
+    from PIL import Image
+    _, mark, wash = _marked(img) if img.mode == 'RGB' and coloured(img) else (None, None, None)
+    out = list(unsure)
+    for w in _lined(grey, words, page_width, slope) if grey is not None else ():
+        if not any(u[0] == w[4] and abs(u[2] - w[0]) < 4 and abs(u[3] - w[1]) < w[3] - w[1] for u in out):
+            out.append((w[4], {w[4]: 1.0}, w[0], w[1], w[2], w[3]))
+    if mark is None:
+        return out
+    k = mark.width / page_width
+    tall = sorted(w[3] - w[1] for w in words)
+    tall = min(14.0, tall[len(tall) // 2]) if tall else 8.0
+    for w in words:
+        if not re.search(r'\d[\d,.]*\d', w[4]) or w[2] - w[0] < 8:
+            continue
+        h, wide, y = max(tall, w[3] - w[1]), w[2] - w[0], (w[1] + w[3]) / 2 + slope * (w[0] + w[2]) / 2
+        box = tuple(int(round(v * k)) for v in (w[0] + max(.08 * wide, _figure_at(w, h, wide)), y - .58 * h, w[2] - .08 * wide, y + .58 * h))      # (the line can begin at the figure)
+        if box[2] - box[0] < 6 or box[3] - box[1] < 2:
+            continue
+        c = mark.crop(box)
+        if wash.crop(box).histogram()[255] > .5 * c.width * c.height:          # a marker's stripe: nothing is crossed out
+            continue
+        c = [i for i, v in enumerate(c.resize((c.width, 1), Image.BOX).tobytes()) if v]
+        gap = max(3.0, .85 * h * k)                                            # (no colour where the stroke runs over a black one)
+        through = len(c) >= .4 * (box[2] - box[0]) and c[0] <= gap and box[2] - box[0] - c[-1] <= gap + 1 and all(b - a <= gap for a, b in zip(c, c[1:]))
+        core = mark.crop((box[0], int(round((y - .36 * h) * k)), box[2], int(round((y + .36 * h) * k))))
+        if (through or core.histogram()[255] >= max(5, .035 * core.width * core.height)) and not any(u[0] == w[4] and abs(u[2] - w[0]) < 4 and abs(u[3] - w[1]) < h for u in out):
+            out.append((w[4], {w[4]: 1.0}, w[0], w[1], w[2], w[3]))
+    return out
+
+
 _ASKS = re.compile(r'(?i)(?<![A-Za-z])(?:(?:quotation|quote|qtn|our\s+ref(?:erence)?|ref(?:erence)?)(?![A-Za-z])(?:\s*(?:n[o0]|number|ref|#)(?![A-Za-z])\.?)?|d[ao]te[d]?(?![A-Za-z]))')
-_REF = re.compile(r'(?<![A-Za-z0-9/-])(?:[A-Z]{1,6}[-/]?(?:[A-Z0-9]+[-/_])*\d{3,}[A-Z0-9/_-]*|\d{4,}(?:[-/][A-Z0-9]+)*)(?![A-Za-z0-9])')
+_REF = re.compile(r'(?<![A-Za-z0-9/-])(?:[A-Z]{1,6}[-/]?(?:[A-Z0-9]+[-/_])*[A-Z]{0,3}\d{3,}[A-Z0-9/_-]*|\d{4,}(?:[-/][A-Z0-9]+)*)(?![A-Za-z0-9])')
 
 
 def _now(day):
@@ -660,6 +855,18 @@ def _now(day):
     except ValueError:
         return False
     return -400 <= (d - datetime.date.today()).days <= 62
+
+
+def _middle(values):
+    """1D45 · "OLT26-M027", "OLT26-m027", "OLT26-lM027", "OLT26-Mo027": the reading all the others are nearest to, when it was seen twice and none of them is more
+    than two letters away; else ''."""
+    from collections import Counter
+    n = Counter(v.upper() for v in values)
+    if not n:
+        return ''
+    far = {a: sum(_distance(a, b, 6) * k for b, k in n.items()) for a in n}
+    best = min(n, key=lambda a: (far[a], -n[a]))
+    return best if n[best] >= 2 and all(_distance(best, b, 6) <= 2 for b in n) and all(far[a] > far[best] for a in n if a != best) else ''
 
 
 def _head_again(pics, words, page_width, slope):
@@ -724,6 +931,8 @@ def _head_again(pics, words, page_width, slope):
                         v = (d, re.sub(r'^\W+', '', t).strip()) if _now(d) else None
                     else:
                         r = list(_REF.finditer(re.sub(r'(?<=[a-z])(?=[A-Z]{1,6}[-/]?\d)', ' ', t)))
+                        whole = re.search(r'(?<![A-Za-z0-9/-])[A-Z]{1,6}\d{0,6}[-/](?:[A-Za-z0-9]+[-/_])*[A-Za-z]{0,4}\d{2,}(?![A-Za-z0-9/-])', t)      # "OLT26-lM027" is one number, not its end
+                        r = [whole] if whole and (not r or r[-1].start() >= whole.start()) else r
                         v = (r[-1].group(0), r[-1].group(0)) if r and not Q.iso_date(r[-1].group(0)) else None
                     if v:
                         said.append(v)
@@ -731,9 +940,10 @@ def _head_again(pics, words, page_width, slope):
                 continue
             tally = Counter(v[0] for v in said).most_common(2)
             best, n = tally[0]
-            if n < 2 or len(tally) > 1 and n < 2 * tally[1][1]:
+            near = _middle([v[0] for v in said]) if kind == 'no' and (n < 2 or len(tally) > 1 and n < 2 * tally[1][1]) else ''
+            if not near and (n < 2 or len(tally) > 1 and n < 2 * tally[1][1]):
                 continue
-            value = next(v[1] for v in said if v[0] == best)
+            value = near or next(v[1] for v in said if v[0] == best)
             label = m.group(0).strip() + ' :'
             new, x = [], mine[0][0]
             for t in (label + ' ' + value).split(' '):
