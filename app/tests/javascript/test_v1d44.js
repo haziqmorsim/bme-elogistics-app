@@ -41,7 +41,7 @@ check('one load: its total', priceOf({ mode: 'FCL', lines: [box('Ocean freight',
 const Q = read('quote_records.js');
 check('the same file is not read again', /const sha0 = file\.bmAgain \? '' : await shaOf\(\), here = sha0 && S\.list\.find/.test(Q) && Q.indexOf('if (here) return { known: here.id') < Q.indexOf("ai = await post('/api/quote-records/read')"));
 check('asked when it is saved, here and on the server', /askSame\(f, sameAs\(f\)/.test(Q) && Q.includes('askSame: true') && Q.includes('e.data.same'));
-check('“Replace Q…” always replaces that one', /old = f\.replaceOf && !c\.some/.test(Q));
+check('“Replace Q…” always replaces that one', /old = f\.replaceOf && !inSwap\.has\(f\.replaceOf\) && !c\.some/.test(Q));
 check('both pages load the new files', ['quote_same.js', 'project_no.js'].every(f => read('request_view.js').includes("'" + f + "'") && read('quotation_workbench.html').includes(f)));
 check('the fields offer the project numbers', /BMProject\.attach\(pin\)/.test(read('quotation_workbench.js')) && /PJ\(\)\.attach\(i/.test(Q) && /data-pj/.test(read('price_requests.js')));
 check('English only', !['quote_same.js', 'project_no.js'].some(f => /[\u3400-\u9fff]/.test(read(f))));

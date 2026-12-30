@@ -4064,6 +4064,21 @@ function viaSync(d){const V=window.BMJobStops;if(!V||!d)return 0;const tax=(sp,b
 function viaPaint(){const box=$('#jobVia');if(!box||!window.BMJobStops||!doc)return;const local=jobDir(doc.meta)==='Local',L=Array.isArray(doc.meta.via)?doc.meta.via:[];box.hidden=!local||!L.length&&cantEdit();if(box.hidden)return;
  BMJobStops.edit(box,()=>doc.meta.via||[],(L,done)=>{if(cantEdit())return;doc.meta.via=L;if(!done){changed();return}
   const go=()=>{if(!doc||cantEdit())return;const n=viaSync(doc);if(n){renderSections();renderTotals()}changed()},LP=window.BMJobLorryPick;LP&&LP.load?LP.load().then(go,go):go()},i=>wireStop(i,()=>({project:doc.meta.project,origin:doc.meta.origin,destination:doc.meta.destination,via:doc.meta.via})),esc,()=>cantEdit()||window.BM_QUOTATION_CAN_EDIT===false)}
+/* 1D56 (asked) · a job made before the lorries were known by their kind has "Lorry" and "Platform 30T, 45ft" on two rows for the same lorry: said above the table, one click makes
+   them one. Only rows filled from Quote Data, and only when no haulier has a price in both */
+function lorryTwins(d){const LP=window.BMJobLorryPick,LB=window.BMLorryBoard;if(!d||!LP||!LB||!LP.records||jobDir(d.meta)!=='Local')return [];const t=v=>String(v||'').replace(/\s+/g,' ').trim(),rows=[],ids=new Set();
+ for(const s of d.sections)for(const r of s.rows){if(r.stop)continue;const Q=Object.entries(r.bids||{}).filter(([,b])=>b&&b.quote&&b.quote.src==='qr'&&b.quote.id&&!b.notApplicable&&String(b.rate??'').trim());if(!Q.length)continue;rows.push({s,r,Q});for(const [,b] of Q)ids.add(b.quote.id)}
+ if(!rows.length)return [];const recs=LP.records().filter(x=>ids.has(x.id)&&(x.mode==='Land'||!x.mode));if(!recs.length)return [];const B=LB.build(recs.map(r=>({r})),{normSup:LP.normSup}),at=new Map();
+ for(const b of B.rows)for(const c0 of Object.values(b.cells))for(const c of [c0,...(c0.more||[])]){const k=LP.paperId(c.r.id)+'|'+t(c.l.type);at.set(k,at.has(k)&&at.get(k)!==b?null:b)}
+ const by=new Map();for(const x of rows){const K=new Set(x.Q.map(([,b])=>at.get(b.quote.id+'|'+t(b.quote.vehicle))));const b=K.size===1?[...K][0]:null;if(!b||!b.w.load)continue;if(!by.has(b))by.set(b,[]);by.get(b).push(x)}
+ const out=[];for(const [b,L] of by){const S=L.flatMap(x=>x.Q.map(([sid])=>sid)),name=x=>t(String(x.r.name||'').split('\n')[0]);if(new Set(S).size!==S.length)continue;if(L.length>1||/^lorry(?:, size not written)?$/i.test(name(L[0]))&&b.name!==name(L[0]))out.push({name:b.name,L,was:L.map(name)})}
+ return out}
+function lorryTwinsPaint(){const el=$('#qxTwins');if(!el)return;const T=cantEdit()?[]:lorryTwins(doc);el.hidden=!T.length;el.innerHTML=T.map((x,i)=>`<div><p>${x.L.length>1?`<b>${x.was.map(v=>'\u201c'+esc(v)+'\u201d').join(' and ')} are the same lorry.</b> It is a ${esc(x.name)}.`:`<b>\u201c${esc(x.was[0])}\u201d is a ${esc(x.name)}.</b>`}</p><button type="button" data-twins="${i}">${x.L.length>1?'Put them on one row':'Change the name'}</button></div>`).join('')}
+document.addEventListener('click',e=>{const b=e.target.closest?.('[data-twins]');if(!b||!doc||cantEdit())return;const x=lorryTwins(doc)[+b.dataset.twins];if(!x)return;const keep=x.L[0].r;
+ for(const o of x.L.slice(1)){for(const [sid,bid] of o.Q)keep.bids[sid]=bid;o.s.rows=o.s.rows.filter(r=>r!==o.r)}
+ keep.name=x.name;if(keep.description)keep.description=x.name;renderSections();renderTotals();changed();toast(x.L.length>1?`One row now: ${x.name}`:`Changed to ${x.name}`)});
+{const later=()=>{clearTimeout(lorryTwinsPaint._t);lorryTwinsPaint._t=setTimeout(()=>{const LP=window.BMJobLorryPick,d=doc;if(!d||jobDir(d.meta)!=='Local'||!LP||!LP.load){lorryTwinsPaint();return}LP.load().then(()=>{if(doc===d)lorryTwinsPaint()}).catch(()=>{})},500)};
+ const _rs=renderSections;renderSections=function(){const o=_rs.apply(this,arguments);later();return o};const _ms=refreshManagementStatus;refreshManagementStatus=function(){const o=_ms.apply(this,arguments);later();return o}}
 function qtGoRates(){
  setTimeout(()=>{const panel=$('#worksheetPanel');panel?.scrollIntoView({block:'start',behavior:'smooth'});const first=$$('#sectionList input[data-key="rate"]').find(i=>!i.value.trim());setTimeout(()=>{first?.focus({preventScroll:false});first?.select?.()},350);},60);
 }

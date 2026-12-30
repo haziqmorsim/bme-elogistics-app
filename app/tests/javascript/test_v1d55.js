@@ -42,6 +42,9 @@ eq(V.way('Boilermech, Subang', [{ kind: 'pick', place: 'Alpha Works, Kapar' }], 
 const read = f => fs.readFileSync(W + f, 'utf8'), wb = read('quotation_workbench.js'), qr = read('quote_records.js'), html = read('quotation_workbench.html');
 ok(/quote_swap\.js/.test(read('request_view.js')) && /job_stops\.js/.test(html) && /id="jobVia"/.test(html) && /id="pickSupplier"/.test(html)); ok(/supersede: picks/.test(qr) && /\/undelete`/.test(qr) && /\/putback`/.test(qr) && /quote-records\/deleted/.test(qr));
 ok(/pickedSupplierId/.test(wb) && /Choose the supplier first, then send it to the manager/.test(wb)); ok(/if\(\(d\.meta\.via\|\|\[\]\)\.length\)viaSync\(d\)/.test(wb), 'a row for a stop without a quotation too');
+// 1D56: the old quotation can be looked at from every place that asks to replace it; the lorry quotation replaced from its own page is ticked price by price too
+ok((qr.match(/data-qpeek=/g) || []).length >= 3 && (qr.match(/peekBtn\(x/g) || []).length >= 4 && /id = 'qrPeek'/.test(qr)); ok(/const own = f\.replaceOf && S\.list\.filter/.test(qr) && /whole = g => g\.x\.id === f\.replaceOf && SW\(\)\.empty/.test(qr));
+ok(/id="qxTwins"/.test(html) && /function lorryTwins\(d\)/.test(wb) && /if\(new Set\(S\)\.size!==S\.length\)continue/.test(wb), 'two rows of one lorry are made one only when no haulier has a price in both');
 for (const f of ['quote_swap.js', 'job_stops.js', 'lorry_board.js', 'local_quotes.js', 'quote_records.js']) ok(!/[\u3400-\u9fff]/.test(read(f)), f + ' English only');
 { const G = S.of(neu([L('Low loader 30T,45ft', 3150), L('Tipper 10T', 900)]), [old], key, 'PB0958'); ok(/ 1 price is new\.$/.test(S.say(G[0], null, rm)), 'a price it never had is said as new'); }
 console.log(`V1D55 TESTS: ${n} passed`);
