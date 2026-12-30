@@ -3738,6 +3738,10 @@ class Handler(SimpleHTTPRequestHandler):
                 if bm:
                     if not access.allowed(user,'quotedata','edit'):return self.respond(403,{'error':'Quote Data Edit access required'})
                     return self.respond(200,{'record':quote_records.undelete(bm.group(1),user) if bm.group(2)=='undelete' else quote_records.put_back(bm.group(1),req.get('at'),req.get('rev'),user)})
+                fm=re.fullmatch(r'/api/quote-records/([a-fA-F0-9-]{36})/deletefee',url)   # 1D57: one fee, or some, out of a quotation
+                if fm:
+                    if not access.allowed(user,'quotedata','edit'):return self.respond(403,{'error':'Quote Data Edit access required'})
+                    return self.respond(200,{'record':quote_records.drop_fees(fm.group(1),req.get('at') if isinstance(req.get('at'),list) else [req.get('at')],req.get('rev'),user)})
                 dm=re.fullmatch(r'/api/quote-records/([a-fA-F0-9-]{36})/delete',url)   # 1C85: deleted for good (edit access)
                 if dm:   # a manager, the COO or an administrator only
                     if str((user or {}).get('role') or '').lower() not in ('admin','manager','coo'):return self.respond(403,{'error':'Only a manager, the COO or an administrator can delete a quote record'})

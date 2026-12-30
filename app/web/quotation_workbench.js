@@ -4242,11 +4242,25 @@ $('#sectionList').addEventListener('input',e=>{const el=e.target;if(el.dataset?.
 {const _rs=renderSections;renderSections=function(){_rs();try{qxServicesRender();qxQuoteMarks();updateGrandTotals()}catch(err){console.warn(err)}}}
 /* 1C83 · the number of trips: the fees billed per trip follow it — a lorry rate from the quotes takes trips × its
    lorries, any other per-trip fee that had the old number of trips takes the new one */
-function qxTripsFollow(before){if(!doc||cantEdit())return 0;const o=parseInt(before||'',10),n=parseInt(String(doc.meta.trips||'').replace(/[^\d]/g,''),10);if(!(n>0)||o===n)return 0;let k=0;
+/* 1D57 · an SST filled in from a quotation is an amount: when the QTY or the rate under it changes (more trips), it has to go along. By the SST of each price as its quotation says it;
+   for a job made before that was kept, only when the amount is one percentage of everything (6% or 8%). An SST typed by hand on other sums is left alone */
+function sstFollow(d,go){const snap=()=>new Map(d.suppliers.map(s=>[s.id,d.sections.flatMap(x=>x.rows).map(r=>{const b=r.bids?.[s.id];return b&&!b.notApplicable?[r.id,(amount(b.rate)||0)*(amount(b.qty)||0)*(amount(b.fx)||1),b.quote&&b.quote.src==='qr'?b.quote.sst:undefined,!!b.quote]:null}).filter(x=>x&&x[1])]));
+ const was=snap(),out=go(),now=snap();
+ for(const s of d.suppliers){const had=amount(s.sstAmount);if(!String(s.sstAmount??'').trim()||!(had>0))continue;const A=was.get(s.id)||[],B=new Map((now.get(s.id)||[]).map(x=>[x[0],x])),net=A.reduce((n,x)=>n+x[1],0),known=A.every(x=>x[2]!=null),said=A.reduce((n,x)=>n+x[1]*(Number(x[2])||0)/100,0);
+  let next=null;if(known&&Math.abs(said-had)<.05)next=[...B.values()].reduce((n,x)=>n+x[1]*(Number(x[2])||0)/100,0);
+  else{const p=net>0?had/net*100:0,flat=[6,8].find(v=>Math.abs(net*v/100-had)<.02);if(flat&&A.some(x=>x[3]))next=[...B.values()].reduce((n,x)=>n+x[1]*flat/100,0)}
+  if(next!=null&&Math.abs(next-had)>.004){s.sstAmount=String(Math.round(next*100+1e-6)/100);if(String(s.sstCalcBase||'').trim())s.sstCalcBase=String(Math.round([...B.values()].reduce((n,x)=>n+x[1],0)*100)/100)}}
+ return out}
+/** typed by hand in a cell that came from a quotation: the SST goes along when the cell is left */
+{const cell=e=>{const t=e.target;return t.dataset&&t.dataset.bid&&/^(rate|qty)$/.test(t.dataset.key||'')?t:null};
+ $('#sectionList').addEventListener('focusin',e=>{const t=cell(e);if(t)t._was=t.value});
+ $('#sectionList').addEventListener('change',e=>{const t=cell(e);if(!t||!doc||cantEdit()||t._was===undefined||t._was===t.value)return;const f=findFee(t.dataset.bid),b=f?.row.bids?.[t.dataset.sid],s=doc.suppliers.find(x=>x.id===t.dataset.sid);if(!b||!b.quote||b.quote.src!=='qr'||!s)return;const v=b[t.dataset.key],old=s.sstAmount;b[t.dataset.key]=t._was;sstFollow({suppliers:[s],sections:doc.sections},()=>{b[t.dataset.key]=v});t._was=t.value;if(s.sstAmount!==old){renderSupplierBar();renderTotals();changed()}})}
+function qxTripsFollow(before){if(!doc||cantEdit())return 0;const o=parseInt(before||'',10),n=parseInt(String(doc.meta.trips||'').replace(/[^\d]/g,''),10);if(!(n>0)||o===n)return 0;let k=0;sstFollow(doc,()=>{
  for(const {r} of flatRows())for(const b of Object.values(r.bids||{})){if(!b||b.notApplicable||!/^(trips?|per\s*trip)$/i.test(String(b.uom||'').trim()))continue;const q=amount(String(b.qty||'').trim());
   // a lorry rate from the quotes: trips × its lorries; another per-trip fee that was the old trips (× its lorries): the new
   const want=b.quote&&b.quote.lorries>0?n*b.quote.lorries:o>0&&q>0&&Number.isInteger(q/o)?n*(q/o):null;
   if(want!=null&&String(b.qty)!==String(want)){b.qty=String(want);k++}}
+ });k+=viaSync(doc);   // the stops on the way follow too, also where no price is written yet
  if(k){renderSections();renderTotals();toast(`QTY updated on ${k} per-trip line${k>1?'s':''} — ${n} trip${n>1?'s':''}`)}return k}
 {const el=$('[data-meta="trips"]');if(el){el.addEventListener('focus',()=>{el.dataset.before=String(doc?.meta?.trips||'')});
  el.addEventListener('change',()=>{if(qxTripsFollow(el.dataset.before))changed();el.dataset.before=String(doc?.meta?.trips||'')})}}
@@ -5057,7 +5071,7 @@ function qaUseRecord(whole,quiet,load){
   else if(Number(l.qty)>0)qty=Number(l.qty);
   const inc=(Array.isArray(l.incl)?l.incl:[]).map(x=>String(x).replace(/[,;]/g,' ')).filter(Boolean);   // 1D00: what the price covers goes along ("What's in it?")
   return {description:String(l.type||'').slice(0,300)+(pc&&rate>0?` (${rate}%${OF[l.pctOf]?' '+OF[l.pctOf]:''})`:''),incl:inc,
-   rate:outRate,qty,qtyFromCargo,qtyNote,qtyFromDoc,uom,total:null,currency:pc?'MYR':cur,status,docUse:!['if','alt'].includes(status)&&!(status==='at-cost'&&rate>0),
+   rate:outRate,qty,qtyFromCargo,qtyNote,qtyFromDoc,uom,total:null,currency:pc?'MYR':cur,status,docUse:(!['if','alt'].includes(status)||typeof stopWanted==='function'&&stopWanted(l,r.lines))&&!(status==='at-cost'&&rate>0),
    section:l.from==='terms'?'From the terms':String(l.section||'').slice(0,60),family:QAE.family(l.type||''),raw:[r.recordNo,l.note,inc.length?'inclusive of: '+inc.join(', '):''].filter(Boolean).join(' · ').slice(0,300),
    warnings:[],reasons,sst:!!l.sst,recLine:l.at??i,quoted}});
  QA.fromRecord=QA.lines;
@@ -5178,6 +5192,8 @@ function qaValidUntil(text,base){const t=String(text||'').trim();if(!t)return ''
  m=/(\d{1,3})\s*(days?|weeks?|months?)/i.exec(t);if(m){const b0=qaValidUntil(base,'')||todayIso();const d=new Date(b0+'T00:00:00Z');const n=+m[1];
   if(/day/i.test(m[2]))d.setUTCDate(d.getUTCDate()+n);else if(/week/i.test(m[2]))d.setUTCDate(d.getUTCDate()+7*n);else d.setUTCMonth(d.getUTCMonth()+n);return d.toISOString().slice(0,10)}
  return ''}
+/* 1D57 · the job stops on the way: the haulier's price for a stop is ticked, when it has only one (by the size of the lorry: the sheet takes the right one itself) */
+function stopWanted(l,all){const V=window.BMJobStops;if(!V||!doc||jobDir(doc.meta)!=='Local'||l.cond!=='if')return false;const C=V.count(doc.meta.via),K=V.kinds(l.type).filter(k=>C[k]);return K.length>0&&(all||[]).filter(x=>x.cond==='if'&&V.kinds(x.type).some(k=>K.includes(k))).length===1}
 function qaApply(){
  if(!doc||qxLocked())return;
  if(QA.dupBlock)return toast('Duplicate quotation — already used in '+(QA.dupBlock.quotationNumber||'another job'));
@@ -5289,12 +5305,15 @@ function qaApply(){
   if(replace||!(had>0)){sup.sstAmount=String(sst);sup.sstPercent=String(pct);sup.sstCalcBase=String(base);sstSet=sst}
   else{const ob=amount(sup.sstCalcBase),op=amount(sup.sstPercent),same=ob!==null&&op===pct&&Math.abs(round(ob*op/100)-had)<0.011;
    sup.sstAmount=String(round(had+sst));sup.sstCalcBase=same?String(round(ob+base)):'';if(same)sup.sstPercent=String(pct);sstSet=sst}}
+ // 1D57: a Local job starts with 6% for a haulier typed by hand; a quotation that charges no SST brings none, as when the job is started from it
+ else if(fromRec&&QA.recordSst===0&&jobDir(doc.meta)==='Local'&&!String(sup.sstAmount??'').trim()&&written&&flatRows().every(({r})=>{const b=r.bids?.[sid];return !b||!String(b.rate||'').trim()||b.quote&&b.quote.src==='qr'}))sup.sstAmount='0';
  if(fxUsed&&!doc.meta.showFx){doc.meta.showFx=true;if($('#showFxColumn'))$('#showFxColumn').checked=true;}
  // 1C65: the supplier's printed validity becomes the quotation's when it has none (the earliest one is pointed out)
  try{const vm=QA.doc&&QA.doc.meta||{},vu=fromRec&&QA.record&&/^\d{4}-\d{2}-\d{2}/.test(String(QA.record.validUntil||''))?String(QA.record.validUntil).slice(0,10):qaValidUntil(vm.validity,vm.date);   // 1C87: a quote record's too
   if(vu&&vu<todayIso())setTimeout(()=>toast(`This supplier’s rates ended on ${vu} — ask them for new rates`),1600);   // 1C87: not as the job's validity
   else if(vu&&!doc.meta.validUntil){doc.meta.validUntil=vu;syncProjectInputs(doc.meta);setTimeout(()=>toast(`Validity ${vu} taken from the supplier’s quotation`),1600)}
   else if(vu&&doc.meta.validUntil&&vu<doc.meta.validUntil)setTimeout(()=>toast(`This supplier’s rates are only valid until ${vu} — earlier than the job’s ${doc.meta.validUntil}`.replace(/\d{4}-\d\d-\d\d/g,x=>fmtDay(x)||x)),1600)}catch(_){}
+ try{if((doc.meta.via||[]).length)viaSync(doc)}catch(_){}
  qaClose();renderSupplierBar();renderSections();renderTotals();scheduleSupplierFit();changed();pjqPaint();
  if($('#qaLearn').checked&&learn.length)api('/fee-aliases',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pairs:learn.slice(0,200)})}).then(()=>qaLoadAliases(true)).catch(()=>{});
  const gaps=[...document.querySelectorAll('#qaGaps [data-qa-gap]')].filter(s=>s.value==='blank').length;

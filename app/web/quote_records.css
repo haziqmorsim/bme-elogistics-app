@@ -959,3 +959,14 @@ html[data-theme="dark"] .qr-app .qr-used .qr-unlink{color:#9dbdff}
 #qrPeek .qr-peekd img{display:block;max-width:100%;border:1px solid var(--qr-line);border-radius:10px}
 @media (max-width:800px){#qrPeek .doc .qr-peekg{grid-template-columns:minmax(0,1fr)}#qrPeek .qr-peekd iframe{display:none}}
 html[data-theme="dark"] #qrPeek .qr-mbox{background:#0f1b2d;color:#e2e8f0;border:1px solid #334155}
+/* 1D57 · a fee deleted from its quotation */
+html body .qr-app .qr-table .qr-hide{padding:3px 11px;font-size:12.5px}
+html body .qr-app .qr-hide.del:is(:hover,:focus-visible),html body .qr-app .qr-hide.yes{color:var(--qr-exp);border-color:var(--qr-exp)}
+.qr-app .qr-delq{float:right;display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px;margin-left:8px;font-size:12.5px}
+.qr-app .qr-delq .qr-hide{float:none;margin:0 0 0 4px}
+.qr-app .ql-dup.ql-dup{color:var(--qr-exp);font-weight:600}
+.qr-app .ql-dupb{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px}
+html body .qr-app .ql-dupb :is(.qr-hide,.ql-btn){float:none;margin:0;padding:3px 11px;min-height:0;font-size:12.5px;border-radius:8px}
+.qr-app .ql-dupb .qr-delq{float:none;margin:0}
+@media (max-width:560px){html body .qr-app .qr-hide{padding:4px 11px}}
+@media (max-width:560px){.qr-app .qr-rates-t .qr-fn{display:block}html body .qr-app .qr-rates-t :is(.qr-hide,.qr-delq){float:none;margin:6px 6px 0 0}.qr-app .qr-rates-t .qr-delq .qr-hide{margin:0 0 0 4px}}

@@ -130,6 +130,39 @@ class Kept(unittest.TestCase):
         with self.assertRaises(KeyError):
             self.q.undelete('00000000-0000-0000-0000-000000000000', self.who)
 
+    def test_a_fee_is_deleted_and_put_back(self):
+        a = self.save(*self.OLD, quoteRef='T-6', quotedTotal={'total': 8400})
+        a = self.q.hide(a['id'], [0], True, a['rev'], self.who)                 # one is hidden: the places count it
+        x = self.q.drop_fees(a['id'], [1], a['rev'], self.who)
+        self.assertEqual(([l['type'] for l in x['lines']], [l['type'] for l in x['hiddenLines']], x['hiddenLines'][0]['at']), (['Platform 30T 45ft', 'Escort'], ['10T lorry'], 0))
+        self.assertEqual((x['replacedLines'][0]['type'], x['replacedLines'][0]['deleted'], x['replacedLines'][0]['who'], 'quotedTotal' in x), ('Low loader 30T 45ft', True, 'alex', False))
+        with self.assertRaises(ValueError):
+            self.q.drop_fees(a['id'], [1], x['rev'], self.who)                  # the last price of the quotation
+        with self.assertRaises(self.q.Conflict):
+            self.q.drop_fees(a['id'], [2], a['rev'], self.who)
+        for bad in ([], [9], [-1], ['1'], [True]):
+            with self.assertRaises(ValueError):
+                self.q.drop_fees(a['id'], bad, x['rev'], self.who)
+        y = self.q.put_back(a['id'], 0, x['rev'], self.who)
+        y = self.q.hide(a['id'], 'all', False, y['rev'], self.who)
+        self.assertEqual([l['type'] for l in y['lines']], [l['type'] for l in self.OLD])
+        self.assertEqual((y['quotedTotal'], 'quotedWas' in y, 'replacedLines' in y), ({'total': 8400}, False, False))
+
+    def test_a_hidden_fee_does_not_move_what_is_replaced(self):
+        a = self.save(*self.OLD, quoteRef='T-7')
+        a = self.q.hide(a['id'], [0], True, a['rev'], self.who)
+        self.save(line('Low loader 30T,45ft', 3150), supersede=[{'id': a['id'], 'rev': a['rev'], 'at': [0]}])       # the first one the page shows
+        x = self.q.get(a['id'])
+        self.assertEqual((x['replacedLines'][0]['type'], [l['type'] for l in x['lines']], x['hiddenLines'][0]['at']), ('Low loader 30T 45ft', ['Platform 30T 45ft', 'Escort'], 0))
+
+    def test_a_whole_new_quotation_starts_clean(self):
+        a = self.save(*self.OLD, quoteRef='T-8')
+        x = self.q.drop_fees(a['id'], [1], a['rev'], self.who)
+        y = self.q.replace(a['id'], {'supplier': 'Test55 Haulage', 'lines': [line('10T lorry', 1350)], 'quoteRef': 'T-9'}, 'new prices', self.who)
+        self.assertNotIn('replacedLines', y)
+        self.assertEqual(y['history'][0]['replacedLines'][0]['type'], 'Low loader 30T 45ft')
+        self.assertTrue(x)
+
     def test_its_number_was_taken_meanwhile(self):
         a = self.save(*self.OLD, quoteRef='T-4')
         self.q.delete(a['id'], self.who)

@@ -285,6 +285,45 @@ def together(rec):
     return out
 
 
+def _still_priced(lines):
+    return any(not l.get('cond') and (l.get('rate') or 0) > 0 or l.get('cond') == 'tba' for l in lines)
+
+
+def _take_out(rec, places, words):
+    """Fees leave a quotation and stay under it (replacedLines), to put back. places: where they stand among all its fees, the hidden ones too. words(line): who, when, by what.
+    Its own written total no longer fits what is left: it waits in quotedWas and comes back with the last fee put back."""
+    L = together(rec)
+    gone = [{**L[i][0], 'at': i, **({'hid': True} if L[i][1] else {}), **words(L[i][0])} for i in places]
+    _set_fees(rec, [x for i, x in enumerate(L) if i not in places])
+    rec['replacedLines'] = (gone + [x for x in rec.get('replacedLines') or [] if isinstance(x, dict)])[:MAX_LINES]
+    if rec.get('quotedTotal'):
+        rec['quotedWas'] = rec.pop('quotedTotal')
+    return gone
+
+
+def _set_fees(rec, L):
+    rec['lines'] = [l for l, h in L if not h]
+    rec['hiddenLines'] = [{**l, 'at': i} for i, (l, h) in enumerate(L) if h]
+    if not rec['hiddenLines']:
+        rec.pop('hiddenLines')
+
+
+def drop_fees(rec_id, ats, rev, actor):
+    """1D57 (asked): a fee that should have been replaced, or is wrong, is deleted from its quotation. It stands under the fees with who and when, to put back."""
+    def go(rec):
+        if _rev(rev) != _rev(rec.get('rev')):
+            raise Conflict('This quotation was changed meanwhile. Look at it again', _conflict_info({**rec, 'id': rec_id}))
+        L, want = together(rec), sorted({a for a in ats or [] if isinstance(a, int) and not isinstance(a, bool)})
+        if not want or want[0] < 0 or want[-1] >= len(L):
+            raise ValueError('That fee is not in this quotation any more')
+        if not _still_priced([l for i, (l, h) in enumerate(L) if i not in want and not h]):
+            raise ValueError('This is the last price of the quotation. Delete the quotation itself instead')
+        now, who = _now(), audit_actor.actor_name(actor)
+        _take_out(rec, want, lambda l: {'deleted': True, 'when': now, 'who': who})
+        rec.update({'rev': max(1, _rev(rec.get('rev')) + 1), 'revAt': now, 'revBy': who})
+    return _update(rec_id, actor, go, 'DELETE_FEE')
+
+
 def _supersede(c, picks, new_id, new, actor, now):
     """1D55 (asked): the new quotation replaces only some prices of an older one ("Low loader RM 3,300.00" by RM 3,150.00). The old price leaves its quotation and stays
     under it as replaced; the other prices of that quotation go on. A quotation with no price left is withdrawn whole. picks: [{id, rev, at: [the places of the fees]}]"""
@@ -301,11 +340,11 @@ def _supersede(c, picks, new_id, new, actor, now):
         if _rev(p.get('rev')) != _rev(rec.get('rev')) or at[-1] >= len(lines) or at[0] < 0:
             raise Conflict(f'{rec.get("recordNo")} was changed meanwhile. Nothing was saved. Look at its prices again', _conflict_info({**rec, 'id': old_id}))
         who = audit_actor.actor_name(actor)
+        shown = [i for i, (_, h) in enumerate(together(rec)) if not h]      # the page counts the fees it shows; the hidden ones stand between them
         gone = [{**lines[i], 'at': i, 'byNo': number, 'byId': new_id, 'when': now, 'who': who, 'now': _same_fee(lines[i], new_lines)} for i in at]
         left = [l for i, l in enumerate(lines) if i not in at]
-        if any(not l.get('cond') and (l.get('rate') or 0) > 0 or l.get('cond') == 'tba' for l in left):
-            rec['lines'] = left
-            rec['replacedLines'] = (gone + [x for x in rec.get('replacedLines') or [] if isinstance(x, dict)])[:MAX_LINES]
+        if _still_priced(left):
+            gone = _take_out(rec, [shown[i] for i in at], lambda l: {'byNo': number, 'byId': new_id, 'when': now, 'who': who, 'now': _same_fee(l, new_lines)})
         else:                                                   # nothing to charge is left: the quotation as it was, out of use
             rec.update({'withdrawn': True, 'withdrawnAt': now, 'replacedByNo': number, 'replacedById': new_id})
         rec.update({'updatedBy': who, 'rev': max(1, _rev(rec.get('rev')) + 1), 'revAt': now, 'revBy': who})
@@ -337,12 +376,15 @@ def put_back(rec_id, at, rev, actor):
         if _rev(rev) != _rev(rec.get('rev')) or not isinstance(at, int) or not 0 <= at < len(L):
             raise Conflict('This quotation was changed meanwhile. Look at it again', _conflict_info({**rec, 'id': rec_id}))
         x = L.pop(at)
-        lines = rec.get('lines') or []
-        lines.insert(min(int(x.get('at') or 0), len(lines)), {k: v for k, v in x.items() if k not in ('at', 'byNo', 'byId', 'when', 'who', 'now')})
-        rec['lines'] = lines
+        F = together(rec)
+        F.insert(min(int(x.get('at') or 0), len(F)), ({k: v for k, v in x.items() if k not in ('at', 'byNo', 'byId', 'when', 'who', 'now', 'deleted', 'hid')}, bool(x.get('hid'))))
+        _set_fees(rec, F)
         rec['replacedLines'] = L
         if not L:
             rec.pop('replacedLines')
+            if rec.get('quotedWas') and not rec.get('quotedTotal'):
+                rec['quotedTotal'] = rec['quotedWas']
+            rec.pop('quotedWas', None)
         rec.update({'rev': max(1, _rev(rec.get('rev')) + 1), 'revAt': _now(), 'revBy': audit_actor.actor_name(actor)})
     return _update(rec_id, actor, go, 'PUTBACK')
 
@@ -794,7 +836,9 @@ def replace(rec_id, data, reason, actor):
                     'validFrom': vf, 'validUntil': vu, 'currency': (_clean(data.get('currency'), 3) or rec.get('currency') or 'MYR').upper(),
                     'sstPercent': round(sst, 2), 'lines': lines, 'notes': _clean(data.get('notes'), 1000),
                     'withdrawn': False, 'withdrawnAt': '', 'replacedAt': now, 'updatedBy': who})
-        for k in ('sstShare', 'sstNote', 'slips', 'hiddenLines'):
+        if rec.get('replacedLines'):
+            before['replacedLines'] = rec['replacedLines']
+        for k in ('sstShare', 'sstNote', 'slips', 'hiddenLines', 'replacedLines', 'quotedWas', 'replacedByNo', 'replacedById'):   # 1D57: the prices taken out of the old one belong to the old one
             rec.pop(k, None)
         rec.update(_sst_part(data, sst))
         rec.update(_slips(data.get('slips')))
@@ -915,6 +959,8 @@ def withdraw(rec_id, actor, back=False):
     def go(rec):
         rec['withdrawn'] = not back
         rec['withdrawnAt'] = '' if back else _now()
+        for k in ('replacedByNo', 'replacedById'):      # it is in use again, or taken out of use by hand: no newer quotation did it
+            rec.pop(k, None)
     return _update(rec_id, actor, go, 'RESTORE' if back else 'WITHDRAW')
 
 

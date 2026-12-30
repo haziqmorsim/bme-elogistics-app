@@ -15,7 +15,8 @@
   const count = L => clean(L).reduce((n, x) => (n[x.kind]++, n), { pick: 0, drop: 0 });
   const MORE = /\b(?:add(?:ition(?:al)?|'?l)?|extra|multi(?:ple)?|another|second|2nd|each|every|per|more|points?|places?|locations?|stops?)\b/i, NOT = /\b(?:cancel\w*|wait\w*|overtime|detention|demurrage|fork\s*lift|crane|labou?r|escort|permit|storage|tarp\w*|insur\w*)\b/i;
   const PICK = /\bpick\s*-?\s*ups?\b|\bcollections?\b|\b(?:loading|collecting)\s+(?:points?|places?|locations?|stops?)\b/i, DROP = /\bdrops?(?:\s*-?\s*offs?)?\b|\b(?:unloading|delivery|discharg\w*)\s+(?:points?|places?|locations?|stops?)\b/i;
-  function kinds(name) { const s = String(name || ''); if (NOT.test(s) || !MORE.test(s)) return []; return [PICK.test(s) && 'pick', DROP.test(s) && 'drop'].filter(Boolean); }
+  const ANY = /\b(?:add(?:ition(?:al)?|'?l)?|extra|multi(?:ple)?|another)\s+(?:points?|stops?|locations?|places?)\b/i;   // "Additional point", "Extra stop": for either
+  function kinds(name) { const s = String(name || ''); if (NOT.test(s) || !MORE.test(s)) return []; const L = [PICK.test(s) && 'pick', DROP.test(s) && 'drop'].filter(Boolean); return L.length ? L : ANY.test(s) ? ['pick', 'drop'] : []; }
   const fee = (extras, kind) => { const L = (extras || []).filter(e => e && parseFloat(e.rate) > 0 && e.uom !== '%' && kinds(e.type).includes(kind)); return L.find(e => kinds(e.type).length === 1) || L[0] || null; };
   const way = (a, L, b) => [tidy(a), ...clean(L).map(x => x.place), tidy(b)].filter(Boolean).join(' \u2192 ');
   function html(L, esc, ro) {
