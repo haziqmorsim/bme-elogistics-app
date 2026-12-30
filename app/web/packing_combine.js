@@ -433,6 +433,7 @@ function printSheet(){
     cont=`<p class="cn">Containers (estimate, ${esc(L.TYPES[T].name)}): ${a} with the plan as it is${b!==a?`, ${b} after the steps to confirm`:''}.</p>`}}catch(_){}
   const when=new Date().toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
   const html=`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Packing steps — ${esc(x.label)}</title><style>
+   @page{size:A4;margin:12mm}
    body{font:12.5px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#0d1726;margin:24px}h1{font-size:19px;margin:0 0 2px}p{margin:2px 0 10px;color:#2a3a52}
    table{width:100%;border-collapse:collapse;margin-top:8px}td{border:1px solid #9aabb6;padding:9px 8px;vertical-align:top}td.n{width:24px;font-weight:800;font-size:15px}
    .tag{font-size:10px;text-transform:uppercase;letter-spacing:.05em;border:1px solid #9fb0c6;border-radius:99px;padding:0 6px;color:#2a3a52}

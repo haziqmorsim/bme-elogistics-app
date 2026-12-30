@@ -180,7 +180,7 @@ check('an approved job: Analysis opens (to read) but cannot edit a price — the
       "const jaEditable=()=>!!doc&&!isFinalLocked()&&!doc.finalizedAt&&doc.managementDecision?.status!=='Manager Approved'" in qwsrc
       and 'canEdit:()=>jaEditable(),' in qwsrc and 'setBid:(rid,sid,key,value)=>{if(!jaEditable())return false;' in qwsrc and "el.id==='jaOpenBtn'||el.closest('#jaPage')" in qwsrc)
 check('the printout: under a lump sum, what it covers (its own list and the fees "included in" it)',
-      'function inclOf(r,sid)' in qwsrc and 'tr class="bm-print-inc"' in qwsrc and 'tr.bm-print-inc td{' in read('web/quotation_workbench.css'))
+      'function inclOf(r,sid)' in qwsrc and 'tr class="bm-print-inc"' in qwsrc and '.bm-print-inc td{' in qwsrc)
 
 import quotation_board as QB  # noqa: E402
 L_ = {'id': 'L', 'name': 'Local charges (lump sum)', 'bids': {'s1': {'rate': '1500', 'qty': '1', 'uom': 'SET', 'fx': '1', 'includes': ['THC', 'EDI']}, 's2': {'rate': '400', 'qty': '1', 'uom': 'SET'}}}
@@ -242,7 +242,7 @@ try:
 except ImportError:
     pass
 check('… and the printed comparison: an "Includes" line under the lump sum, supplier by supplier, the covered fee "Incl. in …"',
-      'function inclOf(r,sid)' in qw and "html+='<tr class=\"bm-print-inc\"><td></td><td class=\"bm-print-desc\"><i>Includes</i></td>'" in qw and "Incl. in '+esc(inclName(b))" in qw)
+      'function inclOf(r,sid)' in qw and "html+='<tr class=\"bm-print-inc\"><td></td><td>Includes</td>'" in qw and "Incl. in '+esc(inclName(b))" in qw)
 check('a locked (approved) job: no "Edit prices" in Analysis (a "Locked" chip says why), the worksheet inputs off, the server refuses a save',
       "const jaEditable=()=>!!doc&&!isFinalLocked()&&!doc.finalizedAt&&doc.managementDecision?.status!=='Manager Approved'" in qw
       and "locked:()=>!!doc&&(isFinalLocked()||!!doc.finalizedAt||doc.managementDecision?.status==='Manager Approved')," in qw

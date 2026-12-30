@@ -151,6 +151,16 @@ def lorry_of(e):
     return _lorry('%s %s' % (e.get('fee') or '', cost_history.equipment_label(e.get('equipment') or ()).replace('·', ' ')))
 
 
+_ROAD_WORD = re.compile(r'LORR|TRUCK\b|TRUCKS\b|TRAILER|TONN?ER|LOW\s*-?\s*(?:LOADER|BED)|FLAT|MOVER|HIAB|CRANE|WHEEL|CURTAIN|\bVAN\b|\d\s*T\b', re.I)
+
+
+def _as_box(v, text):
+    """1D51: "Haulage 20ft" names no lorry: it is the haulage of a 20ft container, the "Haulage 20GP" of another paper."""
+    if v['container'] or v['tonnes'] is not None or v['feet'] not in (20, 40, 45) or _ROAD_WORD.search(str(text or '')):
+        return v
+    return {**v, 'container': '%g' % v['feet'], 'kind': 'container'}
+
+
 def _same_lorry(want, have, band=0):
     import trip_requests as T
     kind = want['kind']
@@ -167,6 +177,8 @@ def _same_lorry(want, have, band=0):
         a, b = T.lorry_class(wf, wt), T.lorry_class(hf, ht)
         if a and a == b:
             return True
+        if a and b and (wt is None or ht is None):                # 1D51: a 20 ft lorry is not the 10T one of 24 ft
+            return False
     if wt is not None and ht is not None and not wt <= ht <= wt + band and not (wf and hf and wf >= 40 and abs(ht - wt) <= 5):
         return False
     if (wf is not None or wt is not None) and not (wf is not None and hf is not None or wt is not None and ht is not None):
@@ -186,7 +198,7 @@ KIND_ROWS = {'FREIGHT & SURCHARGES', 'PORT & HANDLING', 'CUSTOMS & DOCUMENTS', '
 
 def kind_row(text):
     t = re.sub(r'\s+', ' ', str(text or '').upper().replace(' AND ', ' & ')).strip()
-    return t if t in KIND_ROWS else ''
+    return t if t in KIND_ROWS or t.split(', ')[0] in KIND_ROWS and ', ' in t else ''          # 1D51: also "Delivery & haulage, Low loader"
 
 
 def _break(text):
@@ -287,7 +299,9 @@ def _other(ask, e, rel):
         if not _same_lorry(ask.lorry, have, ask.band):
             return 'size'
     elif ask.transport:
-        want, have = _lorry('%s %s' % (ask.name, ask.equipment)), lorry_of(e)
+        want, have = _as_box(_lorry('%s %s' % (ask.name, ask.equipment)), ask.name), _as_box(lorry_of(e), e.get('feeText') or e.get('fee'))
+        if want['container'] and have['container'] and not want['tonnes'] and not have['tonnes']:
+            want, have = {**want, 'kind': 'container'}, {**have, 'kind': 'container'}
         if want['sized'] and (not have['sized'] or not _same_lorry({**want, 'kind': want['kind'] or have['kind']}, have)):
             return 'size'
     else:

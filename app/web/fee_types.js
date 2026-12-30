@@ -27,9 +27,9 @@ const TYPES=[
  ["GRI","General rate increase","\\bGRI\\b|\\bGENERAL\\s+RATE\\s+INCREASE\\b"],
  ["PEAK_SEASON","Peak season surcharge","\\bPSS\\b|\\bPEAK\\s+SEASON\\b"],
  ["WAR_RISK","War risk surcharge","\\bWRS\\b|\\bWAR\\s+RISK\\b"],
- ["CONGESTION","Congestion surcharge","\\bCONGESTION\\b|\\bPCS\\s+(?:SURCHARGE|CHARG\\w*|FEES?)\\b"],
+ ["CONGESTION","Congestion surcharge","\\bCONGESTION\\b|\\bPCS\\s+(?:SURCHARGE|CHARG\\w*|FEES?)\\b|^\\s*PCS\\s*$"],
  ["ISPS","ISPS / security surcharge","\\bISPS\\b|(?<!IMPORTER )\\bSECURITY\\s+(?:SURCHARGE|FEES?|CHARG\\w*)\\b|\\bCARRIER\\s+SECURITY\\b|\\bPORT\\s+(?:FACILITY\\s+)?SECURITY\\b|\\bCSF\\b"],
- ["IMBALANCE","Container imbalance surcharge","\\bCIC\\b|\\bEIS\\b|\\bCIS\\s+(?:SURCHARGE|CHARG\\w*|FEES?)\\b|\\b(?:CONTAINER|EQUIPMENT)\\s+IMBALANCE\\b"],
+ ["IMBALANCE","Container imbalance surcharge","\\bCIC\\b|\\bEIS\\b|\\bCIS\\s+(?:SURCHARGE|CHARG\\w*|FEES?)\\b|^\\s*CIS\\s*$|\\b(?:CONTAINER|EQUIPMENT)\\s+IMBALANCE\\b"],
  ["CANAL","Canal surcharge (Suez / Panama)","\\b(?:SUEZ|PANAMA)\\s+(?:CANAL|SURCHARGE)\\b|\\bCANAL\\s+(?:SURCHARGE|TRANSIT|FEES?|CHARG\\w*)\\b|^\\s*SCS\\b\\s*(?:SURCHARGES?|CHARGES?|FEES?)?(?=\\s*(?:$|[-:;(@*]|,\\s|/\\s*\\d|\\d|X\\s|PER\\s|SUBJECT\\s|FOR\\s|AT\\s|FROM\\s))"],
  ["EMISSION","Emission surcharge (EU ETS / ECA)","\\bETS\\b|\\bFUEL\\s*EU\\b|\\bECA\\b|\\bEMISSIONS?\\b|\\bCARBON\\s+(?:SURCHARGE|TAX|LEVY)\\b"],
  ["SABAH_SURCHARGE","Sabah surcharge","\\bSABAH\\s+(?:PORT\\s+)?SURCHARGE\\b"],
@@ -53,7 +53,7 @@ const TYPES=[
  ["AIR_WAYBILL","Air waybill (AWB)","\\b[HM]?\\s?AWB\\b|\\bAIR\\s*-?\\s*WAY\\s*-?\\s*BILL\\b"],
  ["BILL_OF_LADING","Bill of lading (B/L)","\\bB\\s*[/-]\\s*L\\b|\\bBL\\b|\\bBILL\\s+OF\\s+LADING\\b|\\bBOL\\b|\\bSEA\\s*WAY\\s*BILL\\b|\\bHOUSE\\s+B/L\\b|\\bMASTER\\s+B/L\\b"],
  ["DELIVERY_ORDER","Delivery order (D/O)","\\bD\\s*/\\s*O\\b|\\bDELIVERY\\s+ORDER\\b|\\bOF\\s+DO\\b"],
- ["AMS","AMS cargo filing (USA)","\\bAMS\\b"],
+ ["AMS","AMS cargo filing (USA)","\\bAMS\\b|\\bA(?:FR|FS|CI)\\b(?=\\s*(?:$|FEES?|CHARG\\w*|FILING|SURCHARGE|SUBMISSION))|\\bADVANCED?\\s+(?:FILING|CARGO\\s+DECLARATION)\\b"],
  ["ENS","ENS cargo filing (EU)","\\bENS\\b|\\bENTRY\\s+SUMMARY\\b|\\bICS2\\b"],
  ["ISF","ISF cargo filing (USA)","\\bISF\\b|\\bIMPORTER\\s+SECURITY\\b"],
  ["MANIFEST","Manifest","\\bMANIFEST\\b"],
@@ -106,7 +106,7 @@ const TYPES=[
  ["CARGO_VALUE","Cargo value (not a fee)","^\\s*CARGO\\s+VALUE\\s*$|\\bVALUE\\s+OF\\s+(?:THE\\s+)?(?:CARGO|GOODS)\\b"],
  ["FOB_PACKAGE","FOB / port package","\\bFOB\\b"],
  ["ALL_IN","All-in / lump sum","\\bALL\\s*-?\\s*IN\\b|\\bLUMP\\s+SUM\\b|\\bPACKAGE\\s+(?:PRICE|RATE)\\b|^\\s*PACKAGE\\s*$"],
- ["ADMIN","Administration fee","^\\s*ADMIN\\b\\s*(?:FEES?|CHARG\\w*|COSTS?)?(?=\\s*(?:$|[-:;(@*]|,\\s|/\\s*\\d|\\d|X\\s|PER\\s|SUBJECT\\s|FOR\\s|AT\\s|FROM\\s))"],
+ ["ADMIN","Administration fee","^\\s*PROCESSING\\s*(?:FEES?|CHARG\\w*)?\\s*$|^\\s*ADMIN\\b\\s*(?:FEES?|CHARG\\w*|COSTS?)?(?=\\s*(?:$|[-:;(@*]|,\\s|/\\s*\\d|\\d|X\\s|PER\\s|SUBJECT\\s|FOR\\s|AT\\s|FROM\\s))"],
  ["OTHER","Other / service charges","^(?:OTHER|MISC\\w*\\.?|SUNDRY|SERVICE)\\s+(?:CHARG\\w*|FEES?|COSTS?|ITEMS?)(?=\\s*(?:$|[-:;(@*]|,\\s|/\\s*\\d|\\d|X\\s|PER\\s|SUBJECT\\s|FOR\\s|AT\\s|FROM\\s))|^\\s*(?:OTHERS|MISC\\.?)\\s*$|\\bMISCELLANEOUS\\b|\\bSUNDRIES\\b"]];
 const SECONDARY=new Set(["DG_SURCHARGE", "OOG"]),NOISE=new Set(["ADMIN", "ALL", "AND", "AT", "BY", "CHARGE", "CHARGER", "CHARGERS", "CHARGES", "CHG", "CHGS", "COST", "COSTS", "FEE", "FEES", "FOR", "IN", "INCLUDED", "MYR", "NOT", "OF", "ON", "ONE", "PER", "PROVIDE", "RM", "SERVICE", "SERVICES", "SUPPLY", "SURCHARGE", "SURCHARGES", "THE", "TRIP", "TRIPS", "USD", "WAY", "WITH"]),SUB=new Set(["ADDITIONAL", "AMEND", "AMENDMENT", "APPLICATION", "CANCELLATION", "CARPENTER", "CERTIFICATE", "CERTIFICATES", "CORRECTION", "COURIER", "DEMOBILIZATION", "EMPTY", "ENDORSEMENT", "EXPRESS", "EXTRA", "HOLIDAY", "MOBILISATION", "MOBILIZATION", "NIGHT", "OVERTIME", "PHARMACY", "REISSUE", "RETURN", "ROUND", "SPECIAL", "SUNDAY", "SURVEYOR", "SWITCH", "UNSTUFF", "UNSTUFFING", "URGENT", "WOODEN"]);
 const TWICE=new Set('EMERGENCY_SURCHARGE LOW_SULPHUR_FUEL LOW_SULPHUR BAF FAF CAF TAF GRI PEAK_SEASON WAR_RISK IMBALANCE ISPS THC CONTAINER_MAINTENANCE VGM EDI AIR_WAYBILL BILL_OF_LADING DELIVERY_ORDER'.split(' '));   // a short name and the same name in full are said once

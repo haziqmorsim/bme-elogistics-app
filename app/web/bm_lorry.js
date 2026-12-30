@@ -13,7 +13,7 @@
 (function(root){
 'use strict';
 const num=s=>Number(String(s).replace(/,/g,''));
-const FT=/(\d{1,2}(?:\.\d)?)\s*(?:-\s*)?(?:ft\b|feet\b|foot\b|fts\b|'(?!\s*s\b)|’|′)/i;
+const FT=/(\d{1,2}(?:\.\d)?)\s*(?:-\s*)?(?:ft\b|feet\b|foot(?:ers?)?\b|fts\b|'(?!\s*s\b)|’|′)/i;
 const MTR=/(?<![\d.])(\d{1,2}(?:\.\d)?)\s*(?:m|meter|metre|meters|metres)\b(?!\s*(?:3|³))/i;
 const TN=/(?<![\w.])(\d{1,3}(?:\.\d)?)\s*(?:-\s*)?(?:t|ton|tons|tonne|tonnes|tonner|mt|tan)(?![a-z])/i;
 const CONT=/(?<![\d.])(20|40|45)\s*(?:['’′]|ft\b|feet\b)?\s*-?\s*(gp|dc|dv|hc|hq|rf|reefer|ot|open\s*top|fr|flat\s*rack|iso\s*tank|tank|container|ctnr|cntr|box)\b/i;

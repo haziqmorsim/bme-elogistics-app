@@ -132,11 +132,22 @@ def boxes(text):
     return out
 
 
+_BOX_KIND = re.compile(r"(?:20|40|45)\s*(?:['’′`´]|ft\b|fts\b|feet\b|foot\b|footers?\b)?\s*-?\s*(?:gp|dc|dv|dry|std|hc|hq|high[\s-]*cube|hi[\s-]*cube|ot|open[\s-]*top|fr|flat[\s-]*rack|rf|rh|reefer)(?![a-z0-9])|container|\bcntr", _F)
+
+
+def is_lorry(text):
+    """1D51: "Low loader 30T 45ft" is a lorry of 45 feet, not a 45HC; "Lorry 20T 40ft" is not a 40ft container (quote_record_calc.js isLorry)."""
+    s = str(text or '')
+    return bool((_LOW.search(s) or _ROAD.search(s) and _TONS.search(s)) and not _BOX_KIND.search(s))
+
+
 def boxes_of(line):
     if not line:
         return []
     if line.get('load'):
         return [] if line['load'] in ('ALL', 'LCL') else ['40GP' if line['load'] == '40FT' else line['load']]
+    if is_lorry(line.get('type')):
+        return []
     note = str(line.get('note') or '')
     for v in (line.get('type'), line.get('uom'), line.get('section'), note if re.search(r'(?:\bper|/)\s*(?:20|40|45)', note, _F) else ''):
         b = boxes(v)

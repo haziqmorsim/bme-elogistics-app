@@ -465,7 +465,7 @@ $('#quotationList').innerHTML=results.map(x=>{
  const suppliers=Number(x.suppliers)||0, sections=Number(x.sections)||0;
  return `<tr class="quotation-list-row">
  <td class="quotation-number"><strong>${esc(x.quotationNumber||'Pending')}</strong><span class="lib-dirtag ${jobDir(x).toLowerCase()}">${jobDir(x)}</span></td>
- <td class="quotation-project"><strong title="${esc(x.project||'Untitled job')}">${esc(x.project||'Untitled job')}</strong>${(()=>{const info=LIB_INFO.get(x.id);if(!info)return '<small>&nbsp;</small>'+libChips(x,null);const eq=(info.equipment||[]).slice(0,4).map(t=>`<span class="lib-tag">${esc(t)}</span>`).join('');const sup=(info.suppliers||[]).map(s=>s.name).filter(Boolean).join(' · ');return `<small class="lib-meta">${eq}<span class="lib-sup" title="${esc(sup)}">${esc(sup||'No supplier names yet')}</span></small>`+libChips(x,info)})()}</td>
+ <td class="quotation-project"><strong title="${esc(x.project||'Untitled job')}">${esc(x.project||'Untitled job')}</strong>${(()=>{const info=LIB_INFO.get(x.id);if(!info)return '<small>&nbsp;</small>'+libChips(x,null);const eq=(info.equipment||[]).filter((t,i,L)=>!L.some(o=>o!==t&&o.toLowerCase().endsWith(' '+t.toLowerCase()))).slice(0,4).map(t=>`<span class="lib-tag">${esc(t)}</span>`).join('');const sup=(info.suppliers||[]).map(s=>s.name).filter(Boolean).join(' · ');return `<small class="lib-meta">${eq}<span class="lib-sup" title="${esc(sup)}">${esc(sup||'No supplier names yet')}</span></small>`+libChips(x,info)})()}</td>
  <td class="quotation-customer"><span${x.customer?'':' class="q-none"'}>${esc(x.customer||({Import:'No shipper yet',Local:'No receiver yet'}[jobDir(x)]||'No customer yet'))}</span><small>${x.site?`<b class="q-site" title="Site">${esc(x.site)}</b> · `:''}${jobDir(x)!=='Export'?`${esc(x.origin||'No origin yet')} → `:''}${esc(x.destination||'No destination yet')}</small></td>
  <td class="quotation-numeric">${suppliers}</td>
  <td><div class="q-status-cell"><span class="quotation-status status-${esc(String(x.status||'Preparing').toLowerCase().replaceAll(' ','-'))}">${esc(x.status==='Finalized'?'Approved & locked':x.returned?'Sent back':['Manager Review','COO Review'].includes(x.status)?'With the manager':x.status||'Preparing')}</span>${window.BMReview?BMReview.badge(x,{pending:notReviewed(x)}):x.cooReviewed?`<span class="quotation-status status-coo-reviewed" title="Reviewed by ${esc(x.cooReviewedBy||'the COO')}">✓ Reviewed</span>`:''}${(LIB_WOS.get(x.id)||[]).map(o=>{const w=o.status==='Issued'?(o.signed?'signed':'issued'):String(o.status||'').toLowerCase();   // 1C75: where its work order has got to — a click opens it
@@ -2205,69 +2205,109 @@ $('#exportExcel').onclick=async()=>{
  }catch(e){toast(e.message)}finally{button.disabled=false}
 };
 // V74A: print a semantic, read-only comparison rather than printing form controls.
-function buildPrintableComparison(){
- const panel=$('#worksheetPanel'); if(!panel||!doc)return;
- let host=panel.querySelector('#bmPrintComparison');
- if(!host){host=document.createElement('div');host.id='bmPrintComparison';host.className='bm-print-only';panel.append(host)}
- const suppliers=doc.suppliers||[];
- const fmt=v=>v===null||v===undefined||v===''?'—':MONEY(v);
- const colCount=2+suppliers.length*4;
- const meta=doc.meta||{};
- const field=(label,value)=>'<div><b>'+esc(label)+':</b> '+esc(value||'—')+'</div>';
+/* 1D51 (asked) · the printed job is a paper of its own: A4 on its side, white, no buttons, no ticks, nothing of the page around it. It is the same paper from the Print
+   button, from Ctrl P in the job and from Ctrl P in the workspace. Up to three suppliers have their quantity and unit in columns; with more it stands under the rate. */
+const PRINT_CSS=`@page{size:A4 landscape;margin:9mm 8mm 11mm;@bottom-right{content:"Page " counter(page) " of " counter(pages);font:7pt Arial,sans-serif;color:#5b6472}}
+@media print{html.bm-job-printing:not(#a#b#c#d#e#f),html.bm-job-printing:not(#a#b#c#d#e#f) body{color-scheme:light!important;background:#fff!important;background-image:none!important;color:#1d2430!important;height:auto!important;min-height:0!important;overflow:visible!important;margin:0!important;padding:0!important}
+html.bm-job-printing:not(#a#b#c) body>*:not(#bmPrintComparison){display:none!important}html.bm-job-printing body::before,html.bm-job-printing body::after{display:none!important}
+html.bm-job-printing:not(#a#b#c) body>#bmPrintComparison{display:block!important;background:#fff!important}}
+#bmPrintComparison{display:none;padding:0 .3mm;color:#1d2430;background:#fff;font:8pt/1.35 Arial,Helvetica,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+#bmPrintComparison *{box-sizing:border-box}
+#bmPrintComparison .bm-print-brand{display:flex;align-items:center;gap:5mm;margin:0 0 3mm;padding:0 0 2.2mm;border-bottom:.35mm solid #1d2430}
+#bmPrintComparison .bm-print-logo{display:block;width:auto;height:12mm}
+#bmPrintComparison .bm-print-caption{font-size:12pt;font-weight:700}
+#bmPrintComparison .bm-print-caption small{display:block;margin-top:.4mm;font-size:8pt;font-weight:400}
+#bmPrintComparison .bm-print-no{margin-left:auto;text-align:right;font-size:11pt;font-weight:700}
+#bmPrintComparison .bm-print-no small{display:block;margin-top:.4mm;font-size:8pt;font-weight:400}
+#bmPrintComparison .bm-print-meta{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1.1mm 5mm;margin:0 0 3mm;overflow-wrap:anywhere}
+#bmPrintComparison table{width:100%;margin:0;border-collapse:collapse!important;table-layout:fixed;background:#fff}
+#bmPrintComparison :is(th,td){position:static;height:auto;padding:1.05mm 1.3mm;border:.2mm solid #9aa3b0!important;background:#fff!important;color:#1d2430!important;font-family:inherit;font-size:1em!important;font-weight:400;line-height:inherit;letter-spacing:0;text-transform:none;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+#bmPrintComparison thead{display:table-header-group}
+#bmPrintComparison thead th{font-weight:700;vertical-align:middle}
+#bmPrintComparison thead tr:last-child th{border-bottom:.45mm solid #1d2430!important}
+#bmPrintComparison .bm-print-supplier{text-align:center}
+#bmPrintComparison .bm-print-supplier small{display:block;font-size:7pt;font-weight:400}
+#bmPrintComparison .bm-print-money{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;overflow-wrap:normal}
+#bmPrintComparison .bm-print-money small{display:block;font-size:.86em;color:#4a5362;white-space:normal}
+#bmPrintComparison .bm-print-mid{text-align:center}
+#bmPrintComparison .bm-print-newline{display:block}
+#bmPrintComparison tr{break-inside:avoid;page-break-inside:avoid}
+#bmPrintComparison .bm-print-section{break-after:avoid;page-break-after:avoid}
+#bmPrintComparison .bm-print-section td{padding-top:1.9mm;font-weight:700}
+#bmPrintComparison .bm-print-inc td{border-top:0!important;font-size:.88em!important;font-style:italic;color:#4a5362!important}
+#bmPrintComparison :is(.bm-print-subtotal,.bm-print-total) td{font-weight:700}
+#bmPrintComparison .bm-print-subtotal td:first-child,#bmPrintComparison .bm-print-sum td:first-child{text-align:right}
+#bmPrintComparison .bm-print-first td{border-top:.45mm solid #1d2430!important}
+#bmPrintComparison .bm-print-total td{font-size:1.1em!important}
+#bmPrintComparison .bm-print-svc{margin-top:4mm}
+#bmPrintComparison .bm-print-note{margin:1.5mm 0 0;font-size:7.5pt;color:#4a5362}
+#bmPrintComparison .bm-print-signoff{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:4mm 0 0;border:.2mm solid #9aa3b0;break-inside:avoid;page-break-inside:avoid}
+#bmPrintComparison .bm-print-signoff>div{padding:1.6mm 2mm;border-left:.2mm solid #9aa3b0}#bmPrintComparison .bm-print-signoff>div:first-child{border-left:0}
+#bmPrintComparison .bm-print-signoff b{display:block;margin-bottom:.4mm}
+#bmPrintComparison.n4 table.bm-print-grid{font-size:7.6pt}#bmPrintComparison.n5 table.bm-print-grid{font-size:7.2pt}#bmPrintComparison.n6 table.bm-print-grid{font-size:6.9pt}
+#bmPrintComparison:is(.n5,.n6) table.bm-print-grid :is(th,td){padding:.9mm .9mm}`;
+function printableHtml(){
+ const suppliers=doc.suppliers||[],N=suppliers.length,wide=N<4,span=wide?4:2,meta=doc.meta||{},dir=jobDir(meta);
+ const fmt=v=>v===null||v===undefined||v===''?'—':MONEY(v),field=(label,value)=>String(value??'').trim()?'<div><b>'+esc(label)+':</b> '+esc(value)+'</div>':'';
  // 1D21: figures with their thousands, the rate as money (its exchange rate beside it), the dates the prices are valid
- const figure=v=>{const n=amount(String(v??'').replace(/,/g,'').trim());return n===null?v:n.toLocaleString('en-MY',{maximumFractionDigits:3})};
- const rateText=b=>{const raw=String(b.rate??'').trim(),n=amount(raw.replace(/,/g,'')),fx=amount(b.fx||'1');return (raw===''?'—':n===null?esc(raw):MONEY(n))+(raw!==''&&fx&&fx!==1?'<br><small>× '+esc(b.fx)+'</small>':'')};
+ const figure=v=>{const n=amount(String(v??'').replace(/,/g,'').trim());return n===null?v:n?n.toLocaleString('en-MY',{maximumFractionDigits:3}):''};
+ const rateText=b=>{const raw=String(b.rate??'').trim(),n=amount(raw.replace(/,/g,'')),fx=amount(b.fx||'1');return (raw===''?'—':n===null?esc(raw):MONEY(n))+(raw!==''&&fx&&fx!==1?'<small>× '+esc(b.fx)+'</small>':'')};
  const valid=[meta.validFrom&&displayQuoteDate(meta.validFrom),meta.validUntil&&displayQuoteDate(meta.validUntil)],validity=valid[0]&&valid[1]?valid.join(' – '):valid[1]?'until '+valid[1]:valid[0]?'from '+valid[0]:'';
+ const hist=(doc.decisionHistory||[]).slice().reverse(),now=doc.finalizedAt?'Finalized':(doc.managementDecision?.status||'Preparing'),state={'Finalized':'Approved & locked','Manager Approved':'Approved','Manager Review':'With the manager','COO Review':'With the manager'}[now]||now;
  // 1C87: the BoilerMech Energy logo on the printed comparison (and its PDF)
  const logo=window.BM_LOGO||(location.origin+'/boilermech_energy_logo.png');
- let html='<div class="bm-print-brand"><img class="bm-print-logo" data-bm-own-logo src="'+logo+'" alt="BoilerMech Energy"><div class="bm-print-caption">BOILERMECH · SUPPLIER COST COMPARISON <span style="font-weight:400">· totals in MYR</span></div></div><div class="bm-print-meta">'
- +field('Job No.',doc.quotationNumber)+field('Job type',jobDir(meta))+field('Project No./PO No.',meta.project)+field(partyWord(jobDir(meta)),meta.customer)+(meta.site?field('Site',meta.site):'')
- +(meta.pickupCompany?field('Pick up from',meta.pickupCompany):'')+field('Origin',meta.origin)+field('Destination',meta.destination)+(jobDir(meta)==='Local'?field('Delivery date',displayQuoteDate(meta.deliveryDate))+field('Lorry',meta.lorry):'')+field('Term',meta.term)
- +field('Requested by',meta.requestedBy)+field('Date',displayQuoteDate(meta.date))+(validity?field('Prices valid',validity):'')
- +field('Measurement (CBM)',figure(meta.cbm))+field('Weight (KG)',figure(meta.weight))+(meta.trips?field('No. of trips',meta.trips):'')+(meta.route&&meta.route.km!=null&&window.BMPlaces?(meta.route.mode&&meta.route.mode!=='road'?field('Distance',window.BMPlaces.fmtKm(meta.route.km)+' (road '+window.BMPlaces.fmtKm(meta.route.roadKm)+' + sea '+window.BMPlaces.fmtKm(meta.route.seaKm)+')'):field('Road distance',window.BMPlaces.fmtKm(meta.route.km)+' · ≈ '+window.BMPlaces.fmtDur(meta.route.lorryMin)+' by lorry'+(meta.route.estimated?' (estimated)':''))):'')+'</div>';
- html+='<div class="bm-print-equipment"><strong>SUPPLIER EQUIPMENT / CONTAINER PLANS</strong>'+
- suppliers.map(sp=>'<span><b>'+esc(sp.name||'Supplier')+':</b> '+esc((sp.equipmentPlan||[]).filter(e=>e.type&&e.qty).map(e=>e.qty+' × '+e.type).join(', ')||'Not specified')+'</span>').join('')+'</div>';
- html+='<table class="bm-print-grid"><thead><tr><th rowspan="2" class="bm-print-num">#</th><th rowspan="2" class="bm-print-desc">Fee Description</th>';
- suppliers.forEach((sp,i)=>{html+='<th colspan="4" class="bm-print-supplier">'+esc(sp.name||'Supplier '+(i+1))+'</th>'});
- html+='</tr><tr>'+suppliers.map(()=>'<th>Rate</th><th>QTY</th><th>UOM</th><th>Total</th>').join('')+'</tr></thead><tbody>';   // 1C87: the currency is in the caption (MYR) — the narrow column heading no longer breaks into letters
- let n=0;
- (doc.sections||[]).forEach(sec=>{
-  html+='<tr class="bm-print-section"><td colspan="'+colCount+'">'+esc(sec.name||'Other charges')+'</td></tr>';
-  (sec.rows||[]).forEach(r=>{
-    html+='<tr class="bm-print-fee"><td>'+(++n)+'</td><td class="bm-print-desc">'+esc(r.name||'').replace(/\n/g,'<span class="bm-print-newline"></span>')+'</td>';
-    suppliers.forEach(sp=>{const b=(r.bids||{})[sp.id]||{},v=price(b);if(inclName(b)){html+='<td colspan="3" class="bm-print-incl">Incl. in '+esc(inclName(b))+'</td><td class="bm-print-money">—</td>';return}html+='<td class="bm-print-money">'+rateText(b)+'</td><td class="bm-print-mid">'+esc(b.qty===''||b.qty==null?'—':b.qty)+'</td><td class="bm-print-mid">'+esc(b.uom||'—')+'</td><td class="bm-print-money">'+(v===null?'—':fmt(v))+'</td>'});
-    html+='</tr>';
-    // 1C79: under a lump sum (an inclusive price), what it covers — supplier by supplier
-    const inc=suppliers.map(sp=>inclOf(r,sp.id));
-    if(inc.some(l=>l.length))html+='<tr class="bm-print-inc"><td></td><td class="bm-print-desc"><i>Includes</i></td>'+inc.map(l=>'<td colspan="4">'+(l.length?esc(l.join(', ')):'')+'</td>').join('')+'</tr>';
-  });
-  html+='<tr class="bm-print-subtotal"><td colspan="2">'+esc(sec.name||'Other charges')+' · Subtotal</td>';
-  suppliers.forEach(sp=>{const values=(sec.rows||[]).map(r=>price((r.bids||{})[sp.id],excelSum())).filter(v=>v!==null);html+='<td colspan="4" class="bm-print-money">'+(values.length?fmt(values.reduce((a,b)=>a+b,0)):'—')+'</td>'});
-  html+='</tr>';
- });
+ let html='<div class="bm-print-brand"><img class="bm-print-logo" data-bm-own-logo src="'+logo+'" alt="BoilerMech Energy"><div class="bm-print-caption">Supplier cost comparison<small>Totals in RM (MYR)</small></div><div class="bm-print-no">'+esc(doc.quotationNumber||'New job')+'<small>'+esc(state)+', printed '+esc(displayQuoteDate(qtToday()))+'</small></div></div><div class="bm-print-meta">'
+ +field('Project No./PO No.',meta.project)+field('Job type',dir)+field(partyWord(dir),meta.customer)+field('Site',meta.site)+(dir==='Local'?field('Pick up from',meta.pickupCompany):'')+field('Origin',meta.origin)+field('Destination',meta.destination)
+ +(dir==='Local'?(meta.deliveryDate?field('Delivery date',displayQuoteDate(meta.deliveryDate)):'')+field('Lorry',meta.lorry):'')+field('Term',meta.term)+field('Requested by',meta.requestedBy)+(meta.date?field('Date',displayQuoteDate(meta.date)):'')+field('Prices valid',validity)
+ +field('CBM',figure(meta.cbm))+field('Weight (kg)',figure(meta.weight))+field('No. of trips',meta.trips)
+ +(meta.route&&meta.route.km!=null&&window.BMPlaces?(meta.route.mode&&meta.route.mode!=='road'?field('Distance',window.BMPlaces.fmtKm(meta.route.km)):field('Road distance',window.BMPlaces.fmtKm(meta.route.km)+(meta.route.estimated?' (estimated)':''))):'')+'</div>';
+ const plans=suppliers.map(sp=>[sp,(sp.equipmentPlan||[]).filter(e=>e.type&&e.qty).map(e=>e.qty+' x '+e.type).join(', ')]).filter(p=>p[1]);
+ if(plans.length)html+='<div class="bm-print-meta">'+(new Set(plans.map(p=>p[1])).size===1&&plans.length===N?field('Equipment',plans[0][1]):plans.map(([sp,v])=>field((sp.name||'Supplier')+', equipment',v)).join(''))+'</div>';
+ const T=suppliers.map(sp=>tot(sp)),low=totLowest(),svc=Array.isArray(doc.services)?doc.services:[],svcSum=svcTotal(),W0=N>4?44:N>3?52:N>2?62:78;
+ html+='<table class="bm-print-grid"><colgroup><col style="width:7mm"><col style="width:'+W0+'mm">'+suppliers.map(()=>wide?'<col style="width:27%"><col style="width:16%"><col style="width:20%"><col style="width:37%">'.replace(/(\d+)%/g,(m,v)=>((280.4-7-W0)/N*v/100).toFixed(2)+'mm'):'<col><col>').join('')+'</colgroup><thead><tr><th rowspan="2" class="bm-print-mid">#</th><th rowspan="2">Fee</th>'
+  +suppliers.map((sp,i)=>'<th colspan="'+span+'" class="bm-print-supplier">'+esc(sp.name||'Supplier '+(i+1))+(doc.finalizedAt&&doc.selectedSupplierId===sp.id?'<small>Chosen supplier</small>':'')+'</th>').join('')
+  +'</tr><tr>'+suppliers.map(()=>wide?'<th class="bm-print-money">Rate</th><th class="bm-print-mid">QTY</th><th class="bm-print-mid">UOM</th><th class="bm-print-money">Total</th>':'<th class="bm-print-money">Rate</th><th class="bm-print-money">Total</th>').join('')+'</tr></thead><tbody>';
+ let n=0;const many=(doc.sections||[]).filter(sec=>(sec.rows||[]).length).length>1;
+ (doc.sections||[]).forEach(sec=>{if(!(sec.rows||[]).length)return;
+  html+='<tr class="bm-print-section"><td colspan="'+(2+N*span)+'">'+esc(sec.name||'Other charges')+'</td></tr>';
+  sec.rows.forEach(r=>{
+   html+='<tr class="bm-print-fee"><td class="bm-print-mid">'+(++n)+'</td><td>'+esc(r.name||'').replace(/\n/g,'<span class="bm-print-newline"></span>')+'</td>'+suppliers.map(sp=>{const b=(r.bids||{})[sp.id]||{},v=price(b),q=String(b.qty??'').trim(),u=String(b.uom||'').trim(),priced=String(b.rate??'').trim()!=='';
+    if(inclName(b))return '<td colspan="'+(span-1)+'" class="bm-print-incl">Incl. in '+esc(inclName(b))+'</td><td class="bm-print-money">—</td>';if(b.notApplicable)return '<td colspan="'+(span-1)+'">Not applicable</td><td class="bm-print-money">—</td>';
+    return wide?'<td class="bm-print-money">'+rateText(b)+'</td><td class="bm-print-mid">'+(priced?esc(q||'—'):'—')+'</td><td class="bm-print-mid">'+(priced?esc(u||'—'):'—')+'</td><td class="bm-print-money">'+(v===null?'—':fmt(v))+'</td>'
+     :'<td class="bm-print-money">'+rateText(b)+(priced&&(q||u)?'<small>'+esc([q&&'x '+q,u].filter(Boolean).join(' '))+'</small>':'')+'</td><td class="bm-print-money">'+(v===null?'—':fmt(v))+'</td>'}).join('')+'</tr>';
+   // 1C79: under a lump sum (an inclusive price), what it covers — supplier by supplier
+   const inc=suppliers.map(sp=>inclOf(r,sp.id));
+   if(inc.some(l=>l.length))html+='<tr class="bm-print-inc"><td></td><td>Includes</td>'+inc.map(l=>'<td colspan="'+span+'">'+esc(l.join(', '))+'</td>').join('')+'</tr>'});
+  if(many)html+='<tr class="bm-print-subtotal"><td colspan="2">'+esc(sec.name||'Other charges')+' subtotal</td>'+suppliers.map(sp=>{const values=sec.rows.map(r=>price((r.bids||{})[sp.id],excelSum())).filter(v=>v!==null);return '<td colspan="'+span+'" class="bm-print-money">'+(values.length?fmt(values.reduce((a,b)=>a+b,0)):'—')+'</td>'}).join('')+'</tr>'});
+ // what it comes to, under each supplier
+ const sum=(label,f,cls)=>'<tr class="bm-print-sum '+(cls||'')+'"><td colspan="2">'+esc(label)+'</td>'+suppliers.map((sp,i)=>'<td colspan="'+span+'" class="bm-print-money">'+f(sp,T[i])+'</td>').join('')+'</tr>',anyD=suppliers.some(s=>amount(s.discount)),anyS=T.some(v=>v.sst);
+ const mark=v=>(v.priced&&!v.missing&&low!==null&&v.gross===low&&!totOnly()?'<small>Lowest</small>':'')+(v.priced&&v.missing&&N>1?'<small>'+v.missing+' fee'+(v.missing===1?'':'s')+' not priced</small>':'');
+ if(anyD||anyS){html+=sum('Total charges',(s,v)=>v.priced?fmt(v.subtotal):'—','bm-print-first');if(anyD)html+=sum('Less discount',s=>amount(s.discount)?'- '+fmt(amount(s.discount)):'—');if(anyS)html+=sum('SST',(s,v)=>v.sst?fmt(v.sst):'—')}
+ html+=sum('Total',(s,v)=>v.priced?fmt(v.gross)+mark(v):'Not quoted','bm-print-total'+(anyD||anyS?'':' bm-print-first'));
+ if(svc.length)html+=sum(svcWords(svc)+' (other suppliers)',()=>fmt(svcSum))+sum('Grand total',(s,v)=>v.priced?fmt(round((v.gross||0)+svcSum)):'—','bm-print-total');
  html+='</tbody></table>';
- // 1C83: fumigation & insurance — their own suppliers, outside the comparison — and the grand total
- const svc=Array.isArray(doc.services)?doc.services:[];const svcSum=svcTotal();
- if(svc.length){html+='<table class="bm-print-grid bm-print-svc"><thead><tr><th colspan="7" class="bm-print-supplier">'+esc(svcWords(svc).toUpperCase())+' · OTHER SUPPLIERS · NOT IN THE COMPARISON</th></tr><tr><th>Service</th><th class="bm-print-desc">Description</th><th>Supplier</th><th>Rate</th><th>QTY</th><th>UOM</th><th>Total (MYR)</th></tr></thead><tbody>'
-  +svc.map(x=>{const a=svcAmount(x);return '<tr><td>'+esc(x.kind||'')+'</td><td class="bm-print-desc">'+esc(x.name||'')+'</td><td>'+esc(x.supplier||'—')+(svcCounted(x)?'':' (not counted)')+'</td><td class="bm-print-money">'+rateText(x)+'</td><td class="bm-print-mid">'+esc(x.qty||'—')+'</td><td class="bm-print-mid">'+esc(x.uom||'—')+'</td><td class="bm-print-money">'+(a===null?'—':fmt(a))+'</td></tr>'}).join('')
-  +'<tr class="bm-print-subtotal"><td colspan="6">'+esc(svcWords(svc))+' · Total</td><td class="bm-print-money">'+fmt(svcSum)+'</td></tr></tbody></table>'}
- html+='<table class="bm-print-totals"><thead><tr><th>Supplier</th><th>NET (MYR)</th><th>Discount (MYR)</th><th>SST (MYR)</th><th>Gross Total (MYR)</th>'+(svc.length?'<th>'+esc(svcWords(svc))+' (MYR)</th><th>Grand Total (MYR)</th>':'')+'</tr></thead><tbody>';
- suppliers.forEach(sp=>{const v=tot(sp);html+='<tr><td>'+esc(sp.name||'Unnamed')+'</td><td>'+fmt(v.net??v.subtotal??v.total??0)+'</td><td>'+fmt(amount(sp.discount)||0)+'</td><td>'+fmt(v.sst??v.tax??0)+'</td><td>'+fmt(v.gross??0)+'</td>'+(svc.length?'<td>'+fmt(svcSum)+'</td><td><b>'+(v.priced?fmt(round((v.gross||0)+svcSum)):'—')+'</b></td>':'')+'</tr>'});
- html+='</tbody></table>';
+ // 1C83: fumigation & insurance — their own suppliers, outside the comparison
+ if(svc.length){html+='<table class="bm-print-svc"><colgroup><col style="width:30mm"><col><col style="width:62mm"><col style="width:28mm"><col style="width:16mm"><col style="width:20mm"><col style="width:32mm"></colgroup><thead><tr><th colspan="7">'+esc(svcWords(svc))+', from other suppliers</th></tr><tr><th>Service</th><th>Description</th><th>Supplier</th><th class="bm-print-money">Rate</th><th class="bm-print-mid">QTY</th><th class="bm-print-mid">UOM</th><th class="bm-print-money">Total</th></tr></thead><tbody>'
+  +svc.map(x=>{const a=svcAmount(x);return '<tr><td>'+esc(x.kind||'')+'</td><td>'+esc(x.name||'')+'</td><td>'+esc(x.supplier||'—')+(svcCounted(x)?'':' (not counted)')+'</td><td class="bm-print-money">'+rateText(x)+'</td><td class="bm-print-mid">'+esc(x.qty||'—')+'</td><td class="bm-print-mid">'+esc(x.uom||'—')+'</td><td class="bm-print-money">'+(a===null?'—':fmt(a))+'</td></tr>'}).join('')
+  +'<tr class="bm-print-subtotal"><td colspan="6">Total</td><td class="bm-print-money">'+fmt(svcSum)+'</td></tr></tbody></table>'}
  // 1C53: who prepared, approved and reviewed it — printed under the totals
- const hist=(doc.decisionHistory||[]).slice().reverse();
  const prep=hist.find(h=>h.action==='to_manager'||h.action==='to_coo'),appr=hist.find(h=>['finalize','finalize_by_invoice'].includes(h.action));
- const when=h=>h?esc(h.by||'')+(h.at?' · '+esc(displayQuoteDate(localDay(h.at))):''):'';
+ const when=h=>h?esc(h.by||'')+(h.at?', '+esc(displayQuoteDate(localDay(h.at))):''):'';
  // 1D21: only what still stands — a job that was sent back was printed with its old approval
- const now=doc.finalizedAt?'Finalized':(doc.managementDecision?.status||'Preparing'),okNow=['Finalized','Approved','Manager Approved'].includes(now),sentNow=okNow||['Manager Review','COO Review'].includes(now);
+ const okNow=['Finalized','Approved','Manager Approved'].includes(now),sentNow=okNow||['Manager Review','COO Review'].includes(now);
  const again=!sentNow&&hist.find(h=>/^(to_|finalize)/.test(String(h.action||'')))?.action==='to_preparing'?hist.find(h=>h.action==='to_preparing'):null;
  const revs=window.BMReview?BMReview.list(doc):[];
- html+='<div class="bm-print-signoff"><div><b>Prepared &amp; sent</b>'+(sentNow&&prep?when(prep):again?'Sent back · '+when(again):'Not sent yet')+'</div><div><b>Approved</b>'+(okNow&&appr?when(appr):'Not approved yet')+'</div>'
-  +'<div class="'+(revs.length?'bm-print-reviewed':'')+'"><b>Reviewed</b>'+(revs.length?revs.map(r=>esc(r.by||'Someone')+(r.role?' ('+esc(r.role)+')':'')+(r.at?' · '+esc(displayQuoteDate(localDay(r.at))):'')).join('<br>'):'Not reviewed yet')+'</div></div>';
- host.innerHTML=html;
+ return html+'<div class="bm-print-signoff"><div><b>Prepared and sent</b>'+(sentNow&&prep?when(prep):again?'Sent back, '+when(again):'Not sent yet')+'</div><div><b>Approved</b>'+(okNow&&appr?when(appr):'Not approved yet')+'</div>'
+  +'<div><b>Reviewed</b>'+(revs.length?revs.map(r=>esc(r.by||'Someone')+(r.role?' ('+esc(r.role)+')':'')+(r.at?', '+esc(displayQuoteDate(localDay(r.at))):'')).join('<br>'):'Not reviewed yet')+'</div></div>';
 }
-window.addEventListener('beforeprint',buildPrintableComparison);
-$('#printQuotation').onclick=()=>{buildPrintableComparison();window.print()};
+/** the paper put on a page (this one, or the workspace around it) while it is printed, and taken off again */
+function buildPrintableComparison(D){D=D&&D.body?D:document;if(!doc||$('#quoteEditor').hidden)return false;let st=D.getElementById('bmJobPrintCss'),host=D.getElementById('bmPrintComparison');
+ if(!st){st=D.createElement('style');st.id='bmJobPrintCss';st.textContent=PRINT_CSS;D.head.append(st)}if(!host){host=D.createElement('div');host.id='bmPrintComparison';D.body.append(host)}
+ host.className='n'+Math.min(6,(doc.suppliers||[]).length);host.innerHTML=printableHtml();D.documentElement.classList.add('bm-job-printing');return true}
+function dropPrintable(D){D=D&&D.body?D:document;D.documentElement.classList.remove('bm-job-printing');D.getElementById('bmPrintComparison')?.remove();D.getElementById('bmJobPrintCss')?.remove()}
+window.addEventListener('beforeprint',()=>buildPrintableComparison());window.addEventListener('afterprint',()=>dropPrintable());
+try{if(window.parent!==window){const P=window.parent,seen=()=>{const f=window.frameElement;return !!f&&f.getClientRects().length>0};P.addEventListener('beforeprint',()=>{try{if(seen())buildPrintableComparison(P.document)}catch(_){}});P.addEventListener('afterprint',()=>{try{dropPrintable(P.document)}catch(_){}})}}catch(_){}
+$('#printQuotation').onclick=()=>window.print();
 // 1D31: kept at once — a refresh within a third of a second after typing lost what was typed last
 window.addEventListener('beforeunload',e=>{if(dirty){clearTimeout(SV.keep);svDraftKeep();e.preventDefault();e.returnValue=''}});
 // V68: Explicit price history lookup. Avoid silent assumptions when route or UOM are missing.
@@ -2440,7 +2480,7 @@ function hgItems(){
   // 1D45: a row for a whole kind of fee ("Freight & surcharges"): the same sum of the earlier quotations; when every supplier has one and the same fee in it, that fee
   const kind=K?K.kindOf(r):'',fees=kind?K.fees(r,doc.suppliers):[];
   if(fees.length===1){const it=hgItemOf(fees[0].name,{uom:fees[0].uom,section:sec.name,row:r});if(it)it.bids=fees[0].bids;add(it,r);continue}
-  if(fees.length){add({key:'k|'+kind,kind:'kind',label:String(r.name||'').split('\n')[0].trim(),fee:String(r.name||''),uom:'LOT',rows:[r],section:sec.name||''},r);continue}
+  if(fees.length){add({key:'k|'+kind+((window.BMQuoteCalc.kindOfRow(r.name)||{}).size?'|'+window.BMQuoteCalc.kindOfRow(r.name).size:''),kind:'kind',label:String(r.name||'').split('\n')[0].trim(),fee:String(r.name||''),uom:'LOT',rows:[r],section:sec.name||''},r);continue}
   add(hgItemOf(r.name,{equipment:[r.container,r.tonnage,r.lengthFt].filter(Boolean).join(' '),uom:hgUom(r),section:sec.name,row:r}),r);
  }
  // the lorry written on the job, when no fee names one
@@ -3942,7 +3982,7 @@ async function qtCreateBlank(btn){
     for(const sp of d.suppliers){const q=lp.suppliers.find(x=>qsNorm(x.name)===qsNorm(sp.name));const c=q&&q.cells.find(x=>x.typeKey===t.key&&x.rate!=null);
      // 1C85: a fee a supplier's whole quotation does not have is not charged by it — N/A, not "not priced"
      // 1D21: but a kind of fee the others charge and its quotation does not mention at all stays open ("not priced")
-     const naWhole=t.extra?!!q:t.kind==='quote'&&q&&!(q.gapKinds||[]).includes(t.fkind)&&q.cells.some(x=>x.quote&&x.quote.src==='qr'&&lp.types.some(y=>y.kind==='quote'&&y.key===x.typeKey));
+     const naWhole=t.extra?!!q:t.kind==='quote'&&q&&!(q.gapKinds||[]).includes(t.fkind)&&!(q.openKeys||[]).includes(t.key)&&q.cells.some(x=>x.quote&&x.quote.src==='qr'&&lp.types.some(y=>y.kind==='quote'&&y.key===x.typeKey));
      r.bids[sp.id]=c?{rate:String(c.rate),qty:String(c.qty),uom:c.uom,fx:'1',quote:c.quote}:naWhole?{rate:'',...dflt,fx:'1',notApplicable:true}:{rate:'',...dflt,fx:'1'}}
     const name=t.section||'Lorry transport';if(!secs.has(name))secs.set(name,[]);secs.get(name).push(r)}
    d.sections.unshift(...[...secs].map(([name,rows])=>({id:uuid(),name,rows})));
@@ -4257,13 +4297,16 @@ function qaBuildPlan(keepEdits){
 /* 1D32 · a job made from whole quotations has one row for each kind of fee ("Port & handling"). The fees of the quotation are added up in
    them the same way — each fee was a new row before (THC beside "Port & handling"), and the suppliers could not be compared any more. */
 const qaKindName=t=>String(t||'').split('\n')[0].trim().toLowerCase();
-function qaKindRows(rows){const C=window.BMQuoteCalc,out=new Map();if(!C||!C.BUCKETS)return out;const at=new Map(C.BUCKETS.map(([k,n])=>[n.toLowerCase(),k]));
- for(const x of rows){const k=at.get(qaKindName(x.name));if(k&&!out.has(k))out.set(k,x)}return out.size>1?out:new Map()}
-function qaByKind(rows,sid,old){QA.kindRows=qaKindRows(rows);if(!QA.kindRows.size||qaToLeg())return;const C=window.BMQuoteCalc,label=new Map(C.BUCKETS),mine=new Set([...QA.kindRows.values()].map(x=>x.id)),sec=[...QA.kindRows.values()][0].secId;
+function qaKindRows(rows){const C=window.BMQuoteCalc,out=new Map();if(!C||!C.kindOfRow)return out;
+ for(const x of rows){const k=C.kindOfRow(qaKindName(x.name)),id=k&&k.kind+(k.size?'|'+k.size:'');if(k&&!out.has(id))out.set(id,x)}return out.size>1?out:new Map()}
+function qaByKind(rows,sid,old){QA.kindRows=qaKindRows(rows);if(!QA.kindRows.size||qaToLeg())return;const C=window.BMQuoteCalc,mine=new Set([...QA.kindRows.values()].map(x=>x.id)),sec=[...QA.kindRows.values()][0].secId;
+ // 1D51: the 40ft and the low loader of the paper are two rows, as in Start a job; a kind the job has by size already stays by size
+ const as=QA.lines.map(l=>({type:l.description,uom:l.uom,section:l.section,rate:l.rate,...(l.kind?{kind:l.kind}:{})})),rec=QA.record||null,priced=as.filter((x,i)=>QA.lines[i]&&QA.lines[i].rate!=null&&QA.plan[i]&&QA.plan[i].action!=='skip'),KR=C.kindRows([{rec:rec&&rec.lines?rec:{lines:as},lines:priced}]),sizes=C.sizesIn(rec&&rec.lines?rec:{lines:as},as);
+ const bySize=k=>KR.split.has(k)||[...QA.kindRows.keys()].some(x=>x.startsWith(k+'|')),nameOf=(k,l)=>C.rowName(k,sizes.get(l)||'',bySize(k));
  QA.plan.forEach((p,i)=>{const l=QA.lines[i];if(!l||l.rate==null||p.edited.rowId||p.action==='skip'&&l.family==='TAX')return;
   if(p.action==='match'&&!mine.has(p.rowId)&&['exact','learned'].includes(p.kind))return;                     // the job has a row for this very fee
-  const k=C.bucketOf({type:l.description,uom:l.uom,section:l.section},QA.record||null),to=QA.kindRows.get(k);p.kind='strong';p.score=0;p.byKind=true;
-  if(to){p.action='match';p.rowId=to.id;p.why=`Added up in “${label.get(k)}”`}else{p.action='new';p.rowId='';p.newSec=sec;p.asName=label.get(k)}
+  const k=C.bucketOf(as[i],rec),label=nameOf(k,as[i]),at=C.kindOfRow(label),to=QA.kindRows.get(at.kind+(at.size?'|'+at.size:''));p.kind='strong';p.score=0;p.byKind=true;
+  if(to){p.action='match';p.rowId=to.id;p.why=`Added up in “${label}”`}else{p.action='new';p.rowId='';p.newSec=sec;p.asName=label}
   qaFillDefaults(p,l,sid,old[i]&&old[i].sig===l.description?old[i]:null)})}
 // 1C36: a supplier quotation lists several lorry sizes ("40 ft, below 22T 1,000", "24 ft, below 10T 800") — each
 // lorry row of this quotation (tonnage + feet) takes the size that fits: same length, carries at least the tonnes,
@@ -4335,7 +4378,7 @@ function qaRender(){
    <td class="qa-num"><div class="qa-ratebox">${cur}<input data-qa-f="rate" value="${esc(p.rate)}" inputmode="decimal" placeholder="${l.status?'—':'rate'}" aria-label="Rate"></div>${range}</td>
    <td class="qa-num"><input data-qa-f="qty" value="${esc(p.qty)}" inputmode="decimal" aria-label="Quantity" title="${esc(p.qtyHint||'')}"${p.qtyHint?' class="qa-hinted"':''}>${qtyNote}</td>
    <td><input data-qa-f="uom" value="${esc(p.uom)}" aria-label="Unit" list="qaUoms" title="${esc(p.uomHint||'')}"${p.uomHint?' class="qa-hinted"':''}></td>
-   <td class="qa-target"><select data-qa-f="row" aria-label="Fee row">${qaRowOptions(p)}</select><div class="qa-kind"><span class="qa-pill qa-p-${k[1]}">${esc(p.byKind&&!p.edited.rowId&&p.action==='match'?'By kind':k[0])}${pct}</span>${p.why&&p.action==='match'&&!p.edited.rowId?`<small>${esc(p.why)}</small>`:p.byKind&&p.action==='new'&&!p.edited.rowId?`<small>As “${esc(p.asName)}”, one row for this kind</small>`:''}${shared(p)}</div></td></tr>`;}).join(''):`<tr class="qa-empty"><td colspan="6"><b>Pick a quote from Quote Data, upload a file or paste its text</b><span>Lines appear here with the fee row each one belongs to.</span></td></tr>`;
+   <td class="qa-target"><select data-qa-f="row" aria-label="Fee row">${qaRowOptions(p)}</select><div class="qa-kind"><span class="qa-pill qa-p-${k[1]}">${esc(p.byKind&&!p.edited.rowId&&p.action==='match'?'By kind':k[0])}${pct}</span>${p.why&&(p.action==='match'&&!p.edited.rowId||!p.use)?`<small>${esc(p.why)}</small>`:p.byKind&&p.action==='new'&&!p.edited.rowId?`<small>As “${esc(p.asName)}”, one row for this kind</small>`:''}${shared(p)}</div></td></tr>`;}).join(''):`<tr class="qa-empty"><td colspan="6"><b>Pick a quote from Quote Data, upload a file or paste its text</b><span>Lines appear here with the fee row each one belongs to.</span></td></tr>`;
  qaRenderGaps();qaSummary();qaRenderDoc();
 }
 function qaWhere(l){if(!l.page&&!l.section&&!l.sheet)return '';const w=[l.sheet?esc(l.sheet):l.page&&QA.doc&&QA.doc.pages>1?'p.'+l.page:'',l.section?esc(String(l.section).slice(0,48)):'',l.optional?'optional':'',l.confidence==='low'?'<b class="qa-low">low confidence</b>':''].filter(Boolean);return w.length?`<small class="qa-where">${w.join(' · ')}</small>`:'';}

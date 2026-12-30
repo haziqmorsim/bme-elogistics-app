@@ -59,7 +59,7 @@ check('suppliers typed (Enter, comma, a pasted list), fees typed with their unit
 check('fumigation and insurance are not supplier fees: kept beside the comparison (doc.services)',
       'const QX_SVC=/fumigat|insuran/i' in wb and 'd.services=svcFees.map' in wb and 'function qxServicesRender()' in wb and 'data-svc-move' in wb)
 check('the grand total: every supplier total + fumigation & insurance (worksheet, cards, print, Analysis)',
-      "['grand2','Grand total (MYR)']" in wb and 'Grand total RM' in wb and 'Grand Total (MYR)' in wb and 'tr class="ja-grand"' in ja)
+      "['grand2','Grand total (MYR)']" in wb and 'Grand total RM' in wb and "sum('Grand total'," in wb and 'tr class="ja-grand"' in ja)
 
 import quotation_board as qb  # noqa: E402
 base = {'version': 59, 'meta': {'project': 'PB1234'}, 'suppliers': [{'id': 's1'}, {'id': 's2'}], 'sections': []}

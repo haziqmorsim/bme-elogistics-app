@@ -353,7 +353,7 @@ const lorryText=a=>a.one?a.name:[a.r.tonnage,a.r.lengthFt,a.name].filter(Boolean
 const asOf=()=>{const t=api.today(),d=String((doc()?.meta||{}).date||'').slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(d)&&dayNo(t)-dayNo(d)>14?d:t};
 
 /* ── right: the fee you picked — over time (1C71: one fee, every price for ONE unit) ── */
-function itemFor(){const a=about();if(!a)return null;if(a.kind&&!a.one)return {kind:'kind',key:'k|'+a.kind,fee:a.name,uom:'LOT',rows:[a.r]};
+function itemFor(){const a=about();if(!a)return null;if(a.kind&&!a.one)return {kind:'kind',key:'k|'+a.kind+(((window.BMQuoteCalc.kindOfRow(a.name)||{}).size)?'|'+window.BMQuoteCalc.kindOfRow(a.name).size:''),fee:a.name,uom:'LOT',rows:[a.r]};
   return api.itemOf?api.itemOf(a.name,{uom:a.uom,equipment:a.one?'':[a.r.container,a.r.tonnage,a.r.lengthFt].filter(Boolean).join(' '),section:secOf(a.r).name,row:a.r}):null}
 async function load(){const row=curRow();if(!row){S.data=null;paintRight();return}
   const it=itemFor(),how={any:S.any,size:S.size},seq=++S.seq;

@@ -222,6 +222,7 @@ function rowSide(row,dir){const sec=String(row.secName||'');if(DEST_RX.test(sec)
 // charges that are the same whichever end the supplier lists them under
 const ANY_SIDE=new Set(['OCEAN_FREIGHT','INSURANCE','FUMIGATION','TAX','AIR_FREIGHT']);
 const FT=()=>root.BMFeeTypes;
+const BARE_LORRY=/^(?:\d\s*x\s*)?\d{1,3}(?:\.\d)?\s*-?\s*(?:t|tons?|tonnes?|tonners?|ft|feet|foot|footers?|['\u2019\u2032])(?:\s*[,\/(]?\s*\d{1,3}(?:\.\d)?\s*-?\s*(?:t|tons?|tonnes?|tonners?|ft|feet|foot|footers?)\)?)?(?:\s+(?:lorr(?:y|ies)|trucks?|trailers?))?$/i;
 function score(line,row,aliases,dir){
   const ln=norm(line.description),rn=norm(row.name);
   if(ln&&rn&&ln===rn)return {score:1,kind:'exact',why:'Same wording'};
@@ -233,11 +234,19 @@ function score(line,row,aliases,dir){
   let s=0;const fa=line.family||family(line.description),fb=family(rt);const why=[];
   // 1D32: the same map of fee names as the invoice check decides first — two different fees never share a row
   const same=FT()?FT().sameFee(line.description,row.name):null;
+  // 1D51: "3 tonner", "24 footer": a lorry by its size and nothing else is the job's row for that lorry
+  const QC0=root.BMQuoteCalc,size1=t=>BARE_LORRY.test(String(t||'').trim());
+  if(QC0&&QC0.sameLorry&&(size1(line.description)||size1(row.name))&&[line.description,row.name].every(t=>size1(t)||FT()&&FT().classify(t).types.join()==='TRANSPORT')){
+    const v=[line.description,row.name].map(t=>QC0.lorryOf(size1(t)&&!/lorr|truck|trailer/i.test(t)?t+' lorry':t));if(v[0]&&v[1])return v[0]===v[1]?{score:.92,kind:'strong',why:'The same lorry'}:{score:0,kind:'weak',why:'Another lorry'}}
   if(same==='')return {score:0,kind:'weak',why:'Another fee: '+(FT().label(line.description)||'')};
   if(same==='extra')return {score:.3,kind:'weak',why:'Charged beside this fee'};
   // 1D47: the price of a 10T lorry never fills the row of the 40ft one; "20T, 40ft" and "40 ft, below 22T" are one lorry
   const QC=root.BMQuoteCalc,road=(same==='same'||same==='related')&&QC&&QC.sameLorry?QC.sameLorry(line.description,row.name):null;
   if(road===false)return {score:0,kind:'weak',why:'Another lorry'};
+  // 1D51: the price of a 20ft container never fills the row of the 40HC
+  const bx=QC&&QC.boxesOf?[QC.boxesOf({type:line.description,uom:line.uom}),QC.boxesOf({type:row.name})]:[[],[]],two=bx[0].length>0&&bx[1].length>0;
+  if(two&&!bx[0].some(x=>bx[1].some(y=>x.slice(0,2)===y.slice(0,2))))return {score:0,kind:'weak',why:'Another container size'};
+  const near=two&&!bx[0].some(x=>bx[1].some(y=>x===y||x.slice(0,2)===y.slice(0,2)&&(x==='40'||y==='40')));
   // 1C23: a Miri destination charge never fills a Port Klang (origin) row — and the other way round
   const ls=lineSide(line,dir);if(ls&&!ANY_SIDE.has(fa)){const rs=rowSide(row,dir)||(dir==='Import'?'dest':'');if(rs!==ls&&(ls==='dest'||rs==='dest'))return {score:0,kind:'weak',why:ls==='dest'?'Destination charge — this row is not a destination row':'Origin charge — this row is a destination row'}}
   if(same==='same'){s+=.55;why.push(FT().label(row.name))}
@@ -255,6 +264,7 @@ function score(line,row,aliases,dir){
     if(hit){s+=.12;place=1;why.push('same place')}else if(pl.size||/\bto\s*:?\s+[A-Z]|[a-z)]\s+[-–]\s+[A-Z]/.test(ltxt)){s-=.22;why.push('different place')}}
   // same family but hardly any shared wording: a reviewer should look at it
   if(same!=='same'&&fa&&fa===fb&&sim<.12&&!place&&s>=.55)s=.54;
+  if(near)s=Math.min(s,.5);   // 40GP beside 40HC: looked at first
   if(same==='related'&&!road)s=Math.max(.5,Math.min(.74,s));   // a bundle, or a part of one: looked at first
   s=Math.max(0,Math.min(.97,s));
   return {score:s,kind:s>=.8?'strong':s>=.55?'good':s>=.38?'check':'weak',why:why.join(' · ')}}

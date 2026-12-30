@@ -17,6 +17,6 @@ ok(Math.abs(C.estimate(C.withFx(U,{USD:4.45}),{cbm:3.4}).total-900.85)<.006,'45 
 const V={...U,serves:new Map([[U.lines[0],['LCL']]])},v=C.withFx(V,{USD:4});ok(v.serves.get(v.lines[0])[0]==='LCL','which load a fee is for goes along');
 const lp=fs.readFileSync(W+'job_lorry_pick.js','utf8'),wb=fs.readFileSync(W+'quotation_workbench.js','utf8');
 ok(/data-lqp-fx=/.test(lp)&&/function fxBar\(W\)/.test(lp),'the rate is typed once, above the list');
-ok(/cells\.delete\(id\+'\|K:'\+k\)/.test(lp)&&/gap\.set\(r\.id,\[\.\.\.new Set/.test(lp),'without it the kind stays open: not left out, not N/A');
+ok(/cells\.delete\(r\.id\+'\|'\+id\);wait\(r,id\)/.test(lp)&&/gap\.set\(r\.id,\[\.\.\.new Set/.test(lp),'without it the kind stays open: not left out, not N/A');
 ok(/row\.counted\|\|!l\.cond&&!l\.alt&&cur!=='MYR'/.test(wb),'Map supplier quote: a USD price for the CBM of the job, not for 1');
 console.log(n+' passed');

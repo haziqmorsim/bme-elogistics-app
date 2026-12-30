@@ -11,7 +11,8 @@
   const C = () => root.BMQuoteCalc, F = () => root.BMQuoteFind;
   const num = v => { const x = Number(String(v == null ? '' : v).replace(/,/g, '')); return Number.isFinite(x) && x > 0 ? x : null; };
   const same = v => String(v || '').toLowerCase().replace(/\s+and\s+/g, ' & ').replace(/\s+/g, ' ').trim();
-  function kindOf(row) { const t = same(String((row && row.name) || '').split('\n')[0]), K = C() && C().BUCKETS.find(b => same(b[1]) === t); return K ? K[0] : ''; }
+  const rowOf = row => (C() && C().kindOfRow((row && row.name) || '')) || null;          // 1D51: also "Delivery & haulage, Low loader"
+  function kindOf(row) { const x = rowOf(row); return x ? x.kind : ''; }
   /* jobs made before 1D30 kept the words only: "THC 1,370.00 · Seal fee 50.00"; the unit is the one the quotation has beside that fee */
   function words1(q) {
     const LP = root.BMJobLorryPick, rec = LP && LP.records ? { lines: LP.records().filter(r => String(r.paperId || r.id) === String(q.id)).flatMap(r => r.lines || []) } : null, out = [];
@@ -42,7 +43,7 @@
   const nameKey = t => { const Q = C(); return same(Q && Q.feeName ? Q.feeName({ type: t }) : t); };
   function ownKinds(doc) { const M = new Map(); for (const { r, k } of kindRows(doc)) for (const b of Object.values(r.bids || {})) for (const p of partsOf(b)) { const n = nameKey(p.name); M.set(n, M.has(n) && M.get(n) !== k ? '' : k); } return M; }
   const kindIn = (l, r, own) => (own && own.get(nameKey(l.type))) || C().bucketOf(l, r);
-  const sums = (e, r, own) => { const by = {}; for (const s of (e && e.sections) || []) for (const x of s.rows) if (x.counted && !(Number(x.line.rate) < 0)) { const k = kindIn(x.line, r, own); by[k] = (by[k] || 0) + x.amount; } return by; };
+  const sums = (e, r, own, fit) => { const by = {}; for (const s of (e && e.sections) || []) for (const x of s.rows) if (x.counted && !(Number(x.line.rate) < 0) && (!fit || fit(x.line))) { const k = kindIn(x.line, r, own); by[k] = (by[k] || 0) + x.amount; } return by; };
   const kindRows = doc => ((doc && doc.sections) || []).flatMap(s => s.rows || []).map(r => ({ r, k: kindOf(r) })).filter(x => x.k);
   /** which load the job ships and for which cargo: the ones that give the prices its suppliers have in it */
   function facts(doc, records) {
@@ -60,6 +61,8 @@
     }
     return guess;
   }
+  /** the fees of one row that is for one size: the lorry or the container each line names */
+  const inSize = (v, size) => { if (!size) return () => true; const Q = C(), S = Q.sizesIn(v, (v.lines || []).filter(l => !l.alt && !l.cond)); return l => Q.kindOfRow(Q.rowName('haul', S.get(l) || '', true)).size === size; };
   const words = left => { const W = { route: 'on another route', size: 'of another size', fx: 'without the exchange rate' }, L = Object.keys(W).filter(k => left[k]).map(k => left[k] + ' ' + W[k]); return L.length ? 'Left out: ' + L.join(', ') + '.' : ''; };
   const day = r => { const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(r.quoteDate || '')); if (m) return m[1]; const t = new Date(r.createdAt || ''); return isNaN(t) ? '' : `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
   const ourEnd = (a, b) => F().ours(a) && F().ours(b), end = (a, b) => !!a && !!b && (ourEnd(a, b) || F().one(a, b));
@@ -69,7 +72,7 @@
     for (const r of records || []) {
       if (r.state === 'Withdrawn' || J.used.has(String(r.paperId || r.id))) continue; const here = end(M.origin, r.origin) && end(M.destination, r.destination), fits = Q.loads(r).includes(J.load);
       if (!here && !any) { if (fits) plus('route'); continue; } if (!fits) { plus('size'); continue; }
-      const v = Q.forLoad(r, J.load) || r, by = sums(Q.estimate(v, { ...J.cargo, mine: r.id }), r, J.own), lines = (v.lines || []).filter(l => !l.alt && !l.cond && kindIn(l, r, J.own) === kind);
+      const v = Q.forLoad(r, J.load) || r, fit = inSize(v, (rowOf(row) || {}).size), by = sums(Q.estimate(v, { ...J.cargo, mine: r.id }), r, J.own, fit), lines = (v.lines || []).filter(l => !l.alt && !l.cond && fit(l) && kindIn(l, r, J.own) === kind);
       if (lines.some(l => Q.noFx({ lines: [l] }).length)) { plus('fx'); continue; } if (!(by[kind] > 0)) continue;
       const rate = Math.round(by[kind] * 100) / 100, date = day(r), k = [same(r.supplier), rate, date || r.id].join('|'); if (seen.has(k)) continue; seen.add(k);      // the same paper saved twice
       const p = { date, rate, uom: 'LOT', basis: 'QUOTED', source: 'record', ref: r.recordNo || '', project: r.project || '', route: `${r.origin || ''} → ${r.destination || ''}`, id: 'D' + (r.paperId || r.id) + ':', qty: 1, net: rate, label: 'Quote Data', equipment: Q.loadName(J.load, true),

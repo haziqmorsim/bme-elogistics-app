@@ -197,7 +197,7 @@ check('small answers are not kept', H.shrink(b'HTTP/1.1 200 OK\r\nContent-Type: 
 qh, qj, vh, vjs = read('quotation_workbench.html'), read('quotation_workbench.js'), read('invoice_verification.html'), read('invoice_verification.js')
 check('quotation: the stamp next to the title', 'id="editorReviewSeal"' in qh and "R.seal(doc,{pending:sent" in qj)
 check('quotation list: amber "waiting" tag when it is due', 'BMReview.badge(x,{pending:notReviewed(x)})' in qj)
-check('printed quotation: prepared / approved / reviewed', 'bm-print-signoff' in qj and '<b>Reviewed</b>' in qj and 'bm-print-signoff' in read('quotation_workbench.css'))
+check('printed quotation: prepared / approved / reviewed', 'bm-print-signoff' in qj and '<b>Reviewed</b>' in qj and '#bmPrintComparison .bm-print-signoff{' in qj)
 check('AI Verification: the stamp next to the invoice title (approval card)', '${vxReviewSeal(rec)}' in vjs and 'BMReview.seal(rec,' in vjs)
 check('AI Verification: "Waiting for COO review" step lists the approved, not reviewed ones', "key:'toreview'" in vjs and "state.ov.stage==='toreview'?vxNotReviewed(m)" in vjs)
 

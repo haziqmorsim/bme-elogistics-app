@@ -44,7 +44,7 @@ def _date(v):
 
 
 # ── vehicle types (mirrors web/bm_lorry.js) ──────────────────────────────────────────────────────────────────────
-_FT = re.compile(r"(\d{1,2}(?:\.\d)?)\s*(?:-\s*)?(?:ft\b|feet\b|foot\b|fts\b|'(?!\s*s\b)|’|′)", re.I)
+_FT = re.compile(r"(\d{1,2}(?:\.\d)?)\s*(?:-\s*)?(?:ft\b|feet\b|foot(?:ers?)?\b|fts\b|'(?!\s*s\b)|’|′)", re.I)
 _MTR = re.compile(r'(?<![\d.])(\d{1,2}(?:\.\d)?)\s*(?:m|meter|metre|meters|metres)\b(?!\s*(?:3|³))', re.I)
 _T = re.compile(r'(?<![\w.])(\d{1,3}(?:\.\d)?)\s*(?:-\s*)?(?:t|ton|tons|tonne|tonnes|tonner|mt|tan)(?![a-z])', re.I)
 _CONT = re.compile(r"(?<![\d.])(20|40|45)\s*(?:['’′]|ft\b|feet\b)?\s*-?\s*(gp|dc|dv|hc|hq|rf|reefer|ot|open\s*top|fr|flat\s*rack|iso\s*tank|tank|container|ctnr|cntr|box)\b", re.I)

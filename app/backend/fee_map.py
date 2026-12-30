@@ -49,9 +49,9 @@ TYPES = (
     ('GRI', 'General rate increase', r'\bGRI\b|\bGENERAL\s+RATE\s+INCREASE\b'),
     ('PEAK_SEASON', 'Peak season surcharge', r'\bPSS\b|\bPEAK\s+SEASON\b'),
     ('WAR_RISK', 'War risk surcharge', r'\bWRS\b|\bWAR\s+RISK\b'),
-    ('CONGESTION', 'Congestion surcharge', r'\bCONGESTION\b|\bPCS\s+(?:SURCHARGE|CHARG\w*|FEES?)\b'),
+    ('CONGESTION', 'Congestion surcharge', r'\bCONGESTION\b|\bPCS\s+(?:SURCHARGE|CHARG\w*|FEES?)\b|^\s*PCS\s*$'),
     ('ISPS', 'ISPS / security surcharge', r'\bISPS\b|(?<!IMPORTER )\bSECURITY\s+(?:SURCHARGE|FEES?|CHARG\w*)\b|\bCARRIER\s+SECURITY\b|\bPORT\s+(?:FACILITY\s+)?SECURITY\b|\bCSF\b'),
-    ('IMBALANCE', 'Container imbalance surcharge', r'\bCIC\b|\bEIS\b|\bCIS\s+(?:SURCHARGE|CHARG\w*|FEES?)\b|\b(?:CONTAINER|EQUIPMENT)\s+IMBALANCE\b'),
+    ('IMBALANCE', 'Container imbalance surcharge', r'\bCIC\b|\bEIS\b|\bCIS\s+(?:SURCHARGE|CHARG\w*|FEES?)\b|^\s*CIS\s*$|\b(?:CONTAINER|EQUIPMENT)\s+IMBALANCE\b'),
     # 1D32: the carrier's canal and emission charges, the cargo filings of the arrival country, the certificate of origin …
     ('CANAL', 'Canal surcharge (Suez / Panama)', r'\b(?:SUEZ|PANAMA)\s+(?:CANAL|SURCHARGE)\b|\bCANAL\s+(?:SURCHARGE|TRANSIT|FEES?|CHARG\w*)\b|^\s*SCS\b\s*(?:SURCHARGES?|CHARGES?|FEES?)?(?=\s*(?:$|[-:;(@*]|,\s|/\s*\d|\d|X\s|PER\s|SUBJECT\s|FOR\s|AT\s|FROM\s))'),
     ('EMISSION', 'Emission surcharge (EU ETS / ECA)', r'\bETS\b|\bFUEL\s*EU\b|\bECA\b|\bEMISSIONS?\b|\bCARBON\s+(?:SURCHARGE|TAX|LEVY)\b'),
@@ -78,7 +78,7 @@ TYPES = (
     ('AIR_WAYBILL', 'Air waybill (AWB)', r'\b[HM]?\s?AWB\b|\bAIR\s*-?\s*WAY\s*-?\s*BILL\b'),
     ('BILL_OF_LADING', 'Bill of lading (B/L)', r'\bB\s*[/-]\s*L\b|\bBL\b|\bBILL\s+OF\s+LADING\b|\bBOL\b|\bSEA\s*WAY\s*BILL\b|\bHOUSE\s+B/L\b|\bMASTER\s+B/L\b'),
     ('DELIVERY_ORDER', 'Delivery order (D/O)', r'\bD\s*/\s*O\b|\bDELIVERY\s+ORDER\b|\bOF\s+DO\b'),
-    ('AMS', 'AMS cargo filing (USA)', r'\bAMS\b'),
+    ('AMS', 'AMS cargo filing (USA)', r'\bAMS\b|\bA(?:FR|FS|CI)\b(?=\s*(?:$|FEES?|CHARG\w*|FILING|SURCHARGE|SUBMISSION))|\bADVANCED?\s+(?:FILING|CARGO\s+DECLARATION)\b'),
     ('ENS', 'ENS cargo filing (EU)', r'\bENS\b|\bENTRY\s+SUMMARY\b|\bICS2\b'),
     ('ISF', 'ISF cargo filing (USA)', r'\bISF\b|\bIMPORTER\s+SECURITY\b'),
     ('MANIFEST', 'Manifest', r'\bMANIFEST\b'),
@@ -140,7 +140,7 @@ TYPES = (
     ('CARGO_VALUE', 'Cargo value (not a fee)', r'^\s*CARGO\s+VALUE\s*$|\bVALUE\s+OF\s+(?:THE\s+)?(?:CARGO|GOODS)\b'),
     ('FOB_PACKAGE', 'FOB / port package', r'\bFOB\b'),
     ('ALL_IN', 'All-in / lump sum', r'\bALL\s*-?\s*IN\b|\bLUMP\s+SUM\b|\bPACKAGE\s+(?:PRICE|RATE)\b|^\s*PACKAGE\s*$'),
-    ('ADMIN', 'Administration fee', r'^\s*ADMIN\b\s*(?:FEES?|CHARG\w*|COSTS?)?(?=\s*(?:$|[-:;(@*]|,\s|/\s*\d|\d|X\s|PER\s|SUBJECT\s|FOR\s|AT\s|FROM\s))'),
+    ('ADMIN', 'Administration fee', r'^\s*PROCESSING\s*(?:FEES?|CHARG\w*)?\s*$|^\s*ADMIN\b\s*(?:FEES?|CHARG\w*|COSTS?)?(?=\s*(?:$|[-:;(@*]|,\s|/\s*\d|\d|X\s|PER\s|SUBJECT\s|FOR\s|AT\s|FROM\s))'),
     ('OTHER', 'Other / service charges', r'^(?:OTHER|MISC\w*\.?|SUNDRY|SERVICE)\s+(?:CHARG\w*|FEES?|COSTS?|ITEMS?)(?=\s*(?:$|[-:;(@*]|,\s|/\s*\d|\d|X\s|PER\s|SUBJECT\s|FOR\s|AT\s|FROM\s))|^\s*(?:OTHERS|MISC\.?)\s*$|\bMISCELLANEOUS\b|\bSUNDRIES\b'),
 )
 LABEL = {k: label for k, label, _ in TYPES}
@@ -447,9 +447,16 @@ def same_fee(a, b):
         return 'related'
     if fa.dg != fb.dg and (fa.primary not in ('TRANSPORT',) or 'DG_SURCHARGE' in fa.types + fb.types):
         return 'related'
-    if fa.containers and fb.containers and not _containers_agree(fa.containers, fb.containers):
+    # 1D51: a lorry goes by its class: "40ft trailer" and "Lorry 20T 40ft" are one, "Lorry 10T" and "Lorry 40ft" are two (sameLorry of web/quote_record_calc.js)
+    ca, cb = _lorry_class(fa), _lorry_class(fb)
+    if ca and cb:
+        if ca != cb:
+            return ''
+    elif re.fullmatch(r'(?:[1-9]|1[0-4])(?:\.\d)?T', ca or cb or '') and (fb if ca else fa).containers and not (fb if ca else fa).vehicle:
+        return ''                      # a 10T lorry carries no 20ft or 40ft container
+    elif fa.containers and fb.containers and not _containers_agree(fa.containers, fb.containers):
         return ''
-    if fa.vehicle and fb.vehicle and not _vehicle_agrees(fa.vehicle, fb.vehicle):
+    elif fa.vehicle and fb.vehicle and not _vehicle_agrees(fa.vehicle, fb.vehicle):
         return ''
     # a separately billed sub-service of the same fee: "B/L amendment", "B/L correction" are not the B/L fee
     if (set(fa.words) & _SUB) != (set(fb.words) & _SUB):
@@ -474,6 +481,21 @@ def _containers_agree(a, b):
         return {c[2:] if c[:2].isdigit() else c for c in x} - {''}
     sa, sb, ka, kb = size(a), size(b), kind(a), kind(b)
     return (not sa or not sb or bool(sa & sb)) and (not ka or not kb or bool(ka & kb))
+
+
+def _lorry_class(f):
+    """'40ft', '10T' ... of a plain lorry whose size is written; '' for a low loader, a crane, a container, or no size"""
+    if f.primary != 'TRANSPORT' or not f.vehicle:
+        return ''
+    kinds = [v for v in f.vehicle if not v[0].isdigit()]
+    if any(k not in ('LORRY', 'TRAILER', 'FLATBED') for k in kinds) or any(not c.isdigit() for c in f.containers) or len(f.containers) > 1:
+        return ''
+    feet = [float(v[:-2]) for v in f.vehicle if v.endswith('FT')] + [float(c) for c in f.containers]
+    tons = [float(v[:-1]) for v in f.vehicle if v.endswith('T') and not v.endswith('FT') and v[0].isdigit()]
+    if len(feet) > 1 or len(tons) > 1 or not feet and not tons:
+        return ''
+    import trip_requests
+    return trip_requests.lorry_class(feet[0] if feet else None, tons[0] if tons else None) or ''
 
 
 def _vehicle_agrees(a, b):

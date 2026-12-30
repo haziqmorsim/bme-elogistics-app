@@ -220,7 +220,7 @@ dl = (W / 'deliveries.js').read_text(encoding='utf-8'); pr = (W / 'packing_page.
 check('delivery report prints in black and white', '@media print{.pill{background:#fff!important' in dl)
 check('packing volume report prints in greys', 'i.cur{background:#3a3a3a!important}' in pr)
 check('load sheet prints without coloured blocks', "const col=()=>'#ffffff'" in ls and '.lp-st rect{fill:#fff!important' in ls)
-check('printed comparison: no job bar above the logo', 'html:not(#j80):not(#j81):not(#j87) body #quoteEditor .editor-head{display:none!important}' in (W / 'quotation_workbench.css').read_text(encoding='utf-8'))
+check('printed comparison: no job bar above the logo', 'html.bm-job-printing:not(#a#b#c) body>*:not(#bmPrintComparison){display:none!important}' in (W / 'quotation_workbench.js').read_text(encoding='utf-8'))
 
 # ── 6 · printed tables have their lines; Quote records compare a route beside its validity ─────────────────────────
 from openpyxl import load_workbook as _lw  # noqa: E402

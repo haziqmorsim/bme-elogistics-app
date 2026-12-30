@@ -21,8 +21,17 @@ function add(){
  if(!el){el=document.createElement('div');el.id='bmPrintBrand';el.setAttribute('aria-hidden','true');document.body.insertBefore(el,document.body.firstChild)}
  var d=new Date();el.innerHTML='<img src="'+LOGO+'" alt="BoilerMech Energy"><b>'+esc(title())+'</b><span>Printed '+esc(d.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}))+'</span>'}
 function drop(){var el=document.getElementById('bmPrintBrand');if(el)el.remove()}
+// 1D51: a page in dark colours is printed in the light ones (dark paper wastes ink and cannot be read)
+var dark=false;function light(){var h=document.documentElement;if(h.getAttribute('data-theme')==='dark'){dark=true;h.setAttribute('data-theme','light')}}
+function back(){if(dark){dark=false;document.documentElement.setAttribute('data-theme','dark')}}
+window.addEventListener('beforeprint',light);window.addEventListener('afterprint',back);
 // every page: its tables print with their lines (also a sheet with its own logo)
-try{var tg=document.createElement('style');tg.id='bmPrintTables';tg.textContent='@media print{table{border-collapse:collapse!important}th,td{border:1px solid #9aabb6!important}}';(document.head||document.documentElement).appendChild(tg)}catch(e){}
+try{var tg=document.createElement('style');tg.id='bmPrintTables';tg.textContent='@media print{table{border-collapse:collapse!important}th,td{border:1px solid #9aabb6!important}'
+ +'html:not(#a#b#c#d#e#f),html:not(#a#b#c#d#e#f) body{color-scheme:light!important;background:#fff!important;background-image:none!important}#toast,.toast,[role=status][aria-live].show{display:none!important}}';(document.head||document.documentElement).appendChild(tg)}catch(e){}
 window.addEventListener('beforeprint',add);window.addEventListener('afterprint',drop);
+// 1D51: Ctrl P in the workspace prints the page that is open in it, not the menu around it (and from inside that page too)
+document.addEventListener('keydown',function(e){if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey||String(e.key).toLowerCase()!=='p')return;var w=null;
+ if(window.parent!==window)w=window;else{var best=0;document.querySelectorAll('iframe').forEach(function(f){var r=f.getBoundingClientRect(),a=r.width*r.height;try{if(a>best&&a>90000&&f.contentWindow.document.body&&f.contentWindow.BMBrand){best=a;w=f.contentWindow}}catch(_){}})}
+ if(w){e.preventDefault();w.focus();w.print()}},true);
 if(window.matchMedia){var mq=window.matchMedia('print');var f=function(e){if(e.matches)add()};if(mq.addEventListener)mq.addEventListener('change',f);else if(mq.addListener)mq.addListener(f)}
 })();

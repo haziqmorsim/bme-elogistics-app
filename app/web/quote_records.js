@@ -197,10 +197,10 @@
   const priced = onceQ(g => { const D = cxData(g, g.rows); return { cargo: D ? D.cargo : {}, by: new Map((D ? D.cols : []).map(c => [c.y.id, c])) }; });
   /** what one comparison comes to today: how many suppliers, the lowest, what ends soon */
   const figures = onceQ(g => {
-    const live = g.rows.filter(isLive), P = priced(g), top = live.map(y => P.by.get(y.id)).filter(c => c && c.total != null).sort((a, b) => a.total - b.total || String(a.y.supplier).localeCompare(String(b.y.supplier)));
+    const live = g.rows.filter(isLive), P = priced(g), top = live.map(y => P.by.get(y.id)).filter(c => c && c.total != null).sort((a, b) => !!a.short - !!b.short || a.total - b.total || String(a.y.supplier).localeCompare(String(b.y.supplier)));
     const best = new Map(); for (const c of top) if (!best.has(supKey(c.y.supplier))) best.set(supKey(c.y.supplier), c);
     const next = g.rows.filter(isFuture).sort((a, b) => String(a.validFrom).localeCompare(String(b.validFrom)))[0], gone = g.rows.filter(x => x.state === 'Expired').sort((a, b) => String(b.validUntil).localeCompare(String(a.validUntil)))[0];
-    const all = [...best.values()]; return { sups: new Set(live.map(x => supKey(x.supplier))).size, soon: live.filter(isSoon).length, low: all[0] || null, high: all[all.length - 1] || null, best, next, gone, cargo: P.cargo }; });
+    const all = [...best.values()]; return { sups: new Set(live.map(x => supKey(x.supplier))).size, soon: live.filter(isSoon).length, low: all[0] || null, high: all.reduce((m, c) => !m || c.total > m.total ? c : m, null), best, next, gone, cargo: P.cargo }; });
   /** a comparison in words: "40HC container", "Lorry 10T" */
   const groupName = g => loadName(g.load, true);
   /** the size of a lorry or a barge under its column: "10T", "40ft", "Low loader 35T"; '' for the other loads */
@@ -590,7 +590,7 @@
   function rankHtml(X) {
     const { grp, hide, past } = X, D = X.D, all = X.all, gone = past.filter(x => !(isLive(x) || isFuture(x))), sups = new Set(grp.rows.map(cxSup)), tick = sups.size > 1, K = rankKinds(all), w = forWords(D ? D.cargo : X.cargo, grp.load), low = D && D.low;
     const others = y => loads1(recOf1(y)).filter(k => k !== grp.load && !sizeless(k)), bare = y => !sizeless(grp.load) && sizeless(loads1(recOf1(y))[0]), bk = k => (C().BUCKETS.find(b => b[0] === k) || ['', k])[1];
-    const row = c => { const y = c.y, k = stKey(y), out = hide.has(cxSup(y)), n = short(y.supplier), f = c.by[K.main] || 0, fees = c.e ? c.e.fees : 0, rest = Math.round((fees - f) * 100) / 100, isLow = low != null && !out && isLive(y) && c.total != null && Math.abs(c.total - low) < .005, more = low != null && !out && isLive(y) && c.total != null && !isLow ? c.total - low : 0;
+    const row = c => { const y = c.y, k = stKey(y), out = hide.has(cxSup(y)), n = short(y.supplier), f = c.by[K.main] || 0, fees = c.e ? c.e.fees : 0, rest = Math.round((fees - f) * 100) / 100, isLow = low != null && !out && isLive(y) && c.total != null && Math.abs(c.total - low) < .005, more = low != null && !out && isLive(y) && c.total != null && !isLow ? Math.max(0, c.total - low) : 0;
       const also = others(y), note = [c.miss.length ? `<span class="t-soon">no price for ${esc(missWords(c))}</span>` : '', c.cond ? `${c.cond} more only if incurred` : ''].filter(Boolean).join(', '), kinds = Object.entries(c.by).filter(([q, v]) => q !== K.main && v).map(([q, v]) => `${bk(q)} ${rm(v)}`).join(', ');
       const main = f ? rm(f) : inclCell(y, K.main) ? '<span class="qr-incl">Included</span>' : '<span class="ql-off">—</span>';
       return `<div class="ql-tr${isLive(y) && !out ? '' : ' ql-off'}${isLow ? ' low' : ''}${S.last === y.id ? ' was' : ''}" data-go data-qopen="${esc(y.id)}">${tick ? `<span class="k"><button type="button" class="ql-tick" role="checkbox" data-qcxsup="${esc(cxSup(y))}" aria-checked="${!out}" aria-label="Compare ${esc(n)}" title="${out ? `Put ${esc(n)} back` : `Leave ${esc(n)} out of what is compared`}"></button></span>` : ''}
@@ -606,7 +606,7 @@
   /** what the ranking does not show: the kind of fee that differs most, a price that was lower before */
   function noteLines(X) {
     const D = X.D, out = []; if (!D) return out; const every = D.cols, live = c => isLive(c.y); let gap = null;
-    for (const [k, l] of D.kinds) { const val = c => c.by[k], v = every.filter(c => live(c) && val(c)).sort((a, b) => val(a) - val(b)); if (v.length < 2) continue; const d = val(v[v.length - 1]) - val(v[0]); if (d > .005 && (!gap || d > gap.d)) gap = { d, l, a: v[0], b: v[v.length - 1], val }; }
+    for (const { id: k, label: l, split, size } of D.krows) { if (split && !size) continue; const val = c => (c.at || {})[k], v = every.filter(c => live(c) && val(c)).sort((a, b) => val(a) - val(b)); if (v.length < 2) continue; const d = val(v[v.length - 1]) - val(v[0]); if (d > .005 && (!gap || d > gap.d)) gap = { d, l, a: v[0], b: v[v.length - 1], val }; }
     if (gap) out.push(['Biggest difference:', `${esc(gap.l)}, ${rm(gap.val(gap.a))} from ${esc(short(gap.a.y.supplier))} and ${rm(gap.val(gap.b))} from ${esc(short(gap.b.y.supplier))}.`]);
     // 1C87: a price that has ended but was lower than the lowest valid one — worth asking that supplier again
     const vt = every.filter(c => live(c) && c.total != null).sort((a, b) => a.total - b.total), low = vt.length ? vt[0].total : null, was = [...every, ...X.ended].filter(c => !live(c) && stKey(c.y) !== 'future' && c.total != null && (low == null || c.total < low - .005)).sort((a, b) => a.total - b.total)[0];
@@ -804,16 +804,22 @@
     const cargo = refCargo(from || g.rows, g.load), nameOf = l => (isVehicle(g.load) ? l.type : calc.feeName(l)) || 'Fee';   // 1D22: under a load every fee is for that size
     const live = y => /valid|soon/.test(stKey(y));   // valid today (a quotation not valid yet is shown, not ranked)
     const cols = g.rows.map(y => { let e = null; try { e = calc.estimate(y, cargo); } catch (_) { e = null; }
-      const by = {}, names = {}; let cond = 0;
+      const by = {}, names = {}, own = []; let cond = 0;
       if (e) for (const sec of e.sections) for (const r of sec.rows) { const k = bucketOf(r.line, y);
-        if (r.counted) { by[k] = (by[k] || 0) + r.amount; (names[k] = names[k] || []).push(nameOf(r.line)); } else if (isOpen(r.line)) cond++; }
-      return { y, e, by, names, cond, fx: e ? e.noFx : [], total: e && e.total > 0 && !e.noFx.length ? e.total : null }; });
+        if (r.counted) { by[k] = (by[k] || 0) + r.amount; (names[k] = names[k] || []).push(nameOf(r.line)); own.push(r); } else if (isOpen(r.line)) cond++; }
+      return { y, e, by, names, own, cond, fx: e ? e.noFx : [], total: e && e.total > 0 && !e.noFx.length ? e.total : null }; });
     { const ref = cols.filter(c => c.total != null && !/expired|withdrawn/.test(stKey(c.y))); for (const c of cols) c.miss = missOf(c, ref); }
     const rank = c => ({ valid: 0, soon: 0, future: 1, expired: 2, withdrawn: 3 })[stKey(c.y)];
     cols.sort((a, b) => rank(a) - rank(b) || (a.total == null) - (b.total == null) || (a.total || 0) - (b.total || 0) || String(a.y.supplier).localeCompare(String(b.y.supplier)));
-    const lv = cols.filter(c => live(c.y) && c.total != null); const low = lv.length > 1 ? Math.min(...lv.map(c => c.total)) : null;
-    return { cargo, cols, low, kinds: calc.BUCKETS.filter(([k]) => cols.some(c => c.by[k])) };
+    const krows = byRow(cols, nameOf);
+    for (const [n, c] of cols.entries()) if (c.total != null) for (const x of calc.lackingRows(krows.K, n, cols.length, (i, id) => cols[i].at[id] > 0)) { c.miss = [...(c.miss || []), loadName(x.size)]; c.short = true; }     // 1D51: a price for the 40ft and none for the low loader: its total is not the lowest
+    const lv = cols.filter(c => live(c.y) && c.total != null), full = lv.filter(c => !c.short), low = lv.length > 1 ? Math.min(...(full.length ? full : lv).map(c => c.total)) : null;
+    return { cargo, cols, low, krows, kinds: calc.BUCKETS.filter(([k]) => cols.some(c => c.by[k])) };
   }
+  /** 1D51 (asked): a 40ft lorry and a low loader are two rows, never one sum (kindRows of quote_record_calc.js, as in Start a job). Each column gets at[row], nm[row] */
+  function byRow(cols, nameOf) { const K = C().kindRows(cols.map(c => ({ rec: c.y, lines: c.own.map(r => r.line) })));
+    for (const c of cols) { c.at = {}; c.nm = {}; for (const r of c.own) { const id = K.of.get(r.line); c.at[id] = (c.at[id] || 0) + r.amount; if (nameOf) (c.nm[id] = c.nm[id] || []).push(nameOf(r.line)); } }
+    return Object.assign(K.rows.filter(x => cols.some(c => c.at[x.id])).map(x => ({ ...x, incl: x.split && x.size ? '' : x.kind })), { K }); }
   /* 1C87 · what is compared (asked): one route at a time, one load of it, and the suppliers left out of it */
   const cxSup = y => short(y.supplier).toLowerCase().trim();
   const recOf1 = y => S.list.find(x => x.id === y.id) || y;         // the whole quotation of a view (the fees of one load)
@@ -858,16 +864,16 @@
   /** the fees side by side, going down: each kind of fee a row, each quotation a column, the lowest of a row marked (1D19: a row that
    *  says nothing for anyone is left out — without SST the fees are the total) */
   function feesHtmlOf(B) {
-    const { every, cols, low, cargo, kinds, colOf, X } = B, live = y => /valid|soon/.test(stKey(y)), isLow = c => low != null && c.total != null && live(c.y) && Math.abs(c.total - low) < .005, anySst = every.some(c => c.e && c.e.sst > 0);
+    const { every, cols, low, cargo, krows, colOf, X } = B, live = y => /valid|soon/.test(stKey(y)), isLow = c => low != null && c.total != null && live(c.y) && Math.abs(c.total - low) < .005, anySst = every.some(c => c.e && c.e.sst > 0);
     const names = nm => nm.length ? `<small class="qr-cx-fees">${esc(nm.slice(0, 4).join(', '))}${nm.length > 4 ? ` and ${nm.length - 4} more` : ''}</small>` : '', none = '<span class="qr-muted">—</span>';
     const cell = (c, v, isL, sub) => `<td class="num${isL ? ' low' : ''}${live(c.y) ? '' : ' off'}">${v != null && v > 0 ? `<b>${rm(v)}</b>` : none}${sub || ''}</td>`;
     const least = f => { const v = every.filter(c => live(c.y) && f(c)).map(f); return v.length > 1 ? Math.min(...v) : null; }, at = (c, v, lw) => lw != null && live(c.y) && v && Math.abs(v - lw) < .005;
     return `<div class="qr-cx-wrap"><table class="qr-table qr-cx-t" style="--n:${cols.length}"><thead><tr><th class="qr-cx-k">${esc(groupName(X.grp))}</th>${cols.map(c => `<th><button type="button" class="qr-cx-th" data-qopen="${esc(c.y.id)}" title="Open ${esc(c.y.recordNo)}"><b><i class="qr-cx-c" style="background:${colOf(cxSup(c.y))}" aria-hidden="true"></i>${esc(short(c.y.supplier))}</b><small>${esc(c.y.recordNo)}</small></button></th>`).join('')}</tr></thead><tbody>
-      ${kinds.map(([k, l]) => { const lw = least(c => c.by[k]);
-        return `<tr><th class="qr-cx-k"><i style="background:${CX_COL[k]}"></i>${esc(l)}</th>${cols.map(c => !(c.by[k] > 0) && inclCell(c.y, k) ? `<td class="num${live(c.y) ? '' : ' off'}"><span class="qr-incl" title="In another of its prices, or free">Included</span></td>` : cell(c, c.by[k], at(c, c.by[k], lw), names(c.names[k] || []))).join('')}</tr>`; }).join('')}
+      ${krows.map(x => { const k = x.id, lw = x.split && !x.size ? null : least(c => c.at[k]);
+        return `<tr><th class="qr-cx-k"><i style="background:${CX_COL[x.kind]}"></i>${esc(x.label)}</th>${cols.map(c => !(c.at[k] > 0) && x.incl && !(c.by[x.kind] > 0) && inclCell(c.y, x.kind) ? `<td class="num${live(c.y) ? '' : ' off'}"><span class="qr-incl" title="In another of its prices, or free">Included</span></td>` : cell(c, c.at[k], at(c, c.at[k], lw), names(c.nm[k] || []))).join('')}</tr>`; }).join('')}
       ${anySst ? `<tr class="sub"><th class="qr-cx-k">Fees</th>${cols.map(c => cell(c, c.e ? c.e.fees : null, false)).join('')}</tr>
       <tr class="sub"><th class="qr-cx-k">SST</th>${cols.map(c => cell(c, c.e ? c.e.sst : null, false, c.e && c.e.sst > 0 && c.e.sstPercent ? `<small>${c.e.sstPercent}%</small>` : '')).join('')}</tr>` : ''}
-      <tr class="tot"><th class="qr-cx-k">${anySst ? 'Total incl. SST' : 'Total'}</th>${cols.map(c => cell(c, c.total, isLow(c), fxShort(c.fx) + (isLow(c) ? '<em>lowest</em>' : low != null && c.total != null && live(c.y) ? `<small>+${rm(c.total - low)}</small>` : '') + (c.miss.length ? `<small class="qr-cx-miss">no price for ${esc(missWords(c))}</small>` : ''))).join('')}</tr>
+      <tr class="tot"><th class="qr-cx-k">${anySst ? 'Total incl. SST' : 'Total'}</th>${cols.map(c => cell(c, c.total, isLow(c), fxShort(c.fx) + (isLow(c) ? '<em>lowest</em>' : low != null && c.total != null && c.total > low && live(c.y) ? `<small>+${rm(c.total - low)}</small>` : '') + (c.miss.length ? `<small class="qr-cx-miss">no price for ${esc(missWords(c))}</small>` : ''))).join('')}</tr>
       ${every.some(c => c.cond) ? `<tr><th class="qr-cx-k">Only if incurred</th>${cols.map(c => `<td class="num">${c.cond ? `${c.cond} fee${c.cond === 1 ? '' : 's'}` : none}</td>`).join('')}</tr>` : ''}
       ${every.some(c => (c.y.excludes || []).length) ? `<tr class="ex"><th class="qr-cx-k">Not included</th>${cols.map(c => `<td class="num">${(c.y.excludes || []).length ? names(c.y.excludes) : none}</td>`).join('')}</tr>` : ''}
       <tr class="vd"><th class="qr-cx-k">Valid until</th>${cols.map(c => `<td class="num st-${stKey(c.y)}"><b>${c.y.validUntil ? day(c.y.validUntil) : 'no end date'}</b>${stKey(c.y) === 'valid' ? '' : `<small>${esc(stWords(c.y))}</small>`}</td>`).join('')}</tr>
@@ -876,7 +882,7 @@
   }
   /* ── 1D19 · Export to Excel: the comparison on the page, the quotations listed, and every fee of each ── */
   function compareSheet(X) {
-    const D = X.D, { cols, low, kinds, cargo } = D, live = c => isLive(c.y), N = cols.length;
+    const D = X.D, { cols, low, krows, cargo } = D, live = c => isLive(c.y), N = cols.length;
     const line = (t, f, s) => ({ c: [t, ...cols.map(f)], ...(s ? { s } : {}) });
     // the lowest of a row among the quotations valid today
     const least = (t, val, s) => { const v = cols.filter(c => live(c) && val(c) > 0).map(val), lw = v.length > 1 ? Math.min(...v) : null; return line(t, c => { const n = val(c); return n > 0 ? { v: n, low: lw != null && live(c) && Math.abs(n - lw) < 0.005 } : ''; }, s); };
@@ -884,7 +890,7 @@
     return { name: 'Comparison', title: `${X.route.origin} to ${X.route.destination}`, sub: `${groupName(X.grp)}. ${N} quotation${N === 1 ? '' : 's'}, for ${forWords(cargo, X.grp.load) || (isBox(X.grp.load) ? 'one container' : 'one shipment')}`, wide: N > 3,
       columns: [{ t: 'Compared', w: 30 }, ...cols.map(c => ({ t: short(c.y.supplier) + '\n' + c.y.recordNo, w: 22, k: 'money' }))],
       rows: [line('Their quotation no.', words(c => c.y.quoteRef || '')), line('Validity', words(c => stWords(c.y))), line('Mode', words(c => modeOf(c.y))),
-        ...(kinds.length ? [{ c: ['By kind of fee'], s: 'head' }] : []), ...kinds.map(([k, l]) => { const r = least(l, c => c.by[k] || 0); r.c = r.c.map((v, i) => i && v === '' && inclCell(cols[i - 1].y, k) ? { v: 'Included', k: 'text' } : v); return r; }),
+        ...(krows.length ? [{ c: ['By kind of fee'], s: 'head' }] : []), ...krows.map(x => { const r = (x.split && !x.size ? (t, f) => line(t, c => f(c) > 0 ? { v: f(c) } : '') : least)(x.label, c => c.at[x.id] || 0); r.c = r.c.map((v, i) => i && v === '' && x.incl && !(cols[i - 1].by[x.kind] > 0) && inclCell(cols[i - 1].y, x.kind) ? { v: 'Included', k: 'text' } : v); return r; }),
         ...(cols.some(c => c.e && c.e.sst > 0) ? [line('Fees', c => c.e ? c.e.fees : '', 'sub'), line('SST', c => c.e && c.e.sst > 0 ? c.e.sst : '')] : []), line('Total incl. SST', c => c.total != null ? { v: c.total, low: low != null && live(c) && Math.abs(c.total - low) < 0.005 } : '', 'total'),
         ...[line('No price written for', words(c => missWords(c))), line('Only if incurred', words(c => c.cond ? c.cond + ' fee' + (c.cond === 1 ? '' : 's') : '')), line('Not included', words(c => (c.y.excludes || []).join(', ')))].filter(r => r.c.slice(1).some(v => v.v)), line('Valid until', c => ({ v: c.y.validUntil || 'no end date', k: 'date' }))],
       note: 'In green: the lowest of the row among the quotations valid on the day of this file. Fees only if incurred, at cost or to be advised are not in the totals.' };
@@ -971,17 +977,17 @@
     const calc = C(); if (!calc) return '';
     const cargo = cargoOn(x);
     const every = same.map(y => { const e = calc.estimate(y, cargo); if (e.noFx.length) e.total = 0;
-      const by = {}; for (const s of e.sections) for (const r of s.rows) if (r.counted) { const k = bucketOf(r.line, y); by[k] = (by[k] || 0) + r.amount; }
-      return { y, e, by, open: (y.lines || []).filter(isOpen).length }; }).sort((a, b) => !isLive(a.y) - !isLive(b.y) || !(a.e.total > 0) - !(b.e.total > 0) || a.e.total - b.e.total);
+      const by = {}, own = []; for (const s of e.sections) for (const r of s.rows) if (r.counted) { const k = bucketOf(r.line, y); by[k] = (by[k] || 0) + r.amount; own.push(r); }
+      return { y, e, by, own, open: (y.lines || []).filter(isOpen).length }; }).sort((a, b) => !isLive(a.y) - !isLive(b.y) || !(a.e.total > 0) - !(b.e.total > 0) || a.e.total - b.e.total);
     const rows = every.slice(0, 8); if (!rows.some(r => r.y.id === x.id)) rows[7] = every.find(r => r.y.id === x.id);
-    const cols = calc.BUCKETS.filter(([k]) => rows.some(r => r.by[k]));
+    const cols = byRow(rows);
     const live = every.filter(r => isLive(r.y) && r.e.total > 0);
     const low = live.length > 1 ? Math.min(...live.map(r => r.e.total)) : null;
     return `<div class="qr-cmp"><h4>Other suppliers on this route <small>${same.length - 1} other quotation${same.length === 2 ? '' : 's'}, ${esc([groupName(g), forWords(cargo, k0)].filter(Boolean).join(', '))}</small></h4>
-      <div class="qr-cmp-scroll"><table class="qr-table qr-cmp-t"><thead><tr><th>Supplier</th>${cols.map(([, l]) => `<th class="num kc">${esc(l)}</th>`).join('')}<th class="num">Total incl. SST</th><th>Validity</th></tr></thead><tbody>
+      <div class="qr-cmp-scroll"><table class="qr-table qr-cmp-t"><thead><tr><th>Supplier</th>${cols.map(k => `<th class="num kc">${esc(k.label)}</th>`).join('')}<th class="num">Total incl. SST</th><th>Validity</th></tr></thead><tbody>
       ${rows.map(r => { const y = r.y; const isLow = low != null && isLive(y) && Math.abs(r.e.total - low) < 0.005;
         return `<tr class="${y.id === x.id ? 'me' : ''} k-${stKey(y)}"${y.id === x.id ? '' : ` data-qopen="${esc(y.id)}" tabindex="0" title="Open ${esc(y.recordNo)}"`}><td><b>${esc(short(y.supplier))}</b><small>${esc(y.recordNo)}${y.id === x.id ? ', this one' : ''}</small></td>
-        ${cols.map(([k]) => `<td class="num kc">${r.by[k] ? rm(r.by[k]) : inclCell(y, k) ? '<span class="qr-incl">Included</span>' : '<span class="qr-muted">—</span>'}</td>`).join('')}
+        ${cols.map(k => `<td class="num kc">${r.at[k.id] ? rm(r.at[k.id]) : k.incl && !r.by[k.kind] && inclCell(y, k.kind) ? '<span class="qr-incl">Included</span>' : '<span class="qr-muted">—</span>'}</td>`).join('')}
         <td class="num${isLow ? ' low' : ''}"><b>${r.e.total ? rm(r.e.total) : '—'}</b>${fxShort(r.e.noFx)}${isLow ? '<em>lowest</em>' : ''}${r.open ? `<small>+ ${r.open} if incurred</small>` : ''}</td><td>${pill(y)}</td></tr>`; }).join('')}</tbody></table></div>
       <p class="qr-muted">Each quotation's own fees for the same cargo; fees only if incurred, at cost or to be advised are not in the totals. ${link(every.length > rows.length ? `All ${every.length} on the page of the route` : 'The page of the route')}</p></div>`;
   }

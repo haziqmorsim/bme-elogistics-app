@@ -430,6 +430,7 @@ function printSheet(){
      <p class="ord">Load from the front of the deck to the back${l.V.kind==='container'?' (the front wall first, the doors last)':''}, each stack from the bottom up.</p>
      <div class="sig"><div>Lorry no.</div><div>Driver</div><div>Loaded by</div></div></section>`};
   const html=`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Load sheet — ${esc(x.label)}</title><style>
+   @page{size:A4;margin:12mm}
    body{font:12px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#0d1726;margin:20px}h1{font-size:18px;margin:0}h2{font-size:14px;margin:16px 0 6px}h2 small{font-weight:500;color:#3a4a62}
    svg{width:100%;max-height:190px}.lp-deck{fill:#fff;stroke:#5b6a80}.lp-cab{fill:#fff;stroke:#5b6a80}.lp-cabt{fill:#3a4a62}.lp-door{fill:none;stroke:#3a4a62;stroke-width:3}.lp-st rect{fill:#fff!important;stroke:#0d1726!important;stroke-width:1.1}.lp-st text{fill:#0d1726!important;font-weight:800;font-family:ui-monospace,Consolas,monospace}.lp-in{stroke:#0d1726;stroke-width:.8;stroke-opacity:.6}
    .lp-fl{fill:none;stroke:#5b6a80;stroke-width:2.6;stroke-dasharray:6 3}.lp-ax circle{stroke:#0d1726;stroke-width:1.2;fill:#fff}.lp-ax.warn circle{fill:#9aa5b4}.lp-ax.bad circle{fill:#0d1726}.ax{margin:2px 0 6px;color:#3a4a62}

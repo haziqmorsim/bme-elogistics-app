@@ -49,7 +49,7 @@ const cellsOf = (ch, name) => { const sp = ch.suppliers.find(s => s.name === nam
     && ka.cells.every(c => c.rate > 0), { d: ka.discount, types: K.types.map(t => t.label), cells: ka.cells.map(c => c.rate) });
   check('by kind: its SST is what the quotation comes to (on the fees less the discount)', ka.sst === 115.2, ka.sst);
   const kc = cellsOf(K, 'Sample Container Haulage');
-  check('by kind: the containers it priced (2)', kc['Delivery & haulage'].rate === 1300 && kc['Port & handling'].rate === 240, Object.keys(kc));
+  check('by kind: the containers it priced (2)', kc['Delivery & haulage, 20ft'].rate === 1300 && kc['Port & handling'].rate === 240, Object.keys(kc));
   T.S.wholeBy = 'fee'; let Ch = LP.chosen();
   const fa = Ch.suppliers.find(s => s.name === 'Sample Container Haulage'), fb = cellsOf(Ch, 'Example Ocean Consol');
   check('fee by fee: the discount comes off the supplier as well, its SST the same as by kind', fa.discount === 100 && fa.sst === 115.2 && !Ch.types.some(t => /discount/i.test(t.label)), [fa.discount, fa.sst]);
