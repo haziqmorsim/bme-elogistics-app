@@ -32,8 +32,9 @@ _NO_PRICE = re.compile(r'^\W*(?:(?:RM|MYR)\s*)?(?:[-\u2013\u2014]+|t\.?\s?b\.?\s
 
 # ── the size of a lorry ───────────────────────────────────────────────────────────────────────────────────────────────
 _MEASURE = re.compile(r"(?<![A-Za-z\d.])(?<!\d,)(?P<n>\d{1,3}(?:\.\d)?)\s*-?\s*(?:(?P<t>(?:metric\s+)?(?:tonners?|tonnes?|tons?|tan|mt|t))(?![A-Za-z])|(?P<f>(?:footers?|feet|foot|fts?|kaki)(?![A-Za-z])|['’′`´]{1,2}))", _F)
-_CAR = r'(?:lorr(?:y|ies)|lori|trucks?|trailers?|treler|low\s*-?\s*(?:loader|bed)s?|prime\s*-?\s*movers?|movers?|vans?|hiab|crane|tippers?|(?:\d{1,2}\s*-?\s*)?wheelers?)'
-_BODY = r'(?:flat\s*-?\s*beds?|curtain(?:\s*-?\s*sid(?:er|ed|e))?|side\s*-?\s*curtain|sid(?:er|ed)|taut\s*-?\s*liner|box|canvas|canopy|open|cargo|rigid|wing(?:\s*van)?|general|covered|platform|side\s*-?\s*loader|loader|extendable|step\s*-?\s*deck|tail\s*-?\s*(?:gate|lift)|normal|standard|air\s*-?\s*ride|bonded)'
+_LOWS = r'low(?:er)?\s*-?\s*(?:loader|bed(?:d?er)?|boy)s?|lo\s*-\s*(?:loader|bed)s?|l\s*/\s*loaders?'      # 1D53 (asked): every way a low loader is written; "Low boy 45ft" was read as "Lorry 45ft"
+_CAR = r'(?:lorr(?:y|ies)|lori|trucks?|trailers?|treler|' + _LOWS + r'|prime\s*-?\s*movers?|movers?|vans?|hiab|with\s+crane|crane|tippers?|tankers?|(?:self|side)\s*-?\s*(?:loader|lifter)s?|tilt\s*-?\s*(?:tray|bed)s?|car\s*carriers?|(?:step|drop)\s*-?\s*decks?|(?:\d{1,2}\s*-?\s*)?wheelers?)'
+_BODY = r'(?:flat\s*-?\s*beds?|curtain(?:\s*-?\s*sid(?:er|ed|e))?|side\s*-?\s*curtain|sid(?:er|ed)|taut\s*-?\s*liner|box|canvas|canopy|open|cargo|rigid|wing(?:\s*van)?|general|covered|platform|side\s*-?\s*loader|loader|extendable|step\s*-?\s*deck|tail\s*-?\s*(?:gate|lift)|normal|standard|air\s*-?\s*ride|bonded|refrigerated|chiller|multi\s*-?\s*axles?|modular|hydraulic|high\s*-?\s*(?:fence|side)[ds]?|closed|enclosed|panel|extended|telescopic|flat\s*-?\s*(?:deck|top))'
 _GLUE = r"(?:below|under|max(?:imum)?\.?|up\s*to|not\s+(?:more|exceeding)\s+than?|exceed(?:ing)?|cap(?:acity)?\.?|less\s+than|load(?:ing)?|weight|length|long|body|type|with|and|or|size|tonnage|gross|gvw|bdm)"
 _BETWEEN = re.compile(rf"^(?:[\s,/()&;:.+<≤|_x\u00d7–—-]|(?<=\()[LWHP](?=\))|{_CAR}\b|{_BODY}\b|{_GLUE}(?![A-Za-z]))*$", _F)
 NO_LENGTH = (41, 42, 43, 44, 46, 47, 49)                                       # no lorry is so long: a 40 or a 45 of a scan
@@ -41,8 +42,8 @@ _LEFT = re.compile(rf"(?:(?:{_CAR}|{_BODY}|below|under|max\.?|<|≤)(?:[\s,/()&:
 _RIGHT = re.compile(rf"^(?:[\s,/&-]*(?:{_CAR}|{_BODY})(?![A-Za-z]))+", _F)
 _PIECE = re.compile(rf"^(?:[\s,/()&;:.+<≤'’′|x–—-]|(?:low|side|flat|bed|tail|lift|gate|prime|step|deck|mover)(?![A-Za-z])|\d{{1,3}}(?:\.\d)?|{_CAR}\b|{_BODY}\b|{_GLUE}(?![A-Za-z])|(?:metric\s+)?(?:tonners?|tonnes?|tons?|tan|mt|t|footers?|feet|foot|fts?|kaki)(?![A-Za-z]))+$", _F)
 _VEHICLE = re.compile(rf'\b{_CAR}\b', _F)
-_LOW = re.compile(r'\blow\s*-?\s*(?:loader|bed)s?\b', _F)
-_CRANE = re.compile(r'\bhiab\b|\b(?:lorry|lori|truck)\s*-?\s*(?:with\s*)?crane\b|\bcrane\s*-?\s*(?:lorry|truck)\b', _F)
+_LOW = re.compile(r'\b(?:' + _LOWS + r')\b', _F)
+_CRANE = re.compile(r'\bhiab\b|\b(?:lorry|lori|truck)\s*-?\s*(?:with\s*)?crane\b|\bcrane\s*-?\s*(?:lorry|truck)\b|\bwith\s+crane\b', _F)
 
 _ROADS = re.compile(r'\b(?:lorr(?:y|ies)|lori|trucks?|trailers?|treler|low\s*-?\s*(?:loader|bed)s?|transport(?:ation)?|pengangkutan|haulage|deliver(?:y|ies)|trips?|sehala)\b', _F)
 _OTHER = re.compile(r'\b(?:ocean|sea\s*-?\s*freight|vessels?|voyage|bill\s+of\s+lading|b\s*/\s*l|h?bl\s+fee|thc|lcl|fcl|cfs|air\s*-?\s*freight|awb|baf|caf|consol\w*|barges?|lct|landing\s+craft|customs?\s+(?:clearance|declaration|forwarding)|k[1289]\s+(?:form|declaration)'
@@ -124,6 +125,11 @@ def _mend(t):
     return s
 
 
+def _body(w):
+    import quote_loads
+    return quote_loads.hard_of(w)
+
+
 def sizes(text):
     """The lorries a text names: [{'a', 'b' (where), 't' tonnes, 'f' feet, 'low', 'crane'}]. "40 ft, below 22T" is one, "3T 5T 10T" are three."""
     s, out = str(text or ''), []
@@ -161,6 +167,7 @@ def sizes(text):
             if m:
                 g['b'] += m.end()
         w = s[g['a']:g['b']]
+        g['body'] = _body(w)
         g['low'], g['crane'] = bool(_LOW.search(w)), bool(_CRANE.search(w)) or bool(g.pop('lift', False))
     return out
 
@@ -168,11 +175,18 @@ def sizes(text):
 _NUM_OF = lambda v: format(v, 'g')      # noqa: E731
 
 
+def _ident(l):
+    """One lorry of a table: "10T open" and "10T box" of one paper are two (1D53)."""
+    import quote_loads
+    soft = quote_loads.soft_of(l.get('name'))
+    return (l.get('key') + ' ' + soft if soft else l.get('key')) if l.get('key') else str(l.get('name') or '').lower()
+
+
 def key(g):
     """The lorry as the rest of the system calls it (quote_loads.vehicle_of): '10T', '40ft', '40ft low loader'."""
     f, t = g.get('f'), g.get('t')
     size = _NUM_OF(f) + 'ft' if f in (40, 45) else _NUM_OF(t) + 'T' if t else _NUM_OF(f) + 'ft' if f else ''
-    return ' '.join(x for x in (size, 'low loader' if g.get('low') else 'crane' if g.get('crane') else '') if x)
+    return ' '.join(x for x in (size, 'low loader' if g.get('low') else 'crane' if g.get('crane') else g.get('body') or '') if x)
 
 
 def _said(text, g=None, kind=''):
@@ -183,10 +197,10 @@ def _said(text, g=None, kind=''):
     w = re.sub(r'\s*,\s*', ', ', re.sub(r'\s+', ' ', w)).strip(' ,')
     w = re.sub(rf'\b({_CAR})(?:\s+(?:size|type))?\s*[:–-]\s*(?=\d)', r'\1 ', w, flags=_F)      # "Lorry : 10 ton, 24 ft"
     if w.isupper() and len(re.findall(r'[A-Z]{3,}', w)):
-        w = re.sub(r'[A-Z]{2,}', lambda m: m.group(0).lower() if m.group(0) not in ('FT', 'MT') else m.group(0).lower() if m.group(0) == 'FT' else m.group(0), w)
+        w = re.sub(r'[A-Z]{2,}', lambda m: m.group(0).lower() if m.group(0) not in ('FT', 'MT', 'HIAB') else m.group(0).lower() if m.group(0) == 'FT' else m.group(0), w)
     for a, b in ((r'\btan\b', 'ton'), (r'\bkaki\b', 'ft'), (r'\btreler\b', 'trailer'), (r'\blori\b', 'lorry'), (r'\bFT\b', 'ft')):
         w = re.sub(a, b, w, flags=_F if a != r'\bFT\b' else 0)
-    if not _VEHICLE.search(w):
+    if not _VEHICLE.search(w) and not (kind != 'low' and kind != 'crane' and re.match(r'(?:\d[\w\s,]{1,14}\s)?(?:curtain\s*-?\s*sid(?:e|er|ed)|flat\s*-?\s*bed)', w, _F)):
         w = {'low': 'Low loader ', 'crane': 'Lorry crane ', 'cargo': 'Cargo lorry '}.get(kind, 'Lorry ') + w
     elif kind == 'low' and not _LOW.search(w):
         w = 'Low loader ' + w
@@ -1252,7 +1266,7 @@ def _across(rows, head):
             else:
                 break
             end += 1
-        if len({l['key'] for l in lines + gone}) >= max(1, len(cars) * .6):
+        if len({_ident(l) for l in lines + gone}) >= max(1, len(cars) * .6):
             if sum(1 for o in gone if not o['asked']) > max(2, .25 * (len(lines) + len(gone))):      # many empty cells: a list that does not go everywhere with every lorry
                 gone = [o for o in gone if o['asked']]
             return lines, [], used, gone
@@ -2013,7 +2027,7 @@ def read(rows, chat=True):
 
 def _twice(lines):
     """True when two of them have the same lorry and the same trip: a price stands beside a place that is not its own."""
-    k = [(l['key'] or l['name'].lower(), l['from'].lower(), l['to'].lower(), l['route'].lower()) for l in lines]
+    k = [(_ident(l), l['from'].lower(), l['to'].lower(), l['route'].lower()) for l in lines]
     return len(set(k)) < len(k)
 
 
@@ -2241,7 +2255,7 @@ def _better(out, doc, rows):
                 and not any(lines[0]['g'] and lines[0]['g'][k] and not any(g[k] for g in sizes(same[0]['description'])) for k in ('t', 'f')):
             lines[0]['name'] = same[0]['description']                        # a sentence the general reader understood: its words
     _own_ends(lines)
-    if not one and len({l['key'] for l in lines}) < len(lines) and not any(l.get('to') for l in lines):
+    if not one and len({_ident(l) for l in lines}) < len(lines) and not any(l.get('to') for l in lines):
         _under(lines, rows)
     if not one and not any(l.get('to') or l.get('route') for l in lines):
         lo, hi = min(got['used']), max(got['used'])
@@ -2539,6 +2553,7 @@ def name_the_lorry(rec, text):
             and re.search(r'transport|lorr|truck|trailer|haul|deliver|trip|charges?$', str(l.get('type') or ''), _F)]
     if len(main) != 1 or any(quote_loads.vehicle_of({**l, 'cond': ''}) for l in lines if not l.get('cond')):
         return rec
+    way = lambda was, name: name[0].upper() + name[1:] if rec.get('origin') and rec.get('destination') and re.fullmatch(r'(?:lorry\s+)?(?:deliver(?:y|ies)|transport(?:ation)?|trucking|haulage|trip)(?:\s+(?:charges?|cost|service))?\s+from\s.+', was, _F) else ''      # noqa: E731
     for s in str(text or '').split('\n'):
         m = _LOW_SAID.search(s)
         if not m or _NOT_ITS_PRICE.search(s):
@@ -2546,6 +2561,20 @@ def name_the_lorry(rec, text):
         size = {k: v for x in _SIZE_BY.finditer(s) for k, v in x.groupdict().items() if v}
         name = 'low loader' + (' ' + ', '.join(x for x in (size.get('t') and size['t'] + 'T', size.get('f') and size['f'] + 'ft') if x) if size else '')
         was = str(main[0].get('type') or '').strip()
-        main[0]['type'] = name[0].upper() + name[1:] if re.fullmatch(r'(?:lorry|transport(?:ation)?|trucking)?(?:\s+charges?)?', was, _F) else f'{was}, {name}'
-        break
+        main[0]['type'] = name[0].upper() + name[1:] if re.fullmatch(r'(?:lorry|transport(?:ation)?|trucking)?(?:\s+charges?)?', was, _F) else way(was, name) or f'{was}, {name}'
+        return rec
+    # 1D53: "RM 1,850.00 per trip for delivery from A to B by Lorry 10T 24ft": the one lorry the paper names
+    said = {}
+    for s in str(text or '').split('\n'):
+        for g in sizes(s):
+            w = s[g['a']:g['b']]
+            if _VEHICLE.search(w) and not re.search(r'\bno\s*\.?\s*$', s[:g['a']], _F):
+                said.setdefault(key(g), []).append((s, g, bool(re.search(r'\b(?:by|using|with|via|on|in)\s+(?:an?\s+|one\s+|our\s+|1\s*(?:x|unit)?\s*)?$|\b(?:lorry|vehicle|truck|transport)\s*(?:type|size)?\s*:\s*$', s[:g['a']], _F))))
+    if len(said) == 1:
+        (L,) = said.values()
+        s, g, by = next((x for x in L if x[2]), L[0])
+        was = str(main[0].get('type') or '').strip()
+        if by and not _NOT_ITS_PRICE.search(s):
+            name = _said(s, g)
+            main[0]['type'] = name if re.fullmatch(r'(?:lorry|transport(?:ation)?|trucking)?(?:\s+charges?)?', was, _F) else way(was, name) or f'{was}, {name}'
     return rec

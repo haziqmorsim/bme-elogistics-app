@@ -54,7 +54,7 @@ const FAMILIES=[
  ['PORT_CHARGES',/\b(port\s+(charges?|dues)|wharfage|berthing|pilotage|harbou?r\s+dues|jetty\s+(fee|charges?))\b/i],
  ['AIR_FREIGHT',/\bair\s+freight\b/i],
  ['OCEAN_FREIGHT',/(\bo\s*\/\s*f\b|\b(ocean|sea|coastal|barge|basic|marine|vessel|shipping|main|international|domestic)\s+freight\b|(?<!\b(?:road|land|inland|rail)\s)\bfreight\b)/i],
- ['HAULAGE',/\b((road|land|inland|rail)\s+freight|cartage|haulage|trucking|transport\w*|tran?sportation|tranport\w*|lorry|lorries|prime\s+mover|trailer|low\s*-?\s*loader|flatbed|delivery|pick\s*-?\s*up|collection|drayage|inland|trucks?|side\s+loader|tipper)\b/i],
+ ['HAULAGE',/\b((road|land|inland|rail)\s+freight|cartage|haulage|trucking|transport\w*|tran?sportation|tranport\w*|lorry|lorries|prime\s+mover|trailer|low\s*-?\s*loader|flatbed|delivery|pick\s*-?\s*up|collection|drayage|inland|trucks?|side\s*-?\s*loaders?|tippers?|low(?:er)?\s*-?\s*(?:bed(?:d?er)?|boy)s?|lower\s*loader|lo\s*-\s*(?:bed|loader)s?|l\s*\/\s*loaders?|self\s*-?\s*loaders?|tilt\s*-?\s*(?:tray|bed)s?|curtain\s*-?\s*sid(?:e|er|ed)s?|(?:step|drop)\s*-?\s*deck|multi\s*-?\s*axles?|vans?)\b/i],
  // 1C27
  ['SURVEY_INSPECTION',/\b(survey(or)?|inspection|tally(ing)?|examination|pre-?shipment)\b/i],
  ['COURIER',/\b(courier|postage|dhl|fedex|ups\s+(fee|charge))\b/i],
@@ -295,7 +295,8 @@ const SECTION_DEFAULT={OCEAN_FREIGHT:'Port to Port / Ocean Freight',BUNKER:'Port
  DOCUMENTATION:'Documentation / B/L / EDI',SEAL:'Documentation / B/L / EDI',VGM:'Documentation / B/L / EDI',CUSTOMS:'Forwarding / Customs',DELIVERY_ORDER:'Destination Port / Import',PORT_CHARGES:'Destination Port / Import',
  HAULAGE:'Land to Land (Port Klang)',TOLL:'Land to Land (Port Klang)',WAITING:'Land to Land (Port Klang)',PERMIT_ESCORT:'Land to Land (Port Klang)',CRANE:'Crane / Heavy Lift',STUFFING:'Crane / Heavy Lift',STORAGE:'Storage / Demurrage',FUMIGATION:'Fumigation / Insurance',INSURANCE:'Fumigation / Insurance'};
 function suggestSection(line,sections,dir){
-  const fam=line.family||family(line.description);
+  let fam=line.family||family(line.description);const QC=(typeof window!=='undefined'?window:globalThis).BMQuoteCalc;
+  if((!fam||fam==='CRANE')&&QC&&QC.lorryOf&&/\d/.test(QC.lorryOf(line.description)))fam='HAULAGE';      // 1D53: "HIAB 10T", "Lorry 10T with crane" is a lorry: with the other lorries, not under Crane
   // 1C23: the supplier's own block (“Destination Charges (MYR) - Miri”, “Origin charges”) decides the side of the trip
   const side=lineSide({...line,family:fam},dir);
   if(side&&fam!=='OCEAN_FREIGHT'){const rx=side==='dest'?/\b(destination|import|discharge|pod|arrival)\b/i:/\b(origin|export|loading|pol|departure)\b/i;

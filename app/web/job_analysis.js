@@ -140,7 +140,7 @@ async function tick(rowId,as){const r=rowsAll().find(x=>x.r.id===rowId)?.r;if(!r
   finally{S.ticking.delete(k);paintLeft()}}
 
 /* ── by km is for lorry and transport fees (the same words as the per-km history check, quoteMeasures) ── */
-const TRANSPORT=/transport|lorry|truck|haulage|trailer|low\s*-?\s*(?:loader|bed)|prime\s*mover|trucking|delivery/i;
+const TRANSPORT=/transport|lorry|truck|haulage|trailer|low\s*-?\s*(?:loader|bed|boy)|tipper|(?:side|self)\s*-?\s*loader|curtain\s*-?\s*sid|flat\s*-?\s*bed|step\s*-?\s*deck|multi\s*-?\s*axle|\bhiab\b|\bvans?\b|prime\s*mover|trucking|delivery/i;
 const TRIP_UOM=/^(?:per\s*)?(?:trips?|trucks?|lorr(?:y|ies)|units?|trailers?|nos?|sets?|lots?|jobs?|ls|lump\s*sum)$/i;   // the units a trip is quoted in
 function kmFits(rowId){const f=rowsAll().find(x=>x.r.id===rowId);if(!f)return false;const A=rowId===S.row?about():null;
   if(A&&A.kind)return !!A.one&&TRANSPORT.test(A.one.name)&&TRIP_UOM.test(A.one.uom)&&!(window.BMTripExtra&&window.BMTripExtra(A.one.name));   // 1D45: a sum of fees has no price per km

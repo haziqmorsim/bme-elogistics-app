@@ -54,7 +54,7 @@ FAMILIES = [(k, re.compile(p, _F)) for k, p in (
     ('OCEAN_FREIGHT', r'(\bo\s*/\s*f\b|\b(ocean|sea|coastal|barge|basic|marine|vessel|shipping|main|international|domestic)\s+freight\b'
                       r'|(?<!\broad\s)(?<!\bland\s)(?<!\binland\s)(?<!\brail\s)\bfreight\b)'),
     ('HAULAGE', r'\b((road|land|inland|rail)\s+freight|cartage|haulage|trucking|transport\w*|tran?sportation|tranport\w*|lorry|lorries|prime\s+mover'
-                r'|trailer|low\s*-?\s*loader|flatbed|delivery|pick\s*-?\s*up|collection|drayage|inland|trucks?|side\s+loader|tipper)\b'),
+                r'|trailer|low\s*-?\s*loader|flatbed|delivery|pick\s*-?\s*up|collection|drayage|inland|trucks?|side\s*-?\s*loaders?|tippers?|low(?:er)?\s*-?\s*(?:bed(?:d?er)?|boy)s?|lower\s*loader|lo\s*-\s*(?:bed|loader)s?|l\s*/\s*loaders?|self\s*-?\s*loaders?|tilt\s*-?\s*(?:tray|bed)s?|curtain\s*-?\s*sid(?:e|er|ed)s?|(?:step|drop)\s*-?\s*deck|multi\s*-?\s*axles?|vans?)\b'),
     ('SURVEY_INSPECTION', r'\b(survey(or)?|inspection|tally(ing)?|examination|pre-?shipment)\b'),
     ('COURIER', r'\b(courier|postage|dhl|fedex|ups\s+(fee|charge))\b'),
     ('HANDLING_ADMIN', r'\b(handling|admin\w*|agency|service\s+(fee|charge)|coordination|processing)\b'),
@@ -85,7 +85,8 @@ W_ALLIN = re.compile(r'\ball[\s-]*in\b|door[\s-]*to[\s-]*(door|port)|port[\s-]*t
 W_HAUL = re.compile(r'transport|haulage|lorry|lorries|truck|trailer|flatbed|low\s*-?(bed|loader)|prime\s+mover|deliver|pick[\s-]*up|collection|cartage'
                     r'|tipper|wheeler|\b\d{1,2}\s*-?\s*(t|ton|tonne)s?\b.*\b(lorry|truck)|crane|forklift|rigg|lifting|hiab|mobili[sz]|demobili[sz]'
                     r'|manpower|man\s*power|labou?r|worker|unload|offload|loading|escort\s+vehicle|waiting|standby|toll|overnight|pengangkutan|\blori\b'
-                    r'|\btrak\b|treler|hantar|penghantaran|memunggah|punggah|\bmuat\b|pekerja|buruh|menunggu|\btol\b|kren', _F)
+                    r'|\btrak\b|treler|hantar|penghantaran|memunggah|punggah|\bmuat\b|pekerja|buruh|menunggu|\btol\b|kren'
+                    r'|low(?:er)?\s*-?\s*(?:bed|boy|loader)|\blo\s*-\s*(?:bed|loader)|\bl\s*/\s*loader|\bvans?\b|(?:step|drop)\s*-?\s*deck|self\s*-?\s*loader|side\s*-?\s*(?:loader|lifter)|tilt\s*-?\s*(?:tray|bed)|car\s*carrier|curtain\s*-?\s*sid|multi\s*-?\s*axle|\btanker\s*\d|flat\s*-?\s*bed', _F)
 W_DOCS = re.compile(r'custom|kastam|declar|pengisytiharan|borang|document|dokumen|permit|lesen|licen[cs]e|\bk[1-9]\b|smk|forwarding|agency|ejen|miti'
                     r'|micci|sirim|endorse|cpc|certificate|sijil|\bcoo\b|form\s+[a-z]\b|\bb\s*/\s*l\b|bill\s+of\s+lading|way\s*bill|\bawb\b|\bd\s*/\s*o\b'
                     r'|delivery\s+order|\bedi\b|manifest|telex|courier|duty|duti|cukai|\btax\b|\bc\s*/\s*o\b|\bhs\s+code\b|late\s+(doc\w*\s+)?submission', _F)

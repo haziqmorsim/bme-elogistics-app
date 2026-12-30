@@ -48,7 +48,7 @@ ok(/groups\.every\(g=>rest\(r,g\.join\(' '\)\)\)/.test(src('bm_journey_search.js
 // ── Map supplier quote: Quote records and Lorry Quotes together ─────────────────────────────────────────────────
 const wb=src('quotation_workbench.js');
 ok(/>Quote Data<\/button>/.test(wb)&&/\/api\/quotation-lorry-quotes/.test(wb)&&/function qaLorryEntries\(/.test(wb),'Map supplier quote reads Quote records and Lorry Quotes');
-ok(/Supplier, route, lorry — e\.g\./.test(wb)&&/qaRecChips/.test(wb),'its search says what to type and shows the parts');
+ok(/Supplier, place, project or lorry/.test(wb)&&/qaRecChips/.test(wb),'its search says what to type and shows the parts');
 ok(/function qaUseLorry\(e\)/.test(wb)&&/src:'lq'/.test(wb),'a lorry rate card into the job, marked as from Lorry Quotes');
 ok(/<option value="svc:lorry">/.test(wb)&&/==='svc:lorry'\?'Lorry transport'/.test(wb),'a haulier\'s lorry beside the comparison (not a column)');
 ok(/function svcWords\(/.test(wb)&&/'Lorry transport'/.test(wb),'the totals name the lorry transport beside the comparison');

@@ -52,7 +52,7 @@ _KINDS = [
     ('hiab', r'\b(hiab|lorry\s*(?:with\s*)?crane|crane\s*lorry|boom\s*truck|truck\s*(?:mounted\s*)?crane|self[\s-]*loader)\b', 'lorry crane (HIAB)'),
     ('crane', r'\b(mobile\s*crane|crawler\s*crane|rough\s*terrain\s*crane|all\s*terrain\s*crane|tower\s*crane|crane)\b', 'crane'),
     ('forklift', r'\bfork\s*-?\s*lift(?:er)?\b|\bforklift\b', 'forklift'),
-    ('lowloader', r'\blow\s*-?\s*(?:loader|bed|boy)\b|\blowbed\b|\blowloader\b|\bLL\b|\bmulti[\s-]*axle\b|\bmodular\s*trailer\b', 'low loader'),
+    ('lowloader', r'\blow(?:er)?\s*-?\s*(?:loader|bed(?:d?er)?|boy)s?\b|\blo\s*-\s*(?:loader|bed)\b|\bl\s*/\s*loader\b|\bLL\b|\bmulti[\s-]*axle\b|\bmodular\s*trailer\b', 'low loader'),
     ('container', r'\bcontainers?\b|\bctnrs?\b|\bcntrs?\b|\bskeletal\b|\bskele\b', 'container'),
     ('boxvan', r'\bbox\s*-?\s*van\b|\bpanel\s*van\b|\bclosed\s*(?:van|lorry|truck|body)\b', 'box van'),
     ('curtain', r'\bcurtain\s*-?\s*sider?\b', 'curtain sider'),

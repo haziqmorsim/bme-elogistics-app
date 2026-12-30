@@ -102,7 +102,7 @@
   // 1C69: the search reads routes and dates like the Jobs page — "from subang to sibu", "jan to dec", "last 3 months" …
   const localDay = v => { const s = String(v || ''); if (!/T\d\d:/.test(s)) return s.slice(0, 10); const t = new Date(s); return isNaN(t) ? s.slice(0, 10) : `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };   // 1D21: the day here — the kept time is UTC, so before 8 am it was yesterday
   const recOf = x => ({ origin: x.origin || '', destination: x.destination || '', date: x.quoteDate || x.validFrom || localDay(x.createdAt),
-    text: [x.recordNo, ...(x.formerNumbers || []), x.supplier, x.origin, x.destination, x.project, ...(x.alsoFor || []), ...(x.usedFor || []).flatMap(u => [u.project, u.job]), x.quoteRef, x.mode, x.consignee, x.pol, x.pod, ...loads1(x).map(k => loadName(k, true)), ...(x.lines || []).map(l => l.type)] });
+    text: [x.recordNo, ...(x.formerNumbers || []), x.supplier, x.origin, x.destination, x.project, ...(x.alsoFor || []), ...(x.usedFor || []).flatMap(u => [u.project, u.job]), x.quoteRef, x.mode, x.consignee, x.pol, x.pod, ...loads1(x).map(k => loadName(k, true)), ...(x.lines || []).map(l => l.type), ...(x.lines || []).map(l => C() && C().lorryWords ? C().lorryWords(l) : '')] });
   let SSQ = { P: null, back: 0 };
 
   /* ── 1C84 · validity: how long each quote still holds — the tiles, the timeline, the cards and the record use it ── */
@@ -184,7 +184,7 @@
   const isSaid = (k, W) => W.some(w => k === w || isVehicle(w) && k.startsWith(w + ' '));   // "35t": a 35-tonne low loader too
   const isLoad = (k, w) => !w || k === w || w === ANYBOX && isBox(k) || w === ANY + famOf(k);
   /** several loads in words: "20ft, 40ft, 40HC", "Lorry 10T, 40ft, Low loader 35T" (the word lorry once) */
-  const loadWords = (L, long) => L.map((k, i) => { const n = loadName(k, long && L.length < 2), w = n.split(' ')[0]; return i && isVehicle(k) && n.includes(' ') && loadName(L[i - 1]).split(' ')[0] === w ? n.slice(w.length + 1) : n; }).join(', ');
+  const loadWords = (L, long) => L.map((k, i) => { const n = loadName(k, long && L.length < 2), w = n.split(' ')[0]; return i && isVehicle(k) && n.includes(' ') && loadName(L[i - 1]).split(' ')[0] === w && /^\d/.test(n.slice(w.length + 1)) ? n.slice(w.length + 1) : n; }).join(', ');
   /** the comparisons of a route: a group of quotations for each load, each with the fees of that load only */
   const comparisons = once(r => cxGroups(r));
   const idIn = (g, id) => g.rows.find(y => y.id === id) || null, linesOf = x => { const r = routeOf(x); return r ? comparisons(r).filter(g => idIn(g, x.id)) : []; };
@@ -204,7 +204,7 @@
   /** a comparison in words: "40HC container", "Lorry 10T" */
   const groupName = g => loadName(g.load, true);
   /** the size of a lorry or a barge under its column: "10T", "40ft", "Low loader 35T"; '' for the other loads */
-  const sizeName = k => isVehicle(k) && k !== famOf(k) ? loadName(k).replace(/^(Lorry|Barge) /, '') : '';
+  const sizeName = k => isVehicle(k) && k !== famOf(k) ? loadName(k).replace(/^(Lorry|Barge) (?=\d)/, '') : '';
   /** what a quotation is for, in words: "20ft, 40ft, 40HC", "LCL", "Lorry 10T, 40ft" */
   const forWhat = x => loadWords(loads1(x));
   /** what the figures of a load are for, when its price goes by it: "12 CBM, 8,200 kg", "2 containers", "3 trips"; '' for one */
@@ -371,7 +371,7 @@
   const noLowest = rows => { const L = rows.filter(isLive), same = f => new Set(L.map(f)).size < 2; return L.length < 2 ? '' : !same(tripOf) ? 'different routes' : !same(forWhat) ? 'different loads' : L.some(x => !total1(x)) ? 'a total is missing' : 'different cargo'; };
   const PROJ_HEAD = '<div class="ql-lh"><span>Project no.</span><span class="r">From and to</span><span class="s">Suppliers</span><span class="ql-n" title="When its quotations are for the same route and cargo">Lowest today</span><span>Ends first</span><span></span></div>';
   function projectsHtml(list) {
-    const loc = inLoc(), lorries = v => { const m = new Map(), W = LQ().rows(v.rows, stKey).filter(w => w.load); for (const w of W) { if (!m.has(w.load)) m.set(w.load, []); m.get(w.load).push(w); } const N = [...m.values()].sort((a, b) => LQ().loadAt(a[0]) - LQ().loadAt(b[0])).map(G => LQ().title(G[0], G).replace(/^Lorry /, '')); return N.length ? `${esc(N.slice(0, 4).join(', '))}${N.length > 4 ? `<small class="b">and ${N.length - 4} more</small>` : ''}` : '<span class="ql-off">size not written</span>'; };
+    const loc = inLoc(), lorries = v => { const m = new Map(), W = LQ().rows(v.rows, stKey).filter(w => w.load); for (const w of W) { if (!m.has(w.load)) m.set(w.load, []); m.get(w.load).push(w); } const N = [...m.values()].sort((a, b) => LQ().loadAt(a[0]) - LQ().loadAt(b[0])).map(G => LQ().title(G[0], G).replace(/^Lorry (?=\d)/, '')); return N.length ? `${esc(N.slice(0, 4).join(', '))}${N.length > 4 ? `<small class="b">and ${N.length - 4} more</small>` : ''}` : '<span class="ql-off">size not written</span>'; };
     const L = projectRows(list), P = UI.pageOf(L, S.at, PER.projects); S.at = P.at;
     return `<section class="ql-list ql-projs${loc ? ' ql-projl' : ''}" aria-label="Quotations by project number">${loc ? PROJ_HEAD.replace(/<span class="ql-n"[^>]*>Lowest today/, '<span class="lo">Lorries').replace('Suppliers', 'Hauliers') : PROJ_HEAD}${P.rows.map(v => {
       const R = [...new Set(v.rows.flatMap(tripsOf).map(x => tripIn(v, x)))].filter(Boolean), sup = [...new Map(v.rows.map(x => [supKey(x.supplier), short(x.supplier)])).values()], live = v.rows.filter(isLive), e = live.filter(x => x.validUntil).sort((a, b) => a.validUntil.localeCompare(b.validUntil))[0], U = v.rows.filter(x => !twinMap(S.list).has(x.id)), low = lowestOf(U), one = !low && U.length === 1 && total1(U[0]);
@@ -673,7 +673,7 @@
   function locStart(p) {
     const V = { q: '', size: '', rt: '', st: { Soon: 'soon', Week: 'soon', Ask: 'ask', Future: 'future', Expired: 'ended', Withdrawn: 'ended', '': 'all' }[S.filter] || 'valid' }; if (S.area !== 'loc' || S.cur || !p) return V;
     if (S.kind && !S.kind.startsWith(ANY)) V.size = S.kind; if (!S.q.trim()) return V;
-    const W = LQ().rows(p.rows, stKey), P = LQ().read(S.q), got = LQ().find(W, S.q), R = new Set(got.rows.map(w => wayKey(w.r))); if (P.f || P.t || P.n.length || P.kind) V.q = [P.f ? P.f + 'ft' : '', P.t ? P.t + 'T' : '', ...P.n, P.kind === 'low' ? 'low loader' : P.kind === 'crane' ? 'crane' : ''].filter(Boolean).join(' ');
+    const W = LQ().rows(p.rows, stKey), P = LQ().read(S.q), got = LQ().find(W, S.q), R = new Set(got.rows.map(w => wayKey(w.r))); if (P.f || P.t || P.n.length || P.kind) V.q = [P.f ? P.f + 'ft' : '', P.t ? P.t + 'T' : '', ...P.n, P.what].filter(Boolean).join(' ');
     if (R.size === 1 && new Set(W.map(w => wayKey(w.r))).size > 1) V.rt = [...R][0]; return V;
   }
   /* 1D45 (asked) · Local Quotes: every lorry price on a line of its own (local_quotes.js). 1D49 (asked): by project number first, as Quote records */
@@ -976,7 +976,7 @@
   function compareHtml(x) {
     const k0 = loadOn(x), T0 = tripOf(x), g = T0 && T0.mixed ? comparisons(T0).filter(v => idIn(v, x.id)).sort((a, b) => (b.load === k0) - (a.load === k0))[0] || groupFor(x, k0) : groupFor(x, k0), same = g ? g.rows.filter(y => y.id === x.id || isLive(y) || isFuture(y)) : [viewOf(x, k0)], link = (w, n) => `<button type="button" class="ql-link" data-qroute="${esc(T0 ? T0.key : routeKey(x))}" data-qg="${esc(g ? g.key : '')}">${w}</button>`;
     if (k0.includes('+')) return `<div class="qr-cmp none"><h4>Other suppliers on this route</h4><p>Click one load above to compare it with the other suppliers. ${link('Every quotation of the route')}</p></div>`;
-    if (same.length < 2) return `<div class="qr-cmp none"><h4>Other suppliers on this route</h4><p>No other supplier has a quotation for ${esc(loads1(x).length > 1 && k0 !== 'LCL' || isBox(k0) ? k0 === 'CONT' ? 'a container' : 'a ' + loadName(k0, true).replace(/^(Lorry|Barge|Low)/, w => w.toLowerCase()) : k0 === 'LCL' ? 'LCL' : 'this cargo')} from ${esc(x.origin)} to ${esc(x.destination)} today. ${link('Every quotation of the route')}</p></div>`;
+    if (same.length < 2) return `<div class="qr-cmp none"><h4>Other suppliers on this route</h4><p>No other supplier has a quotation for ${esc(loads1(x).length > 1 && k0 !== 'LCL' || isBox(k0) ? k0 === 'CONT' ? 'a container' : 'a ' + loadName(k0, true).replace(/^[A-Z](?=[a-z])/, w => w.toLowerCase()) : k0 === 'LCL' ? 'LCL' : 'this cargo')} from ${esc(x.origin)} to ${esc(x.destination)} today. ${link('Every quotation of the route')}</p></div>`;
     const calc = C(); if (!calc) return '';
     const cargo = cargoOn(x);
     const every = same.map(y => { const e = calc.estimate(y, cargo); if (e.noFx.length) e.total = 0;
@@ -1102,7 +1102,7 @@
   function askFill(x, supplier, k) {
     const v = viewOf(x, k), one = supplier ? shownFees(v) : null, box = isBox(k), barge = famOf(k) === 'BARGE', road = isVehicle(k) && !barge, cg = x.cargo || {};
     const o = { origin: x.origin, destination: x.destination, originGeo: x.originGeo || null, destinationGeo: x.destinationGeo || null, direction: x.direction || (routeOf(x).way !== 'Abroad' ? routeOf(x).way || '' : ''), project: supplier ? x.project || '' : '', suppliers: supplier ? [supplier] : [],
-      mode: box ? 'FCL' : barge ? 'Conventional' : road ? 'Land' : /^(LCL|Air|Conventional)$/.test(x.mode || '') ? x.mode : k === 'LCL' ? 'LCL' : 'FCL', cbm: box ? '' : String(cg.cbm || ''), kg: box ? '' : String(cg.kg || ''), vehicle: road ? loadName(k).replace(/^Lorry\s*/, '') : '' };
+      mode: box ? 'FCL' : barge ? 'Conventional' : road ? 'Land' : /^(LCL|Air|Conventional)$/.test(x.mode || '') ? x.mode : k === 'LCL' ? 'LCL' : 'FCL', cbm: box ? '' : String(cg.cbm || ''), kg: box ? '' : String(cg.kg || ''), vehicle: road ? loadName(k).replace(/^Lorry(?:\s+(?=\d)|$)/, '') : '' };
     if (box) o.size = ({ '40': '40FT', '40GP': '40FT', '20': '20FT', '20GP': '20FT' })[k] || k;
     if (one && one.length) o.fees = one;
     return o;
@@ -1138,7 +1138,7 @@
       ${twinHtml(x)}${S.ask === x.id ? askHtml(x) : ''}
       ${recTiles(x)}<div class="qr-dtop"><div id="qrHero">${heroHtml(v, cargo)}</div>${validityHtml(x)}</div>
       <dl class="qr-facts qr-ship">${fact('Supplier quotation no.', esc(x.quoteRef || 'not written'))}${fact('Quotation date', x.quoteDate ? day(x.quoteDate) : 'not written')}${fact('Mode', esc(modeOf(x)))}${fact('Term', esc(x.term || ''))}${fact('Ports', ports)}${fact('Consignee / site', esc(x.consignee || ''))}${fact('Cargo quoted', esc(cargoLine(x) || cg.text || ''))}${fact('Contact', esc(x.contact || ''))}${fact('Payment', esc(x.payment || ''))}${fact('Scanned file', (x.source || {}).name ? esc(x.source.name + (x.source.ai ? ' · read by AI' : '')) : '')}${fact('Added', [esc(x.createdBy || ''), day(localDay(x.createdAt))].filter(Boolean).join(' · '))}${x.replacedAt ? fact('Replaced', [esc(x.updatedBy || ''), day(localDay(x.replacedAt))].filter(Boolean).join(' · ')) : ''}</dl>
-      <h4 class="qr-subh">Fees${many ? ` for ${esc(k === 'LCL' || k.includes('+') ? loadName(k) : 'a ' + loadName(k, true).replace(/^(Lorry|Barge|Low)/, w => w.toLowerCase()))}` : ''} <small>${UI.count((v.lines || []).length, 'fee')} in ${esc(curWords(v.lines || []))}${Number(x.sstPercent) ? ', SST ' + esc(x.sstPercent) + '% on the ones marked' : ''}</small></h4>
+      <h4 class="qr-subh">Fees${many ? ` for ${esc(k === 'LCL' || k.includes('+') ? loadName(k) : 'a ' + loadName(k, true).replace(/^[A-Z](?=[a-z])/, w => w.toLowerCase()))}` : ''} <small>${UI.count((v.lines || []).length, 'fee')} in ${esc(curWords(v.lines || []))}${Number(x.sstPercent) ? ', SST ' + esc(x.sstPercent) + '% on the ones marked' : ''}</small></h4>
       ${calcHtml(x, v, cargo)}
       <div id="qrFees">${feesTable(v, cargo)}</div>
       ${hiddenHtml(x)}

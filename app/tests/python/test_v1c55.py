@@ -61,7 +61,7 @@ check('aligner: the supplier name comes from the record', "QA.supplierHint=Strin
 check('aligner: the record\'s SST goes to an empty SST box', "QA.src==='record'&&QA.recordSst&&!(Number(sup.tax)>0)" in qw
       or ("fromRec&&QA.recordSst&&!(Number(sup.tax)>0)" in qw and 'if(replace||!(had>0)){sup.sstAmount=String(sst)' in qw))   # 1C87: as an amount too
 check('aligner: search box', "e.target.id==='qaRecFind'" in qw and 'id="qaRecFind"' in qw)
-check('aligner: state cleared when opened again', "QA.records=null;QA.recordId='';QA.recordSst=0;" in qw)
+check('aligner: state cleared when opened again', "QA.records=null;QA.ended=null;QA.pickMore=false;QA.recordId='';QA.recordSst=0;" in qw)
 # the JavaScript place match the list uses
 import subprocess
 js = qw.split('const qaKey=')[1].split('async function qaLoadRecords')[0]

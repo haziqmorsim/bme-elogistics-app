@@ -29,16 +29,48 @@ _LCL = re.compile(r'\blcl\b|less\s+than\s+(?:a\s+)?(?:full\s+)?container', _F)
 _FCL = re.compile(r'\bfcl\b|full\s+container', _F)
 
 
-_VEHICLE = re.compile(r'(LORRY|BARGE)(?: ((?:\d x )?(?:\d+(?:\.\d+)?(?:T|ft))?) ?(crane|low loader|lowbed)?)?')
+_VEHICLE = re.compile(r'(LORRY|BARGE)(?: ((?:\d x )?(?:\d+(?:\.\d+)?(?:T|ft))?) ?(crane|low loader|lowbed|side loader|self loader|tipper|tanker|reefer|modular|step deck|extendable|curtain sider|box|flatbed|high fence|van|trailer|lorry)?)?')
 _MANY = re.compile(r"(?:^|[^\d.,x\u00d7])([2-9])\s*(?:x|\u00d7|units?(?:\s+of)?|nos?\.?(?:\s+of)?)\s*(?:(?:low\s*-?\s*(?:loader|bed)s?|lorr(?:y|ies)|lori|trucks?|trailers?|cargo)\s+)*(?=\d{1,3}(?:\.\d)?\s*-?\s*(?:tonners?|tonnes?|tons?|mt\b|t\b|ft|feet|foot|['\u2019\u2032]))", _F)      # "2 x 10T lorry"
-_ROAD = re.compile(r'\blorr(?:y|ies)\b|\btrucks?\b|\btrailers?\b|\bprime\s*-?\s*movers?\b|\blow\s*-?\s*(?:loader|bed)s?\b|\bflat\s*-?\s*beds?\b|\bvans?\b|\btonners?\b|\bwheelers?\b|\bhiab\b|\btippers?\b', _F)
+_ROAD = re.compile(r'\blorr(?:y|ies)\b|\btrucks?\b|\btrailers?\b|\bprime\s*-?\s*movers?\b|\b(?:low(?:er)?\s*-?\s*(?:loader|bed(?:d?er)?|boy)|lo\s*-\s*(?:loader|bed)|l\s*/\s*loader)s?\b|\bflat\s*-?\s*beds?\b|\bvans?\b|\btonners?\b|\bwheelers?\b|\bhiab\b|\btippers?\b|\bside\s*-?\s*(?:loader|lifter)s?\b|\bself\s*-?\s*loaders?\b|\btilt\s*-?\s*(?:tray|bed)s?\b|\bcar\s*carriers?\b|\bcurtain\s*-?\s*side(?:r|d)?s?\b|\b(?:step|drop)\s*-?\s*decks?\b|\bmulti\s*-?\s*axles?\b|\b(?:tanker|refrigerated)\s*(?:lorry|truck)?(?=\s*\d|$)', _F)
 _LIFT = re.compile(r'\bcranes?\b|\bfork\s*-?\s*lifts?\b|\bexcavators?\b|\bboom\s*lifts?\b', _F)
 _VESSEL = re.compile(r'\bbarges?\b|\blanding\s*crafts?\b|\blct\b|\bvessels?\b|\btugs?\b', _F)
 _FEET = re.compile(r"(?:^|[^\d.])(\d{2,3})\s*-?\s*(?:(?:ft|fts|feet|foot|footers?)\b|['’′])", _F)
 _TONS = re.compile(r'(?:^|[^\d.a-z])(\d{1,3}(?:\.\d)?)\s*-?\s*(?:tonners?|tonnes?|tons?|mt|t)(?![a-z])', _F)
-_LORRY_CRANE = re.compile(r'\bhiab\b|\blorry\s*(?:with\s*)?crane\b|\bcrane\s*lorry\b|\btruck\s*crane\b', _F)
-_LOW = re.compile(r'\blow\s*-?\s*(?:loader|bed)s?\b', _F)
+# 1D53 (asked): the same rules as HARD and SOFT of web/quote_record_calc.js. HARD: another vehicle, always apart ("Tipper 10T" and "Lorry 10T" were one sum). SOFT: the body
+# of a lorry: a flatbed and a curtain sider are two only when one haulier has a price for each
+KIND_NAME = {'crane': 'Lorry crane', 'low loader': 'Low loader', 'lowbed': 'Lowbed', 'side loader': 'Side loader', 'self loader': 'Self loader', 'tipper': 'Tipper', 'tanker': 'Tanker lorry', 'reefer': 'Refrigerated lorry', 'modular': 'Multi-axle trailer', 'step deck': 'Step deck trailer', 'extendable': 'Extendable trailer', 'curtain sider': 'Curtain sider', 'box': 'Box lorry', 'flatbed': 'Flatbed', 'high fence': 'High fence lorry', 'van': 'Van', 'trailer': 'Trailer', 'lorry': 'Lorry'}
+_HARD = [
+    ('low loader', re.compile(r'\b(?:low(?:er)?\s*-?\s*(?:loader|bed(?:d?er)?|boy)|lo\s*-\s*(?:loader|bed)|l\s*/\s*loader)s?\b', _F)),
+    ('crane', re.compile(r'\bhiab\b|\b(?:lorry|lori|truck)\s*(?:mounted\s*)?(?:with\s*)?crane\b|\bcrane\s*(?:lorry|truck)\b|\b(?:lorry|lori|truck)\b.*\bwith\s+(?:\d+\s*-?\s*t\w*\s+)?crane\b|\bboom\s*truck\b', _F)),
+    ('side loader', re.compile(r'\bside\s*-?\s*(?:loader|lifter)s?\b', _F)),
+    ('self loader', re.compile(r'\bself\s*-?\s*loaders?\b|\btilt\s*-?\s*(?:tray|bed|deck)s?\b|\bcar\s*carriers?\b|\btow\s*trucks?\b', _F)),
+    ('tipper', re.compile(r'\btippers?\b|\btipping\s*(?:lorry|truck|trailer)\b|\bdump\s*(?:trucks?|lorr(?:y|ies))\b', _F)),
+    ('tanker', re.compile(r'\btanker\b|\btank\s*(?:truck|lorry)\b', _F)),
+    ('reefer', re.compile(r'\brefrigerated\b|\bchiller\s*(?:lorry|truck|van)\b|\breefer\s*(?:lorry|truck|van)\b|\b(?:frozen|cold)\s*(?:lorry|truck)\b', _F)),
+    ('modular', re.compile(r'\bmulti\s*-?\s*axles?\b|\bmodular\b|\bhydraulic\s*(?:axles?|trailers?)\b|\bspmt\b', _F)),
+    ('step deck', re.compile(r'\b(?:step|drop)\s*-?\s*(?:deck|frame)s?\b', _F)),
+    ('extendable', re.compile(r'\bextend[ai]ble\b|\bextended\s*(?:trailer|lorry|truck|flat\s*-?\s*bed)\b|\btelescopic\s*trailer\b', _F)),
+]
+_SOFT = [
+    ('curtain sider', re.compile(r'\bcurtain(?:\s*-?\s*sid(?:e|er|ed))?s?\b|\btaut\s*-?\s*liners?\b|\bside\s*-?\s*curtain\b', _F)),
+    ('high fence', re.compile(r'\bhigh\s*-?\s*(?:fence|side)[ds]?\b', _F)),
+    ('flatbed', re.compile(r'\bflat\s*-?\s*(?:bed|deck|top)s?\b|\bplatform\b|\bopen\s*-?\s*(?:lorry|truck|trailer|deck|body|cargo)\b', _F)),
+    ('box', re.compile(r'\bbox\s*-?\s*(?:van|lorry|truck|body)\b|(?<!\bnot\s)\b(?:closed|covered|enclosed|canvas|canopy|panel)\b(?!\s*(?:by|under|in|for)\b)|\bwing\s*-?\s*van\b', _F)),
+    ('van', re.compile(r'\bvans?\b', _F)),
+]
+_LOW = _HARD[0][1]
+_ODD = re.compile(r'(crane|low loader|lowbed|side loader|self loader|tipper|tanker|reefer|modular|step deck|extendable|curtain sider|box|flatbed|high fence|van)$')
 _UP_TO = re.compile(r'(?:[<\u2264]|\b(?:below|under|up\s*to|less\s+than))\s*\d+(?:\.\d+)?\s*-?\s*t|\bt(?:on(?:ne)?s?)?\s*(?:and|&|or)\s*(?:below|under)\b', _F)
+
+
+def hard_of(text):
+    s = str(text or '')
+    return next((k for k, rx in _HARD if rx.search(s)), '')
+
+
+def soft_of(text):
+    s = str(text or '')
+    return next((k for k, rx in _SOFT if rx.search(s)), '')
 
 
 def fam(load):
@@ -54,7 +86,7 @@ def name(load):
         return 'Lorry ' + _LORRY_SIZE[load]                     # 1D47: the tonnes and the feet together (loadName of quote_record_calc.js)
     v = _VEHICLE.fullmatch(str(load or ''))
     if v and ' ' in load:
-        return ' '.join(x for x in ('Barge' if v.group(1) == 'BARGE' else {'low loader': 'Low loader', 'lowbed': 'Lowbed', 'crane': 'Lorry crane'}.get(v.group(3), 'Lorry'), v.group(2)) if x)
+        return ' '.join(x for x in ('Barge' if v.group(1) == 'BARGE' else KIND_NAME.get(v.group(3), 'Lorry'), v.group(2)) if x)
     return NAMES.get(load) or str(load or '').capitalize()
 
 
@@ -78,13 +110,12 @@ def vehicle_of(line, family='LORRY'):
             continue
         if l.get('cond') and w and not f and _UP_TO.search(s):
             continue                                          # 1D45: "Additional pick up point, lorry below 10T" is for every lorry up to that size
-        crane, low = _LORRY_CRANE.search(s), _LOW.search(s)
-        if not _ROAD.search(s) and not crane and (_LIFT.search(s) or not f and not w or quote_kinds.kind(l) not in ('haul', 'freight') or at != 'type'):
+        what = hard_of(s)
+        if not _ROAD.search(s) and what != 'crane' and (_LIFT.search(s) or not f and not w or quote_kinds.kind(l) not in ('haul', 'freight') or at != 'type'):
             continue
         size = f.group(1) + 'ft' if f and f.group(1) in ('40', '45') else num(w.group(1)) + 'T' if w else num(f.group(1)) + 'ft' if f else ''
         many = _MANY.search(s) if size else None
         size = (many.group(1) + ' x ' if many else '') + size
-        what = 'low loader' if low else 'crane' if crane else ''
         if size or what:
             return ' '.join(x for x in (size, what) if x)
     return ''
@@ -95,7 +126,7 @@ def facts_of(text):
     s = str(text or '')
     f, w = _FEET.search(s), _TONS.search(s)
     m = _MANY.search(s) if f or w else None
-    return (float(f.group(1)) if f else 0, float(w.group(1)) if w else 0, 'low' if _LOW.search(s) else 'crane' if re.search(r'\bhiab\b|\bcrane\b', s, _F) else '', int(m.group(1)) if m else 1)
+    return (float(f.group(1)) if f else 0, float(w.group(1)) if w else 0, {'low loader': 'low'}.get(k, k) if (k := hard_of(s)) else 'crane' if re.search(r'\bcrane\b', s, _F) else '', int(m.group(1)) if m else 1)
 
 
 def one_lorry(a, b):
@@ -106,7 +137,7 @@ def one_lorry(a, b):
     if a[2] and (not a[0] and not a[1] or not b[0] and not b[1]):
         return True
     ca = lorry_class(a[0] or None, a[1] or None)
-    if not a[2] and ca and ca == lorry_class(b[0] or None, b[1] or None):
+    if a[2] not in ('low', 'crane', 'modular', 'extendable') and ca and ca == lorry_class(b[0] or None, b[1] or None):
         return True
     return bool((not a[0] or not b[0] or a[0] == b[0] or lorry_class(a[0], None) == lorry_class(b[0], None)) and (not a[1] or not b[1] or a[1] == b[1]) and (a[0] and b[0] or a[1] and b[1]))
 
@@ -129,7 +160,7 @@ def partners(old, new):
 
 def _bed(l):
     s = next((x for x in (str((l or {}).get(k) or '') for k in ('type', 'section')) if _LOW.search(x)), '')
-    return None if not s else not re.search(r'\blow\s*-?\s*loaders?\b', s, _F)
+    return None if not s else not re.search(r'loader|\bboy\b|lowboy', s, _F)
 
 
 def vehicles_in(L, family):
@@ -137,7 +168,66 @@ def vehicles_in(L, family):
     (vehiclesIn of web/quote_record_calc.js)."""
     own = {_bed(l) for l in L if l.get('cond') in (None, '', 'tba') and (_money(l.get('rate')) > 0 or l.get('cond') == 'tba')} if family == 'LORRY' else set()
     two = True in own and False in own
-    return lambda l: re.sub(r'low loader$', 'lowbed', vehicle_of(l, family)) if two and _bed(l) else vehicle_of(l, family)
+    soft = _soft_pairs(L) if family == 'LORRY' else {}
+    bare = _bare_in(L) if family == 'LORRY' else {}
+
+    def car(l):
+        v = vehicle_of(l, family) or bare.get(id(l), '')
+        if id(l) in bare:
+            return v
+        if two and _bed(l):
+            return re.sub(r'low loader$', 'lowbed', v)
+        if soft and v and not _ODD.search(v) and ' x ' not in v and _class(l, v) in soft:
+            c, b = _class(l, v), soft_of(l.get('type')) or soft_of(l.get('section'))
+            return c + ' ' + b if b and b != soft[c] else c
+        return v
+    return car
+
+
+_PLAIN_WORD = re.compile(r'\b(?:lorr(?:y|ies)|lori|trucks?|trailers?|transport(?:ation)?|trucking|charges?|rates?|prices?|per|trips?|by|using|one\s*way|deliver(?:y|ies))\b', _F)
+
+
+def _bare_in(L):
+    """1D53: "Trailer", "Van" or "Lorry" with no size beside the price of another vehicle: one to choose from, never added up with it (bareIn of web/quote_record_calc.js)."""
+    P = [l for l in L if l.get('cond') in (None, '', 'tba') and (_money(l.get('rate')) > 0 or l.get('cond') == 'tba')]
+    if len(P) < 2 or any(re.search(r'\bprime\s*-?\s*mover', str(l.get('type') or ''), _F) for l in P):
+        return {}
+    cars, cand = [], []
+    for l in P:
+        if vehicle_of({**l, 'cond': ''}):
+            cars.append(l)
+            continue
+        t = str(l.get('type') or '')
+        b = soft_of(t)
+        k = b or ('trailer' if re.search(r'\btrailers?\b', t, _F) else 'lorry' if re.search(r'\blorr(?:y|ies)\b|\blori\b|\btrucks?\b', t, _F) else '')
+        rest = next(rx for n, rx in _SOFT if n == b).sub(' ', t, count=1) if b else t
+        if k and not re.sub(r'\W+', '', _PLAIN_WORD.sub(' ', rest)):
+            cand.append((l, k))
+    if len(cars) + len({k for _, k in cand}) < 2:
+        return {}
+    return {id(l): k for l, k in cand if any(o is not l and unit_of(o) == unit_of(l) and (any(o is c for c in cars) or any(o is x and q != k for x, q in cand)) for o in P)}
+
+
+def _class(l, v):
+    from trip_requests import lorry_class
+    for at in ('type', 'section'):
+        s = str(l.get(at) or '')
+        f, w = _FEET.search(s), _TONS.search(s)
+        if f or w:
+            return lorry_class(float(f.group(1)) if f else None, float(w.group(1)) if w else None) or v
+    return v
+
+
+def _soft_pairs(L):
+    """1D53: the classes of lorry one paper prices with two bodies ("10T open", "10T box"): {class: the body that stands for the plain lorry}."""
+    B = {}
+    for l in L:
+        if l.get('cond') not in (None, '', 'tba') or not (_money(l.get('rate')) > 0 or l.get('cond') == 'tba'):
+            continue
+        v = vehicle_of({**l, 'cond': ''})
+        if v and not _ODD.search(v) and ' x ' not in v:
+            B.setdefault(_class(l, v), []).append(soft_of(l.get('type')) or soft_of(l.get('section')))
+    return {c: '' if '' in S else 'flatbed' if 'flatbed' in S else S[0] for c, S in B.items() if len(set(S)) > 1}
 
 
 def is_box(load):
