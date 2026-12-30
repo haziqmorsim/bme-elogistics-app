@@ -2339,6 +2339,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self.respond(200,{'records':rows,'places':route_side.places(v for x in rows for v in (x.get('origin'),x.get('destination')))})
         if url=='/api/quote-records/used':   # 1D48: the jobs that took a price of a quotation, and for which project: {quotation: [{project, job}]}
             used={}
+            _COST_HISTORY_CACHE['at']=-1e9   # 1D49: a job made a moment ago counts (one small query tells whether anything changed)
             for e in cost_history_entries():
                 if e.get('source')=='quotation' and e.get('quoteId') and e.get('ref'):used.setdefault(e['quoteId'],{})[e['ref']]=str(e.get('project') or '')
             return self.respond(200,{'used':{k:[{'job':str(job_numbers.display(n) or n),'project':p} for n,p in sorted(v.items(),reverse=True)][:12] for k,v in used.items()}})
@@ -3724,6 +3725,9 @@ class Handler(SimpleHTTPRequestHandler):
                 if nm:
                     if not access.allowed(user,'quotedata','edit'):return self.respond(403,{'error':'Quote Data Edit access required'})
                     return self.respond(200,{'record':quote_records.set_project(nm.group(1),req.get('project'),req.get('rev'),user)})
+                if url=='/api/quote-records/also':   # 1D49: the quotations of an earlier project used for another project number too
+                    if not access.allowed(user,'quotedata','edit'):return self.respond(403,{'error':'Quote Data Edit access required'})
+                    return self.respond(200,{'records':quote_records.share(req.get('ids'),req.get('project'),req.get('on') is not False,user)})
                 dm=re.fullmatch(r'/api/quote-records/([a-fA-F0-9-]{36})/delete',url)   # 1C85: deleted for good (edit access)
                 if dm:   # a manager, the COO or an administrator only
                     if str((user or {}).get('role') or '').lower() not in ('admin','manager','coo'):return self.respond(403,{'error':'Only a manager, the COO or an administrator can delete a quote record'})

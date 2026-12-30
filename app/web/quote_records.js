@@ -23,7 +23,7 @@
   const asked = k => { try { return JSON.parse(kept(k, '{}')) || {}; } catch (_) { return {}; } };
   const S = { list: [], places: {}, loaded: false, error: '', busy: '', filter: 'Valid', q: '', cur: null, form: null, calc: null,
     // 1D20: the list by route, by supplier or one after another; what narrows it, the order of each, the page of the list
-    view: /^(suppliers|all)$/.test(kept('bm.qr.view', '')) ? kept('bm.qr.view', '') : 'projects', way: '', place: '', kind: '', sorts: asked('bm.qr.orders'), at: 0,
+    view: /^(suppliers|all)$/.test(kept('bm.qr.view', '')) ? kept('bm.qr.view', '') : 'projects', kind: '', sorts: asked('bm.qr.orders'), at: 0,
     // the page shown: the list, a route (its key, the comparison on it) or a supplier; S.cur is a quotation opened from it
     page: 'list', loc: { q: '', size: '', st: 'valid' }, route: '', cxGroup: '', sup: '', proj: '', cmp: false, ended: false, cxHide: asked('bm.qr.cxhide'), cxPage: null,
     // 1D22: the detail shown on a route (fees, price history, validity) and the load shown of a quotation
@@ -78,24 +78,31 @@
   let warmed = false;   // 1D44: the server loads its readers while the file is still being chosen
   const warmUp = () => { if (warmed || !canEdit()) return; warmed = true; setTimeout(() => api('/api/quote-records/warm').catch(() => {}), 1500); };
   /** 1D48 (asked): the jobs that took a price of a quotation, with their projects: a quotation of PB0958 used for PB0999 is found under both */
+  /* 1D49 (asked) · two lists that never hold the same quotation: a haulier's lorry prices inside Malaysia are in Local Quotes, every other quotation is in Quote records.
+     Both are the same pages (projects, suppliers, all quotations, the filters); S.area says which one is looked at */
+  const isLocal = once(x => !!window.BMLocalQuotes && (x.direction === 'Domestic' || !x.direction && /^(Domestic)?$/.test((UI.where ? UI.where(x.origin, x.destination, S.places, '') : {}).way || '')) && window.BMLocalQuotes.rows([x]).length > 0);
+  const part = loc => once(list => { const L = list.filter(x => isLocal(x) === loc); return L.length === list.length ? list : L; }), partRec = part(false), partLoc = part(true);
+  const inLoc = () => S.area === 'loc', A = () => inLoc() ? partLoc(S.list) : partRec(S.list), areaName = loc => loc ? 'Local Quotes' : 'Quote records', areaOf = x => isLocal(x) ? 'loc' : 'rec';
+  const pjIn = p => ({ ...p, rows: p.rows.filter(x => isLocal(x) === inLoc()) }), supIn = k => supplierMap(A()).get(k) || supplierMap(S.list).get(k);
   const useMark = () => { for (const x of S.list) x.usedFor = (S.used || {})[x.id] || []; };
-  const alsoFor = x => [...new Set((x.usedFor || []).filter(u => u.project && !(window.BMProject ? window.BMProject.same(u.project, x.project) : u.project === x.project)).map(u => pjName(u.project)))];
+  /** 1D49: the other project numbers it is for: those typed here (alsoFor), and those of the jobs that took a price of it */
+  const alsoFor = x => [...new Set([...(x.alsoFor || []), ...(x.usedFor || []).map(u => u.project)].filter(n => n && !(window.BMProject ? window.BMProject.same(n, x.project) : n === x.project)).map(pjName))];
   async function refresh(quiet) {
     try {
       const a = await api('/api/quote-records'); warmUp();
-      S.places = a.places || {}; S.list = a.records || []; S.loaded = true; S.error = ''; useMark(); api('/api/quote-records/used').then(d => { S.used = d.used || {}; useMark(); if (!S.list.some(x => x.usedFor.length) || S.form) return; if (S.cur) render(); else if (S.page === 'loc') localAgain(); }).catch(() => {});
+      S.places = a.places || {}; S.list = a.records || []; S.loaded = true; S.error = ''; useMark(); api('/api/quote-records/used').then(d => { const was = S.list.map(alsoFor).join('|'); S.used = d.used || {}; useMark(); if (S.list.map(alsoFor).join('|') !== was) S.list = [...S.list]; else if (!S.list.some(x => x.usedFor.length)) return; if (S.form) return; if (S.cur) render(); else if ((S.page === 'proj' || S.page === 'list' && S.view === 'projects') && !S.share) { const y = window.scrollY, a = document.activeElement; if (!(a && host && host.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName))) { render(); window.scrollTo(0, y); } } }).catch(() => {});
       if (S.lorryN === undefined) { S.lorryN = 0; api('/api/quotation-lorry-quotes').then(d => { S.lorryN = (d.quotes || []).length; if (S.lorryN && !S.form && !S.cur && S.page === 'list') render(); }).catch(() => {}); }
       if (S.cur) S.cur = S.list.find(x => x.id === S.cur.id) || null;
       if (S.want) { const w = S.want; S.want = null; if (!S.form && !S.cur) { showPage(w); return; } }   // 1D20: the page open before F5
       // 1C84: no valid quote yet but older ones — show them all rather than an empty page; a wide screen opens the first
-      if (!S.fTouched && S.filter === 'Valid' && S.list.length && !S.list.some(x => x.state === 'Valid')) S.filter = '';
+      if (!S.fTouched && S.filter === 'Valid' && S.list.length && !A().some(x => x.state === 'Valid')) S.filter = '';
     } catch (e) { S.error = e.message; S.loaded = true; }
     if (quiet !== true) { if (S.form && host) readForm(); render(); }
   }
   // 1C69: the search reads routes and dates like the Jobs page — "from subang to sibu", "jan to dec", "last 3 months" …
   const localDay = v => { const s = String(v || ''); if (!/T\d\d:/.test(s)) return s.slice(0, 10); const t = new Date(s); return isNaN(t) ? s.slice(0, 10) : `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };   // 1D21: the day here — the kept time is UTC, so before 8 am it was yesterday
   const recOf = x => ({ origin: x.origin || '', destination: x.destination || '', date: x.quoteDate || x.validFrom || localDay(x.createdAt),
-    text: [x.recordNo, ...(x.formerNumbers || []), x.supplier, x.origin, x.destination, x.project, ...(x.usedFor || []).flatMap(u => [u.project, u.job]), x.quoteRef, x.mode, x.consignee, x.pol, x.pod, ...loads1(x).map(k => loadName(k, true)), ...(x.lines || []).map(l => l.type)] });
+    text: [x.recordNo, ...(x.formerNumbers || []), x.supplier, x.origin, x.destination, x.project, ...(x.alsoFor || []), ...(x.usedFor || []).flatMap(u => [u.project, u.job]), x.quoteRef, x.mode, x.consignee, x.pol, x.pod, ...loads1(x).map(k => loadName(k, true)), ...(x.lines || []).map(l => l.type)] });
   let SSQ = { P: null, back: 0 };
 
   /* ── 1C84 · validity: how long each quote still holds — the tiles, the timeline, the cards and the record use it ── */
@@ -160,7 +167,7 @@
       const x = C().fullest(rows), r = routeMap(list).get(routeKey(x)) || {}, key = `pj:${p.key}|${routeKey(rows[0])}`, one = new Set(rows.map(routeKey)).size < 2;
       m.set(key, { ...r, key, proj: p, rows, origin: one ? r.origin || x.origin : x.origin, destination: one ? r.destination || x.destination : x.destination, mixed: !one, valid: rows.some(y => isLive(y) || isFuture(y)) }); }
     return m; });
-  const tripBy = once(list => { const m = new Map(); for (const t of tripMap(list).values()) for (const x of t.rows) m.set(x.id, t); return m; });
+  const tripBy = once(list => { const m = new Map(); for (const t of tripMap(list).values()) for (const x of t.rows) if (t.proj.key === pjKey(x) || !m.has(x.id)) m.set(x.id, t); return m; });
   /** what a quotation is compared on: the trip of its project, else its route */
   const tripOf = x => tripBy(S.list).get(x.id) || routeOf(x);
   /** From and To as this paper writes them, when the trip goes by another name */
@@ -204,7 +211,6 @@
   const forWords = (c, k) => !c || String(k).includes('+') ? '' : isBox(k) ? (c.conts > 1 ? c.conts + ' containers' : '') : isVehicle(k) ? (c.trips > 1 ? c.trips + ' trips' : '') : [c.cbm ? c.cbm + ' CBM' : '', c.kg ? Number(c.kg).toLocaleString('en-MY') + ' kg' : ''].filter(Boolean).join(', ');
   const untilWords = x => { const n = daysLeft(x); return n == null ? 'no end date' : n <= 0 ? 'ends today' : n === 1 ? '1 day left' : n + ' days left'; };
   const GO = '<svg class="ql-go" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>';
-  const PLACE0 = '?';                                              // the places that are not known
 
   /** the suppliers of some quotations: the name as most of them write it, theirs and all they ever sent */
   const supplierMap = once(list => {
@@ -224,10 +230,10 @@
     if (window.BMSmartSearch) { const r = window.BMSmartSearch.filter(list, S.q, recOf, { own: 'quote' }); SSQ = { P: r.P, back: r.back }; return r.rows; }
     return list.filter(x => JSON.stringify([x.recordNo, x.supplier, x.origin, x.destination, x.project, x.quoteRef, loads1(x).map(k => loadName(k, true)), (x.lines || []).map(l => l.type)]).toLowerCase().includes(q)); };
   /** the quotations of a state that fit the search and the load; then the ones that go this way, to this country or state */
-  const chosen = state => matchQ(S.list.filter(x => matches(x, state) && (!S.kind || loads1(x).some(k => isLoad(k, S.kind)))));
-  const goes = (x, way, place) => { const r = routeOf(x); return (!way || r.way === way) && (!place || (r.place || PLACE0) === place); };
+  const chosen = state => { const L = A().filter(x => matches(x, state) && (!S.kind || loads1(x).some(k => isLoad(k, S.kind)))); if (!inLoc() || !S.q.trim()) return matchQ(L);
+    const got = LQ().find(LQ().rows(L, stKey), S.q), ids = new Set(got.near ? [] : got.rows.map(w => w.x.id)); matchQ([]); return ids.size ? L.filter(x => ids.has(x.id)) : matchQ(L); };   // "Kulim 10T", "PB0958 40ft"
   function shown(state) {
-    return chosen(state == null ? S.filter : state).filter(x => goes(x, S.way, S.place)).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    return chosen(state == null ? S.filter : state).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   }
   /** the records of a list by route — the routes with the most valid quotes first; in a route, valid ones first, then the longest valid */
   function byRoute(list) {
@@ -269,7 +275,7 @@
     return [...m.values()].sort(by);
   }
   function supplierRows(list) {
-    const all = supplierMap(S.list), m = new Map(); for (const x of list) { const s = all.get(supKey(x.supplier)); if (s && !m.has(s)) m.set(s, 1); }
+    const all = supplierMap(A()), m = new Map(); for (const x of list) { const s = all.get(supKey(x.supplier)); if (s && !m.has(s)) m.set(s, 1); }
     const f = supplierFigures, az = (a, b) => a.name.localeCompare(b.name);
     return [...m.keys()].sort({ most: (a, b) => f(b).routes - f(a).routes || f(b).live.length - f(a).live.length || az(a, b), ask: (a, b) => f(b).ask.length - f(a).ask.length || az(a, b),
       ends: (a, b) => firstEnd(a.rows).localeCompare(firstEnd(b.rows)) || az(a, b), az }[orderOf('suppliers')]);
@@ -341,9 +347,16 @@
      shows only for "Routes with none valid"); a route's comparison opens from there. ── */
   const PJ = () => window.BMProject, pjKey = x => (PJ() ? PJ().key(x.project) : String(x.project || '').toUpperCase().replace(/\s+/g, '')) || '-', pjName = v => PJ() ? PJ().shown(v) : String(v || '').trim().toUpperCase(), pjNone = 'No project number';
   /** every project number with its quotations: { key, name, rows } */
-  const projectMap = once(list => { const m = new Map(); for (const x of list) { const k = pjKey(x); if (!m.has(k)) m.set(k, { key: k, name: k === '-' ? pjNone : pjName(x.project), rows: [] }); m.get(k).rows.push(x); } return m; });
+  /** 1D49 (asked): every project a quotation is for: its own, and the later ones that ship the same way: [key, name] */
+  const pjAll = x => [[pjKey(x), pjName(x.project)], ...alsoFor(x).map(n => [PJ() ? PJ().key(n) : n, n])].filter(([k], i, L) => L.findIndex(y => y[0] === k) === i);
+  const pjKeys = x => pjAll(x).map(y => y[0]);
+  const projectMap = once(list => { const m = new Map(); for (const x of list) for (const [k, n] of pjAll(x)) { if (!m.has(k)) m.set(k, { key: k, name: k === '-' ? pjNone : n, rows: [] }); m.get(k).rows.push(x); } return m; });
+  /** the trip of a quotation inside one of its projects */
+  const tripIn = (p, x) => tripsByProject(S.list).get(p.key + '|' + x.id) || tripOf(x);
+  const tripsByProject = once(list => { const m = new Map(); for (const t of tripMap(list).values()) for (const x of t.rows) m.set(t.proj.key + '|' + x.id, t); return m; });
   function projectRows(list) {
-    const m = new Map(); for (const x of list) { const k = pjKey(x); if (!m.has(k)) m.set(k, { key: k, name: projectMap(S.list).get(k).name, rows: [] }); m.get(k).rows.push(x); }
+    const m = new Map(); for (const x of list) for (const k of pjKeys(x)) { if (!m.has(k)) m.set(k, { key: k, name: projectMap(S.list).get(k).name, rows: [] }); m.get(k).rows.push(x); }
+    const said = PJ() && S.q.trim() ? PJ().key(S.q.trim().split(/\s+/)[0]) : ''; if (said && m.has(said)) for (const k of [...m.keys()]) if (k !== said) m.delete(k);      // its number typed: that project, not the others its quotations are for
     const last = v => v.rows.reduce((t, x) => String(x.createdAt) > t ? String(x.createdAt) : t, ''), az = (a, b) => a.name.localeCompare(b.name, 'en', { numeric: true });
     const by = { newest: (a, b) => last(b).localeCompare(last(a)) || az(a, b), ends: (a, b) => firstEnd(a.rows).localeCompare(firstEnd(b.rows)) || az(a, b), az }[orderOf('projects')];
     return [...m.values()].sort((a, b) => (a.key === '-') - (b.key === '-') || by(a, b));
@@ -358,28 +371,45 @@
   const noLowest = rows => { const L = rows.filter(isLive), same = f => new Set(L.map(f)).size < 2; return L.length < 2 ? '' : !same(tripOf) ? 'different routes' : !same(forWhat) ? 'different loads' : L.some(x => !total1(x)) ? 'a total is missing' : 'different cargo'; };
   const PROJ_HEAD = '<div class="ql-lh"><span>Project no.</span><span class="r">From and to</span><span class="s">Suppliers</span><span class="ql-n" title="When its quotations are for the same route and cargo">Lowest today</span><span>Ends first</span><span></span></div>';
   function projectsHtml(list) {
+    const loc = inLoc(), lorries = v => { const m = new Map(), W = LQ().rows(v.rows, stKey).filter(w => w.load); for (const w of W) { if (!m.has(w.load)) m.set(w.load, []); m.get(w.load).push(w); } const N = [...m.values()].sort((a, b) => LQ().loadAt(a[0]) - LQ().loadAt(b[0])).map(G => LQ().title(G[0], G).replace(/^Lorry /, '')); return N.length ? `${esc(N.slice(0, 4).join(', '))}${N.length > 4 ? `<small class="b">and ${N.length - 4} more</small>` : ''}` : '<span class="ql-off">size not written</span>'; };
     const L = projectRows(list), P = UI.pageOf(L, S.at, PER.projects); S.at = P.at;
-    return `<section class="ql-list ql-projs" aria-label="Quotations by project number">${PROJ_HEAD}${P.rows.map(v => {
-      const R = [...new Set(v.rows.flatMap(tripsOf).map(tripOf))].filter(Boolean), sup = [...new Map(v.rows.map(x => [supKey(x.supplier), short(x.supplier)])).values()], live = v.rows.filter(isLive), e = live.filter(x => x.validUntil).sort((a, b) => a.validUntil.localeCompare(b.validUntil))[0], U = v.rows.filter(x => !twinMap(S.list).has(x.id)), low = lowestOf(U), one = !low && U.length === 1 && total1(U[0]);
+    return `<section class="ql-list ql-projs${loc ? ' ql-projl' : ''}" aria-label="Quotations by project number">${loc ? PROJ_HEAD.replace(/<span class="ql-n"[^>]*>Lowest today/, '<span class="lo">Lorries').replace('Suppliers', 'Hauliers') : PROJ_HEAD}${P.rows.map(v => {
+      const R = [...new Set(v.rows.flatMap(tripsOf).map(x => tripIn(v, x)))].filter(Boolean), sup = [...new Map(v.rows.map(x => [supKey(x.supplier), short(x.supplier)])).values()], live = v.rows.filter(isLive), e = live.filter(x => x.validUntil).sort((a, b) => a.validUntil.localeCompare(b.validUntil))[0], U = v.rows.filter(x => !twinMap(S.list).has(x.id)), low = lowestOf(U), one = !low && U.length === 1 && total1(U[0]);
       return `<div class="ql-tr${S.lastProj === v.key ? ' was' : ''}" data-go data-qproj="${esc(v.key)}"><span class="a"><button type="button" class="ql-name" data-qproj="${esc(v.key)}">${esc(v.name)}</button><small class="b">${UI.count(v.rows.length, 'quotation')}</small></span>
         <span class="r">${v.key === '-' ? `<span class="ql-mute">Saved before a number was needed${canEdit() ? '. Open to type them' : ''}</span>` : R.slice(0, 3).map(r => UI.route(r.origin, r.destination, r.end)).join('') + (R.length > 3 ? `<small class="b">and ${R.length - 3} more</small>` : '')}</span>
         <span class="s">${esc(sup.slice(0, 3).join(', '))}${sup.length > 3 ? ` and ${sup.length - 3} more` : ''}</span>
-        <span class="ql-n t">${low ? `<b>${rm(low.t.v)}</b><small class="b">${esc(short(low.x.supplier))}</small>` : one ? `<b>${one.hi - one.v > .005 ? 'RM ' + whole(one.v) : rm(one.v)}</b>${one.hi - one.v > .005 ? `<small class="b">to ${whole(one.hi)}, by load</small>` : ''}` : `<span class="ql-off">—</span>${noLowest(U) ? `<small class="b">${noLowest(U)}</small>` : ''}`}</span>
+        ${loc ? `<span class="lo">${lorries(v)}</span>` : `<span class="ql-n t">${low ? `<b>${rm(low.t.v)}</b><small class="b">${esc(short(low.x.supplier))}</small>` : one ? `<b>${one.hi - one.v > .005 ? 'RM ' + whole(one.v) : rm(one.v)}</b>${one.hi - one.v > .005 ? `<small class="b">to ${whole(one.hi)}, by load</small>` : ''}` : `<span class="ql-off">—</span>${noLowest(U) ? `<small class="b">${noLowest(U)}</small>` : ''}`}</span>`}
         <span class="v">${e ? `<span class="${isSoon(e) ? 't-soon' : ''}">${day(e.validUntil)}</span><small class="b${isSoon(e) ? ' t-soon' : ''}">${untilWords(e)}</small>` : `<span class="ql-off">${live.length ? 'no end date' : 'none valid'}</span>`}</span>${GO}</div>`; }).join('')}
       ${UI.pager(L.length, P.at, PER.projects, 'data-qpage', 'project')}</section>`;
   }
   /** a project on its own page: under each route what was quoted, by whom, for how much and until when */
-  function projectPage(p) {
+  function projectPage(p0) {
+    const p = pjIn(p0), rest = p0.rows.length - p.rows.length; if (inLoc()) return localProject(p, rest);
     const now = p.rows.filter(x => isLive(x) || isFuture(x)), gone = p.rows.filter(x => !now.includes(x)), rows = S.ended || !now.length ? p.rows : now, live = p.rows.filter(isLive), none = p.key === '-';
-    const by = new Map(), routes = new Set(live.flatMap(tripsOf).map(tripOf)).size; for (const x of rows.flatMap(tripsOf)) { const r = tripOf(x); if (!by.has(r)) by.set(r, []); by.get(r).push(x); }
+    const by = new Map(), routes = new Set(live.flatMap(tripsOf).map(x => tripIn(p, x))).size; for (const x of rows.flatMap(tripsOf)) { const r = tripIn(p, x); if (!by.has(r)) by.set(r, []); by.get(r).push(x); }
     const v = x => { const t = total1(x); return t ? t.v : Infinity; }, R = [...by].sort((a, b) => byPlace(a[0], b[0])), nS = new Set(live.map(x => supKey(x.supplier))).size, P = UI.pageOf(R, S.at, PER.routes); S.at = P.at;
     return `<div class="ql-top">${UI.crumbs('data-qa="back1"', [['Quote records', 'data-qa="tolist"'], [esc(p.name)]])}</div>
       <section class="ql-head"><div><h2>${esc(p.name)}</h2><p>${none ? canEdit() ? 'These were saved before a project number was needed. Type it here and it goes to its project.' : 'These were saved before a project number was needed.' : live.length ? `<b>${live.length}</b> quotation${live.length === 1 ? '' : 's'} valid today from <b>${nS}</b> supplier${nS === 1 ? '' : 's'} on <b>${routes}</b> route${routes === 1 ? '' : 's'}.` : 'No quotation is valid today.'}</p></div>
         <div class="ql-acts">${xlsBtn('The quotations of this project, as an Excel file')}${canEdit() && !none ? `<button type="button" class="ql-btn" data-qa="new">New quote record</button>${scanBtn()}` : ''}</div></section>
       ${gone.length && now.length ? `<div class="ql-cap ql-pjend"><span></span>${endedBtn(gone)}</div>` : ''}
       <section class="ql-list ql-proj1" aria-label="Quotations of ${esc(p.name)}">${none ? `<datalist id="qrProjectsL">${projects().map(v => `<option value="${esc(v)}"></option>`).join('')}</datalist>` : ''}${QUOTE_HEAD.replace('<span>Route</span>', none && canEdit() ? '<span>Its project number</span>' : '<span>Mode and ports</span>')}${P.rows.map(([r, L]) => { const low = lowestOf(L), usable = L.filter(isLive), job = !none && usable.length && canStart();
-        return `<div class="ql-gh"><h3><button type="button" class="ql-name" data-qroute="${esc(r.key)}" data-qg="" title="Every supplier on this route, compared">${esc(r.origin)} → ${esc(r.destination)}</button></h3><small>${UI.count(L.length, 'quotation')}</small>${job ? `<button type="button" class="ql-btn sm" data-qpjob="${esc(p.key)}" data-r="${esc(r.key)}" title="A job with this project number, this route and ${usable.length === 1 ? 'this quotation' : 'these quotations'}">Start a job</button>` : ''}</div>${L.sort((a, b) => rankOf(a) - rankOf(b) || v(a) - v(b)).map(x => quoteRow(x, low && low.x.id === x.id, r)).join('')}`; }).join('')}
-      ${UI.pager(R.length, P.at, PER.routes, 'data-qpage', 'route')}</section>`;
+        return `<div class="ql-gh"><h3><button type="button" class="ql-name" data-qroute="${esc(r.key)}" data-qg="" title="Every supplier on this route, compared">${esc(r.origin)} → ${esc(r.destination)}</button></h3><small>${UI.count(L.length, 'quotation')}</small>${job ? `<button type="button" class="ql-btn sm" data-qpjob="${esc(p.key)}" data-r="${esc(r.key)}" title="A job with this project number, this route and ${usable.length === 1 ? 'this quotation' : 'these quotations'}">Start a job</button>` : ''}${!none && canEdit() ? shareBtn(p.key + '|' + r.key, (usable.length ? usable : L).map(x => x.id)) : ''}</div>${shareHtml(p.key + '|' + r.key)}${L.sort((a, b) => rankOf(a) - rankOf(b) || v(a) - v(b)).map(x => quoteRow(x, low && low.x.id === x.id, r)).join('')}`; }).join('')}
+      ${UI.pager(R.length, P.at, PER.routes, 'data-qpage', 'route')}</section>${restNote(p, rest)}`;
+  }
+  /** what the project has in the other list */
+  const restNote = (p, n) => n ? `<div class="ql-note"><span>${esc(p.name)} has ${UI.count(n, inLoc() ? 'other quotation' : 'lorry quotation')} too, in ${areaName(!inLoc())}.</span><button type="button" class="ql-link" data-qproj="${esc(p.key)}" data-area="${inLoc() ? 'rec' : 'loc'}">Show ${n === 1 ? 'it' : 'them'}</button></div>` : '';
+  /** 1D49 (asked) · a project of Local Quotes: a card for each of its routes, a line in it for each lorry; valid, ending, expired */
+  const wayKey = x => { const k = routeKey(x), F = window.BMQuoteFind; return (F && F.ours && F.ours(x.origin) ? 'home' : k.slice(0, k.indexOf('>'))) + k.slice(k.indexOf('>')); };
+  function localProject(p, rest) {
+    const none = p.key === '-', live = p.rows.filter(isLive), nS = new Set(live.map(x => supKey(x.supplier))).size, nR = new Set(live.flatMap(tripsOf).map(wayKey)).size, ways = new Set(p.rows.flatMap(tripsOf).map(wayKey)).size;
+    const head = `<div class="ql-top">${UI.crumbs('data-qa="back1"', [['Local Quotes', 'data-qa="tolist"'], [esc(p.name)]])}</div>
+      <section class="ql-head"><div><h2>${esc(p.name)}</h2><p>${none ? 'These were saved before a project number was needed.' : ''}${live.length ? `${none ? ' ' : ''}<b>${live.length}</b> quotation${live.length === 1 ? '' : 's'} valid today from <b>${nS}</b> haulier${nS === 1 ? '' : 's'} on <b>${nR}</b> route${nR === 1 ? '' : 's'}.` : none ? '' : `No quotation is valid today${ways > 1 ? ` on its ${ways} routes` : ''}.`}</p></div>
+        <div class="ql-acts">${xlsBtn('The quotations of this project, as an Excel file')}${canEdit() && !none ? `<button type="button" class="ql-btn" data-qa="new">New quote record</button>${scanBtn()}` : ''}</div></section>`;
+    const type = none && canEdit() ? `<section class="ql-list ql-proj1"><datalist id="qrProjectsL">${projects().map(v => `<option value="${esc(v)}"></option>`).join('')}</datalist>${QUOTE_HEAD.replace('<span>Route</span>', '<span>Its project number</span>')}${p.rows.map(x => quoteRow(x)).join('')}</section>` : '';
+    return LQ().page({ list: p.rows, loc: S.loc, get at() { return S.at; }, set at(v) { S.at = v; } }, { head: head + type, esc, UI, rm, short, stKey, stWords, supKey, docLink, pjName, loadName: k => loadName(k), alsoFor, tripKey: wayKey, asks: askable, canJob: canJob() && !none, scanBtn: '', newBtn: '',
+      from: x => none || pjKey(x) === p.key ? alsoFor(x).length ? `also for ${alsoFor(x).slice(0, 3).join(', ')}` : '' : `quoted for ${pjName(x.project) || 'no project'}`, share: canEdit() && !none ? { btn: shareBtn, html: shareHtml } : null,
+      routeJob: g => canJob() && !none && g.rows.some(w => /valid|soon/.test(w.st) && w.rate) ? `<button type="button" class="ql-btn sm" data-locroute="${esc(g.key)}" title="A job with this project number and this route: every haulier side by side">Start a job</button>` : '',
+      askBtn: x => canEdit() && askable(x) && window.BMQuoteData ? `<small class="b"><button type="button" class="ql-link" data-qask="${esc(x.id)}">Ask for new rates</button></small>` : '' }) + restNote(p, rest);
   }
   async function saveProject(id) {
     const x = S.list.find(r => r.id === id), i = host.querySelector(`[data-qpjset="${CSS.escape(id)}"]`), v = i ? i.value.trim() : ''; if (!x || S.busy) return; if (!v) { toast('Type the project number first', 'bad'); if (i) i.focus(); return; }
@@ -391,9 +421,32 @@
   const canStart = () => !!(window.BMQuoteData && window.BMQuoteData.startJob);
   /** a job for a project's route: with its number and the newest valid quotation of each supplier */
   function startProject(k, rk) {
-    const p = projectMap(S.list).get(k), seen = new Set(), L = p ? p.rows.flatMap(tripsOf).filter(x => isLive(x) && (tripOf(x) || {}).key === rk).sort((a, b) => String(b.quoteDate || b.createdAt).localeCompare(String(a.quoteDate || a.createdAt)) || String(b.createdAt).localeCompare(String(a.createdAt))).filter(x => !seen.has(supKey(x.supplier)) && seen.add(supKey(x.supplier))).slice(0, 6) : []; if (!L.length) return;
-    const r = tripOf(L[0]), x = C().fullest(L), c = (L.find(y => (y.cargo || {}).cbm) || x).cargo || {}; if (!window.BMQuoteData.startJob({ ...x, direction: x.direction || (r && r.way !== 'Abroad' ? r.way : ''), project: p.name, want: { load: loadOn(x), ids: L.map(y => y.id), cbm: c.cbm || 0, kg: c.kg || 0 } })) toast('The Jobs page is not open to your account', 'bad');
+    const p = projectMap(S.list).get(k), seen = new Set(), L = p ? p.rows.flatMap(tripsOf).filter(x => isLive(x) && (tripIn(p, x) || {}).key === rk).sort((a, b) => String(b.quoteDate || b.createdAt).localeCompare(String(a.quoteDate || a.createdAt)) || String(b.createdAt).localeCompare(String(a.createdAt))).filter(x => !seen.has(supKey(x.supplier)) && seen.add(supKey(x.supplier))).slice(0, 6) : []; if (!L.length) return;
+    const r = tripIn(p, L[0]), x = C().fullest(L), c = (L.find(y => (y.cargo || {}).cbm) || x).cargo || {}; if (!window.BMQuoteData.startJob({ ...x, direction: x.direction || (r && r.way !== 'Abroad' ? r.way : ''), project: p.name, want: { load: loadOn(x), ids: L.map(y => y.id), cbm: c.cbm || 0, kg: c.kg || 0 } })) toast('The Jobs page is not open to your account', 'bad');
   }
+
+  /* ── 1D49 (asked) · the quotations of an old project for a new project number: the number is typed once, and the new project has them too, here and in Start a job.
+     Nothing is scanned or copied; each stays one quotation ── */
+  const shareBtn = (at, ids) => `<button type="button" class="ql-btn sm" data-qshare="${esc(at)}" data-ids="${esc([...new Set(ids.map(paperId))].join(','))}" aria-expanded="${!!(S.share && S.share.at === at)}">Use for another project</button>`;
+  function shareHtml(at) {
+    const s = S.share; if (!s || s.at !== at) return ''; const n = s.ids.length, busy = S.busy === 'share' ? ' disabled' : '';
+    return `<div class="ql-share"><label class="ql-f"><span>New project number</span><input data-qshareno maxlength="60" autocomplete="off" placeholder="e.g. PB0999" value="${esc(s.no || '')}"></label><button type="button" class="ql-btn ql-main" data-qsharego=""${busy}>Save</button>${canStart() && canJob() && s.live ? `<button type="button" class="ql-btn" data-qsharego="job"${busy}>Save and start a job</button>` : ''}<button type="button" class="ql-link" data-qshareno1>Cancel</button><p>${n === 1 ? 'This quotation is' : `These ${n} quotations are`} then for that project too. You do not scan ${n === 1 ? 'it' : 'them'} again.</p></div>`;
+  }
+  function openShare(at, ids) { S.share = S.share && S.share.at === at ? null : { at, ids, no: '', live: ids.some(i => isLive(S.list.find(x => x.id === i) || {})) }; const y = window.scrollY; render(); window.scrollTo(0, y); (host.querySelector('[data-qshareno]') || [...host.querySelectorAll('[data-qshare]')].find(b => b.dataset.qshare === at))?.focus({ preventScroll: true }); }
+  async function saveShare(then) {
+    const s = S.share, i = host.querySelector('[data-qshareno]'), v = i ? pjName(i.value.trim()) : ''; if (!s || S.busy) return; s.no = v; if (!v || !/\d/.test(v) || PJ() && !PJ().keys(v).length) { toast('Type the new project number first, e.g. PB0999', 'bad'); if (i) i.focus(); return; }
+    const all = s.ids.map(id => S.list.find(x => x.id === id)).filter(Boolean); if (all.length && all.every(x => pjKeys(x).includes(PJ() ? PJ().key(v) : v))) { toast(`${esc(v)} has ${all.length === 1 ? 'this quotation' : 'these quotations'} already`, 'bad'); if (i) i.focus(); return; }
+    S.busy = 'share'; for (const b of host.querySelectorAll('[data-qsharego]')) b.disabled = true;
+    try {
+      const d = await api('/api/quote-records/also', { body: { ids: s.ids, project: v } }), by = new Map((d.records || []).map(x => [x.id, x])); S.list = S.list.map(x => by.has(x.id) ? { ...x, ...by.get(x.id) } : x); useMark(); if (S.cur && by.has(S.cur.id)) S.cur = S.list.find(x => x.id === S.cur.id);
+      if (PJ() && PJ().forget) PJ().forget(); S.share = null; S.busy = ''; toast(`✓ ${esc(v)} has ${s.ids.length === 1 ? 'this quotation' : `these ${s.ids.length} quotations`} too`, 'good');
+      const k = PJ() ? PJ().key(v) : v, p = projectMap(S.list).get(k); if (then === 'job' && p) { const x = p.rows.flatMap(tripsOf).find(y => s.ids.includes(paperId(y.id)) && isLive(y)); if (x) { render(); return startProject(k, tripIn(p, x).key); } } if (p) openProj(k); else render();
+    } catch (e) { S.busy = ''; toast(esc(e.message), 'bad'); render(); }
+  }
+  /** a number typed by mistake is taken off again */
+  async function dropShare(no) { const x = S.cur; if (!x || S.busy) return; S.busy = 'share'; try { const d = await api('/api/quote-records/also', { body: { ids: [x.id], project: no, on: false } }), r = (d.records || [])[0]; if (r) { S.list = S.list.map(y => y.id === r.id ? { ...y, ...r, alsoFor: r.alsoFor || [] } : y); useMark(); S.cur = S.list.find(y => y.id === r.id); if (PJ() && PJ().forget) PJ().forget(); toast(`${esc(x.recordNo)} is not for ${esc(no)} any more`, 'good'); } } catch (e) { toast(esc(e.message), 'bad'); } S.busy = ''; render(); }
+  /** the project a job is started for: the one looked at, when the quotation is for it as well */
+  const numberFor = x => { const p = S.page === 'proj' && S.proj !== '-' ? S.proj : '', hit = pjAll(x).slice(1).find(([k]) => k === p); return hit ? hit[1] : x.project || ''; };
 
   /* ── by supplier: what each one quotes for, how often it is the lowest, whom to ask for new rates ── */
   function suppliersHtml(list) {
@@ -415,8 +468,8 @@
   function quoteRow(x, low, trip) {
     const k = stKey(x), t = total1(x), r = routeOf(x), cg = cargoLine(x).replace(/ · /g, ', '), up = t && t.hi - t.v > .005;
     return `<div class="ql-tr rec${/expired|withdrawn/.test(k) ? ' ql-off' : ''}${S.last === x.id || S.marks && S.marks.has(x.id) ? ' was' : ''}" data-go data-qopen="${esc(x.id)}"><span class="a"><button type="button" class="ql-name" data-qopen="${esc(x.id)}">${esc(x.recordNo)}</button><small class="b">${day(x.quoteDate || localDay(x.createdAt))}</small>${docLink(x) ? `<small class="b">${docLink(x)}</small>` : ''}${twinTag(x)}</span>
-      <span class="s"><b>${esc(short(x.supplier))}</b>${low === true ? ' <em class="ql-lowest">Lowest</em>' : ''}${x.quoteRef ? `<small class="b" title="Their quotation number">${esc(x.quoteRef)}</small>` : ''}</span>
-      <span class="r">${S.page === 'proj' ? (S.proj === '-' && canEdit() ? `<span class="ql-setpj"><input data-qpjset="${esc(x.id)}" list="qrProjectsL" maxlength="60" autocomplete="off" placeholder="e.g. PB0923" aria-label="Project number of ${esc(x.recordNo)}"><button type="button" class="ql-btn sm" data-qpjsave="${esc(x.id)}">Save</button></span>` : `${esc([x.mode, x.term].filter(Boolean).join(', ')) || (x.pol || x.pod ? '' : '<span class="ql-off">—</span>')}${ownRoute(x, trip) ? `<small class="b" title="From and To as this supplier writes them">${esc(ownRoute(x, trip))}</small>` : x.pol || x.pod ? `<small class="b">${esc(x.pol || '?')} to ${esc(x.pod || '?')}</small>` : ''}`) : (r ? UI.route(r.origin, r.destination, r.end) : '') + (alsoTo(x) ? `<small class="b">${esc(alsoTo(x))}</small>` : '') + (x.project ? `<small class="b">${esc(x.project)}</small>` : '')}</span>
+      <span class="s"><b>${esc(short(x.supplier))}</b>${low === true ? ' <em class="ql-lowest">Lowest</em>' : ''}${x.quoteRef ? `<small class="b" title="Their quotation number">${esc(x.quoteRef)}</small>` : ''}${S.page === 'proj' && S.proj !== '-' ? S.proj !== pjKey(x) ? `<small class="b">quoted for ${esc(pjName(x.project) || 'no project')}</small>` : alsoFor(x).length ? `<small class="b">also for ${esc(alsoFor(x).slice(0, 4).join(', '))}</small>` : '' : ''}</span>
+      <span class="r">${S.page === 'proj' && (S.proj === '-' || !inLoc()) ? (S.proj === '-' && canEdit() ? `<span class="ql-setpj"><input data-qpjset="${esc(x.id)}" list="qrProjectsL" maxlength="60" autocomplete="off" placeholder="e.g. PB0923" aria-label="Project number of ${esc(x.recordNo)}"><button type="button" class="ql-btn sm" data-qpjsave="${esc(x.id)}">Save</button></span>` : `${esc([x.mode, x.term].filter(Boolean).join(', ')) || (x.pol || x.pod ? '' : '<span class="ql-off">—</span>')}${ownRoute(x, trip) ? `<small class="b" title="From and To as this supplier writes them">${esc(ownRoute(x, trip))}</small>` : x.pol || x.pod ? `<small class="b">${esc(x.pol || '?')} to ${esc(x.pod || '?')}</small>` : ''}`) : (r ? UI.route(r.origin, r.destination, r.end) : '') + (alsoTo(x) ? `<small class="b">${esc(alsoTo(x))}</small>` : '') + (x.project ? `<small class="b">${esc(x.project)}</small>` : '')}</span>
       <span class="c">${esc(forWhat(x))}${cg ? `<small class="b">${esc(cg)}</small>` : ''}</span>
       <span class="ql-n t">${t ? `<b title="${t.how === 'the fees read' ? 'From the fees read' : 'Their own total'}">${up ? 'RM ' + whole(t.v) : rm(t.v)}</b>${up ? `<small class="b">to ${whole(t.hi)}, by load</small>` : /before/.test(t.how) ? '<small class="b">before SST</small>' : ''}${!up && t.paper ? `<small class="b t-soon" title="The supplier’s own total. It is not what its prices come to">their paper: <span class="nb">${rm(t.paper)}</span></small>` : ''}` : '<span class="ql-off">no total</span>' + fxShort(C() ? C().noFx(x) : [])}</span>
       <span class="v"><span class="ql-pill t-${{ valid: 'ok', soon: 'soon', future: 'later', expired: 'end' }[k] || 'none'}">${esc(stWords(x).replace(' · ', ', '))}</span>${canEdit() && askable(x) && window.BMQuoteData ? `<small class="b"><button type="button" class="ql-link" data-qask="${esc(x.id)}" title="A message to ${esc(short(x.supplier))}, ready to send">Ask for new rates</button></small>` : ''}</span>${GO}</div>`;
@@ -431,46 +484,44 @@
   const canJob = () => !!(window.BMQuoteData && window.BMQuoteData.canStart && window.BMQuoteData.canStart());
   const scanBtn = () => canEdit() ? `<label class="ql-btn ql-main" title="PDF, Excel, Outlook e-mail or photo. Choose one or several: they open one after another to be checked">Scan quotations<input type="file" data-qscan multiple accept="${ACCEPT}"></label>` : '';
   const xlsBtn = t => window.BMQuoteData ? `<button type="button" class="ql-btn" data-qa="export" ${S.busy === 'export' ? 'disabled' : ''} title="${esc(t)}">${S.busy === 'export' ? 'Making the file…' : 'Export to Excel'}</button>` : '';
-  function render() { if (!host) return; tabs(); if (UI.fit) UI.fit(host); S.drawing = true; try { drawPage(); } finally { S.drawing = false; } if (PJ()) host.querySelectorAll('[data-qform] [name="project"],[data-qpjset]').forEach(i => PJ().attach(i, { say: !i.dataset.qpjset })); if (UI.plots) UI.plots(host); tidy(); }
+  function render() { if (!host) return; tabs(); if (UI.fit) UI.fit(host); S.drawing = true; try { drawPage(); } finally { S.drawing = false; } if (PJ()) host.querySelectorAll('[data-qform] [name="project"],[data-qpjset],[data-qshareno]').forEach(i => PJ().attach(i, { say: i.dataset.qpjset === undefined && i.dataset.qshareno === undefined })); if (UI.plots) UI.plots(host); tidy(); }
   /** 1D20: the other suppliers of a record keep a column a kind of fee while the columns can be read side by side; else the total only */
   function tidy() { if (host && host.querySelectorAll) host.querySelectorAll('.qr-cmp-scroll').forEach(w => { w.classList.remove('tight'); if (w.scrollWidth > w.clientWidth + 1) w.classList.add('tight'); }); }
   function drawPage() {
     if (S.form) { host.innerHTML = pageHtml(formHtml(), 'form'); attachPlaces(); return; }
     if (S.cur) { host.innerHTML = pageHtml(detailHtml(S.cur), 'detail'); return; }
-    if (S.loaded && !S.error && S.page === 'loc' && LQ()) { host.innerHTML = localPage(); return; }
     if (S.loaded && !S.error && S.list.length && S.page === 'route' && S.cmp) { host.innerHTML = comparePage(); return; }
     if (S.loaded && !S.error && S.list.length && S.page === 'route' && routeOf(S.route)) { host.innerHTML = routePage(routeOf(S.route)); wirePick(); return; }
-    if (S.loaded && !S.error && S.list.length && S.page === 'sup' && supplierMap(S.list).has(S.sup)) { host.innerHTML = supplierPage(supplierMap(S.list).get(S.sup)); return; }
+    if (S.loaded && !S.error && S.list.length && S.page === 'sup' && supIn(S.sup)) { host.innerHTML = supplierPage(supIn(S.sup)); return; }
     if (S.loaded && !S.error && S.list.length && S.page === 'proj' && projectMap(S.list).has(S.proj)) { host.innerHTML = projectPage(projectMap(S.list).get(S.proj)); return; }
     host.innerHTML = listPage(); wirePick();
   }
   function listPage() {
     // 1D30: the older supplier form is gone; its tab "Price Requests" asks a supplier with a link
-    const valid = S.list.filter(isLive), nSup = new Set(valid.map(x => supKey(x.supplier))).size, nRoute = new Set(valid.map(routeKey)).size, some = S.loaded && !S.error && S.list.length;
-    const head = `<section class="ql-head"><div><h2>Quote records</h2><p>${some ? `<b>${valid.length}</b> quotation${valid.length === 1 ? '' : 's'} valid today from <b>${nSup}</b> supplier${nSup === 1 ? '' : 's'} on <b>${nRoute}</b> route${nRoute === 1 ? '' : 's'}.` : 'Every supplier’s quotation per route. Start a job takes its suppliers and rates from here.'}</p></div>
+    const mine = A(), loc = inLoc(), valid = mine.filter(isLive), nSup = new Set(valid.map(x => supKey(x.supplier))).size, nRoute = new Set(valid.map(routeKey)).size, some = S.loaded && !S.error && mine.length;
+    const head = `<section class="ql-head"><div><h2>${areaName(loc)}</h2><p>${some ? `<b>${valid.length}</b> quotation${valid.length === 1 ? '' : 's'} valid today from <b>${nSup}</b> ${loc ? 'haulier' : 'supplier'}${nSup === 1 ? '' : 's'} on <b>${nRoute}</b> route${nRoute === 1 ? '' : 's'}.` : loc ? 'The lorry prices of the hauliers inside Malaysia, by project number.' : 'Every supplier’s quotation per route. Start a job takes its suppliers and rates from here.'}</p></div>
       <div class="ql-acts">${some ? xlsBtn('What is listed below, as an Excel file') : ''}${canEdit() ? '<button type="button" class="ql-btn" data-qa="new">New quote record</button>' : ''}${scanBtn()}</div></section>`;
     if (S.error) return head + `<div class="ql-box"><h3>The quote records could not be read</h3><p class="ql-mute">${esc(S.error)}</p><p><button type="button" class="ql-btn" data-qa="reload">Try again</button></p></div>`;
     if (!S.loaded) return head + '<div class="ql-box ql-mute">Loading the quote records…</div>';
     if (!S.list.length) return head + onboardHtml();
+    const over = `<div class="ql-note"><span>${loc ? 'Quotations for export, import and shipments by sea or air are in' : 'The lorry quotations inside Malaysia are in'}</span><button type="button" class="ql-link" data-qarea="${loc ? 'rec' : 'loc'}">${areaName(!loc)}</button></div>`;
+    if (!mine.length) return head + `<section class="ql-list"><div class="ql-none"><span>${loc ? 'No lorry quotation yet. Scan one: every lorry on it comes here with its own price.' : 'No quotation here yet.'}</span></div></section>` + over;
     const byR = S.view === 'routes' || S.filter === 'Gone';   // 1D41: the list goes by project; by route it is for "Routes with none valid"
-    // the quotations before the way and the place are chosen: how many there are of each
-    const pre = chosen(S.filter), search = SSQ, unit = L => S.view === 'suppliers' ? new Set(L.map(x => supKey(x.supplier))).size : S.view === 'all' ? L.length : !byR ? new Set(L.map(pjKey)).size : new Set(L.map(routeKey)).size;
-    const ways = UI.WAYS.filter(w => w && S.list.some(x => routeOf(x).way === w)); if (S.way && !ways.includes(S.way)) S.way = '';
-    const P0 = new Map(); for (const x of pre) { const r = routeOf(x); if (S.way && r.way !== S.way) continue; const k = r.place || PLACE0; if (!P0.has(k)) P0.set(k, []); P0.get(k).push(x); }
-    if (S.place && !P0.has(S.place)) P0.set(S.place, []);
-    const list = pre.filter(x => goes(x, S.way, S.place)), kinds = [...new Set(S.list.flatMap(loads1))].sort((a, b) => loadAt(a) - loadAt(b));
-    const nP = new Set(list.map(pjKey)).size, nS = new Set(list.map(x => supKey(x.supplier))).size, count = f => S.list.filter(x => matches(x, f)).length, none = [...routeMap(S.list).values()].filter(r => !r.valid).length;
+    const pre = chosen(S.filter), search = SSQ;
+    const list = pre, kinds = [...new Set(mine.flatMap(loads1))].sort((a, b) => loadAt(a) - loadAt(b));
+    const nP = projectRows(list).length, nS = new Set(list.map(x => supKey(x.supplier))).size, count = f => mine.filter(x => matches(x, f)).length, none = [...routeMap(mine).values()].filter(r => !r.valid).length;
     const states = [['Valid', 'Valid', 'ok'], ...(S.filter === 'Week' ? [['Week', 'Ending in 7 days', 'soon', 'From your To do list: the supplier has no newer quotation for the route']] : []), ['Soon', `Ending in ${SOON} days`, 'soon'], ['Ask', 'Ask for new rates', 'soon', `They end within ${SOON} days or ended in the last ${ASK_BACK}, and the supplier has no newer quotation for the route`], ['Future', 'Starting later', 'later'], ['Expired', 'Expired', 'end'], ['Twice', 'Saved twice', 'soon', 'The same quotation is in the list two times'], ['Withdrawn', 'Withdrawn', ''], ['', 'All', '', 'Every quotation, also expired and withdrawn ones']]
       .map(([k, w, tone, t]) => [k, w, count(k), tone, t]).filter(([k, , n]) => n || k === 'Valid' || k === '' || k === S.filter);
     if (none && (S.view === 'projects' || byR)) states.splice(-1, 0, ['Gone', 'None valid', none, 'end', 'Every quotation of these routes has ended']);
-    const narrowed = S.q.trim() || S.way || S.place || S.kind;
-    const tools = `<div class="ql-bar">${UI.views([['projects', 'Projects', nP], ['suppliers', 'Suppliers', nS], ['all', 'All quotations', list.length]], S.view, 'data-qview')}${ways.length > 1 ? UI.seg([['', 'All', unit(pre)], ...ways.map(w => [w, w === 'Abroad' ? 'Elsewhere' : w, unit(pre.filter(x => routeOf(x).way === w))])], S.way, 'data-qway', 'Export, import or domestic') : ''}</div>
-      <section class="ql-tools${S.moreF ? ' open' : ''}" role="search"><div class="ql-fields"><label class="ql-f grow"><span>Search</span><input type="search" data-qq value="${esc(S.q)}" placeholder="Supplier, place, quotation no., fee …" aria-label="Search quote records" autocomplete="off"></label>
-        <button type="button" class="ql-btn ql-more" data-qa="moref" aria-expanded="${!!S.moreF}">${S.moreF ? 'Fewer filters' : `More filters${[S.place, S.kind].filter(Boolean).length ? ` (${[S.place, S.kind].filter(Boolean).length} on)` : ''}`}</button>
+    const narrowed = S.q.trim() || S.kind;
+    const tools = `<div class="ql-bar">${UI.views([['projects', 'Projects', nP], ['suppliers', loc ? 'Hauliers' : 'Suppliers', nS], ['all', 'All quotations', list.length]], S.view, 'data-qview')}</div>
+      <section class="ql-tools${S.moreF ? ' open' : ''}" role="search"><div class="ql-fields"><label class="ql-f grow"><span>Search</span><input type="search" data-qq value="${esc(S.q)}" placeholder="${loc ? 'Haulier, place and lorry: Kulim 10T' : 'Supplier, place, quotation no., fee …'}" aria-label="Search quote records" autocomplete="off"></label>
+        <button type="button" class="ql-btn ql-more" data-qa="moref" aria-expanded="${!!S.moreF}">${S.moreF ? 'Fewer filters' : `More filters${S.kind ? ' (1 on)' : ''}`}</button>
         <label class="ql-f wide"><span>Project or route</span><input data-qpick placeholder="Type a project number or a place" aria-label="Open a project or a route" autocomplete="off"></label>
-        ${P0.size > 1 || S.place ? UI.field('Country or state', 'data-qplacef', [['', 'All'], ...[...P0].sort((a, b) => (a[0] === PLACE0) - (b[0] === PLACE0) || a[0].localeCompare(b[0])).map(([p, L]) => [p, `${p === PLACE0 ? 'Not known' : p} (${unit(L)})`])], S.place) : ''}
-        ${kinds.length > 1 ? UI.field('Cargo', 'data-qkind', [['', 'All cargo'], ...(kinds.filter(isBox).length > 1 ? [[ANYBOX, 'Any container']] : []), ...['LORRY', 'BARGE'].filter(f => kinds.filter(k => famOf(k) === f).length > 1).map(f => [ANY + f, `Any ${f.toLowerCase()}`]), ...kinds.map(k => [k, loadName(k, true)])], S.kind) : ''}${S.view === 'suppliers' || byR && S.view !== 'all' ? manyField(kinds) : ''}${UI.field('Order', 'data-qsort', ORDERS[S.view], orderOf(S.view))}</div>
-        ${window.BMSmartSearch && search.P ? `<div class="ql-chips">${window.BMSmartSearch.chips(search.P, search.back)}</div>` : ''}${foundHtml(list)}${UI.states(states, S.filter, 'data-qf')}</section>`;
+        ${UI.field('Status', 'data-qfs', states.map(([k, w, n]) => [k, `${w} (${n})`]), S.filter, 'st')}
+        ${kinds.length > 1 ? UI.field(loc ? 'Lorry' : 'Cargo', 'data-qkind', [['', loc ? 'All lorries' : 'All cargo'], ...(kinds.filter(isBox).length > 1 ? [[ANYBOX, 'Any container']] : []), ...['LORRY', 'BARGE'].filter(f => kinds.filter(k => famOf(k) === f).length > 1).map(f => [ANY + f, `Any ${f.toLowerCase()}`]), ...kinds.map(k => [k, loadName(k, true)])], S.kind) : ''}${S.view === 'suppliers' || byR && S.view !== 'all' ? manyField(kinds) : ''}${UI.field('Order', 'data-qsort', ORDERS[S.view], orderOf(S.view))}</div>
+        ${window.BMSmartSearch && search.P ? `<div class="ql-chips">${window.BMSmartSearch.chips(search.P, search.back)}</div>` : ''}${foundHtml(list)}</section>`;
+    const twin = S.filter === 'Week' ? (loc ? partRec : partLoc)(S.list).filter(x => matches(x, 'Week')).length : 0, too = twin ? `<div class="ql-note"><span>${UI.count(twin, 'quotation')} more ending in 7 days in ${areaName(!loc)}.</span><button type="button" class="ql-link" data-qarea="${loc ? 'rec' : 'loc'}" data-f="Week">Show ${twin === 1 ? 'it' : 'them'}</button></div>` : '';
     const hint = S.filter === 'Ask' && S.view !== 'suppliers' && list.length ? '<div class="ql-note"><span>One message can ask a supplier for all its routes.</span><button type="button" class="ql-link" data-qview="suppliers">Show them by supplier</button></div>' : '';
     // 1D39: what is looked for is there, only not among the ones chosen (a number of last year's quotation said "No quotation matches")
     const other = !list.length && narrowed && S.filter ? shown('') : [], few = k => other.filter(x => stKey(x) === k).length;
@@ -478,7 +529,7 @@
     const body = other.length ? `<section class="ql-list"><div class="ql-none"><span>Not among these, but found: <b>${said}</b>.</span><button type="button" class="ql-btn sm ql-main" data-qa="showother">Show ${other.length === 1 ? 'it' : 'them'}</button></div></section>`
       : !list.length ? `<section class="ql-list"><div class="ql-none"><span>${S.filter === 'Soon' && !narrowed ? `Nothing ends in the next ${SOON} days.` : S.filter === 'Ask' && !narrowed ? 'Nobody needs to be asked for new rates.' : S.filter === 'Valid' && !narrowed ? 'No quotation is valid today.' : 'No quotation matches.'}</span>${S.filter || narrowed ? '<button type="button" class="ql-btn sm" data-qa="showall">Show all quotations</button>' : ''}</div></section>`
       : S.view === 'suppliers' ? suppliersHtml(list) : S.view === 'all' ? allHtml(list) : byR ? routesHtml(list) : projectsHtml(list);
-    return head + tools + hint + body + (S.lorryN ? `<div class="ql-note ql-oldlorry"><span>${UI.count(S.lorryN, 'lorry price list')} from the old Lorry Quotes tab. Jobs still use ${S.lorryN === 1 ? 'it' : 'them'}.</span><button type="button" class="ql-link" data-qa="lorrylists">Open</button></div>` : '');
+    return head + tools + hint + too + body + (S.lorryN && loc ? `<div class="ql-note ql-oldlorry"><span>${UI.count(S.lorryN, 'lorry price list')} from the old Lorry Quotes tab. Jobs still use ${S.lorryN === 1 ? 'it' : 'them'}.</span><button type="button" class="ql-link" data-qa="lorrylists">Open</button></div>` : '');
   }
   /** 1D24 · how many: the containers or trips the prices of the list are for; the volume when only LCL (or air) is looked at */
   function manyField(kinds) {
@@ -502,8 +553,8 @@
   /** the Route field: a few letters of a place, then the page of the route */
   function wirePick() {
     const i = host.querySelector('[data-qpick]'); if (!i || !UI.pick) return;
-    const P = S.page === 'route' ? [] : [...projectMap(S.list).values()].filter(p => p.key !== '-').map(p => ({ v: p.name, id: 'p:' + p.key, k: [p.name, p.key], sub: UI.count(p.rows.length, 'quotation') }));
-    UI.pick(i, [...P, ...[...routeMap(S.list).values()].filter(r => r.key !== S.route || S.page !== 'route').sort((a, b) => b.rows.length - a.rows.length).map(r => ({ v: `${r.origin} → ${r.destination}`, id: r.key, k: [`${r.origin} ${r.destination} ${r.place}`, farEnd(r)], sub: `${UI.count(r.rows.filter(isLive).length, 'valid quotation')}` }))], x => String(x.id).startsWith('p:') ? openProj(x.id.slice(2)) : openRoute(x.id, ''));
+    const P = S.page === 'route' ? [] : [...projectMap(A()).values()].filter(p => p.key !== '-').map(p => ({ v: p.name, id: 'p:' + p.key, k: [p.name, p.key], sub: UI.count(p.rows.length, 'quotation') }));
+    UI.pick(i, [...P, ...[...routeMap(A()).values()].filter(r => r.key !== S.route || S.page !== 'route').sort((a, b) => b.rows.length - a.rows.length).map(r => ({ v: `${r.origin} → ${r.destination}`, id: r.key, k: [`${r.origin} ${r.destination} ${r.place}`, farEnd(r)], sub: `${UI.count(r.rows.filter(isLive).length, 'valid quotation')}` }))], x => String(x.id).startsWith('p:') ? openProj(x.id.slice(2)) : openRoute(x.id, ''));
   }
 
   /** 1D27 · what "Start a job" takes along: the load looked at, how many, and the quotations compared there (or the one that is open), so
@@ -527,7 +578,7 @@
   function routePage(r) {
     const X = routeContext(r, S.ended), { GG, grp: g } = X, live = r.rows.filter(isLive), nSup = new Set(live.map(x => supKey(x.supplier))).size; S._cx = X;
     const head = UI.heading(r.way, r.place), x0 = g.rows.find(isLive) || live[0] || r.rows[0];
-    return `<div class="ql-top">${UI.crumbs('data-qa="back1"', [['Quote records', 'data-qa="tolist"'], ...(r.proj ? [[esc(r.proj.name), `data-qproj="${esc(r.proj.key)}"`]] : []), [`${esc(r.origin)} → ${esc(r.destination)}`]])}<label class="ql-f ql-other"><input data-qpick placeholder="Another route: type a place" aria-label="Open another route" autocomplete="off"></label></div>
+    return `<div class="ql-top">${UI.crumbs('data-qa="back1"', [[areaName(inLoc()), 'data-qa="tolist"'], ...(r.proj ? [[esc(r.proj.name), `data-qproj="${esc(r.proj.key)}"`]] : []), [`${esc(r.origin)} → ${esc(r.destination)}`]])}<label class="ql-f ql-other"><input data-qpick placeholder="Another route: type a place" aria-label="Open another route" autocomplete="off"></label></div>
       <section class="ql-head"><div><h2>${UI.route(r.origin, r.destination, r.end)}</h2><p>${r.way ? esc(head) + '. ' : ''}<b>${nSup}</b> supplier${nSup === 1 ? '' : 's'} valid today, <b>${r.rows.length}</b> quotation${r.rows.length === 1 ? '' : 's'} kept.</p></div>
         <div class="ql-acts">${canJob() ? `<button type="button" class="ql-btn" data-qjob="${esc(x0.id)}" title="Jobs › Start a job, with this route filled in and its quotations to pick from">Start a job</button>` : ''}${xlsBtn('What is compared here and the quotations of this route, as an Excel file')}${canEdit() && window.BMLorryView && BMLorryView.asked ? `<button type="button" class="ql-btn" data-qa="askroute" data-rec="${esc(x0.id)}" title="Send suppliers a link where they type their price for this route">Ask for a price</button>` : ''}${canEdit() ? '<button type="button" class="ql-btn" data-qa="new" title="A quotation for this route, typed in">New quote record</button>' : ''}${scanBtn()}</div></section>
       ${GG.length > 1 ? UI.tiles(GG.map(loadTile), g.key, 'data-qcxgrp', 'What it is quoted for') : ''}
@@ -580,7 +631,7 @@
     const best = L => Math.min(...L.map(rankOf)), R = [...by].map(([r, L]) => ({ r, Q: L.sort((a, b) => rankOf(a) - rankOf(b) || String(b.validUntil || '9').localeCompare(String(a.validUntil || '9'))), L: comparisons(r).filter(g => g.rows.some(y => ids.has(y.id))) })).sort((a, b) => (best(a.Q) > 2) - (best(b.Q) > 2) || byPlace(a.r, b.r));
     const P = UI.pageOf(R, S.at, PER.routes); S.at = P.at;
     const paper = x => { const k = stKey(x), w = k === 'valid' || k === 'soon' ? untilWords(x) : k === 'future' ? `from ${dshort(x.validFrom)}` : k === 'expired' ? `ended ${dshort(x.validUntil)}` : 'withdrawn'; return `<small class="b"><button type="button" class="ql-link" data-qopen="${esc(x.id)}" title="Open the quotation">${esc(x.recordNo)}</button>, ${x.quoteRef ? `${esc(x.quoteRef)}, ` : ''}<span class="nb${k === 'soon' ? ' t-soon' : k === 'expired' ? ' t-end' : k === 'future' ? ' t-later' : ''}">${w}</span></small>`; };
-    return `<div class="ql-top">${UI.crumbs('data-qa="back1"', [['Quote records', 'data-qa="tolist"'], [esc(short(s.name))]])}</div>
+    return `<div class="ql-top">${UI.crumbs('data-qa="back1"', [[areaName(inLoc()), 'data-qa="tolist"'], [esc(short(s.name))]])}</div>
       <section class="ql-head"><div><h2>${esc(s.name)}</h2><p>${f.live.length ? `<b>${f.live.length}</b> quotation${f.live.length === 1 ? '' : 's'} valid today on <b>${f.routes}</b> route${f.routes === 1 ? '' : 's'}${f.lines ? `, the lowest for <b>${f.low}</b> of ${f.lines} compared` : ''}.` : 'No quotation is valid today.'}${contacts.length ? ` ${esc(contacts.join(', '))}` : ''}</p></div>
         <div class="ql-acts">${canEdit() ? '<button type="button" class="ql-btn" data-qa="newsup" title="A quotation of this supplier, typed in">New quote record</button>' : ''}${xlsBtn('The quotations of this supplier, as an Excel file')}${f.ask.length && canEdit() && window.BMQuoteData ? `<button type="button" class="ql-btn ql-main" data-qaskall="${esc(s.key)}" aria-expanded="${S.askSup === s.key}">Ask for ${f.ask.length === 1 ? 'new rates' : `${f.ask.length} new rates`}</button>` : ''}</div></section>
       ${S.askSup === s.key && f.ask.length ? askAllHtml(s, f.ask) : ''}
@@ -603,38 +654,50 @@
   /* ── from one page to another. The browser's Back button and F5 know them too (UI.pages) ── */
   const NAV = UI.pages ? UI.pages('records', { tab: () => { const v = document.getElementById('requestView'); if (v && v.classList.contains('hide') && window.BMRequestView) window.BMRequestView.records(); }, hold: go => { if (!S.form || S._free) return false; if (!unsaved()) return false; leaveThen(() => { S._free = true; go(); }); return true; }, show: st => { S._free = false; showPage(st); } }) : { now: () => null, open() {}, swap() {}, back(f) { f(); } };
   /** the page shown now, as the browser keeps it */
-  const place = () => ({ p: S.page, k: S.page === 'route' ? S.route : S.page === 'sup' ? S.sup : S.page === 'proj' ? S.proj : '', g: S.page === 'route' ? S.cxGroup : '', ...(S.page === 'route' && S.cmp ? { c: 1 } : {}) });
-  function put(st) { S.cmp = st.p === 'route' && !!st.c; S.page = /^(route|sup|proj|loc)$/.test(st.p) ? st.p : 'list'; S.route = st.p === 'route' ? st.k : ''; S.cxGroup = st.p === 'route' ? st.g || '' : ''; S.sup = st.p === 'sup' ? st.k : ''; S.proj = st.p === 'proj' ? st.k : ''; }
+  const place = () => ({ p: S.page, k: S.page === 'route' ? S.route : S.page === 'sup' ? S.sup : S.page === 'proj' ? S.proj : '', g: S.page === 'route' ? S.cxGroup : '', ...(inLoc() ? { a: 1 } : {}), ...(S.page === 'route' && S.cmp ? { c: 1 } : {}) });
+  function put(st) { S.share = null; if (st.p === 'loc') st = { p: 'list', a: 1 }; S.area = st.a ? 'loc' : 'rec'; S.cmp = st.p === 'route' && !!st.c; S.page = /^(route|sup|proj)$/.test(st.p) ? st.p : 'list'; S.route = st.p === 'route' ? st.k : ''; S.cxGroup = st.p === 'route' ? st.g || '' : ''; S.sup = st.p === 'sup' ? st.k : ''; S.proj = st.p === 'proj' ? st.k : ''; }
   /** a page as the browser kept it: the list, a route, a supplier, or a quotation (and the page it was opened from) */
   function showPage(st) {
     const rec = st.p === 'rec' && S.list.find(x => x.id === st.k) || null; S.form = null; S.queue = null; S.stale = null; S.delAsk = null; S.calc = null; if (S.rep) { S.rep = null; repPaint(); }
     put(st.p === 'rec' || st.p === 'form' ? st.up || {} : st); S.cur = rec; S.load = st.l || ''; S.at = st.at || 0; S.ask = null; render();
   }
   const toTop = () => { try { window.scrollTo(0, 0); } catch (_) { /* not on the page */ } };
-  function openRoute(k, g) { S.lastLine = k + '|' + (g || ''); S.last = ''; NAV.open({ p: 'route', k, g: g || '' }); S.cur = null; S.ended = false; S.ask = null; put({ p: 'route', k, g }); S.cxPage = null; render(); toTop(); }
-  function openProj(k) { S.lastProj = k; S.last = ''; NAV.open({ p: 'proj', k }); S.cur = null; S.ended = false; S.ask = null; S.at = 0; put({ p: 'proj', k }); render(); toTop(); }
-  /* 1D45 (asked) · Local Quotes: every lorry price on a line of its own, found by the project number or the place and the lorry (local_quotes.js) */
-  const LQ = () => window.BMLocalQuotes;
-  function localPage() {
-    return LQ().page(S, { esc, UI, rm, short, stKey, stWords, supKey, docLink, pjName, loadName: k => loadName(k), alsoFor, tripKey: x => { const p = String(x.project || '').trim(), k = routeKey(x), F = window.BMQuoteFind; return p ? 'pj:' + pjKey(x) + '|' + (F && F.ours && F.ours(x.origin) ? 'home' : k.slice(0, k.indexOf('>'))) + k.slice(k.indexOf('>')) : k; }, canJob: canJob(), scanBtn: scanBtn(), newBtn: canEdit() ? '<button type="button" class="ql-btn" data-qa="new">New quote record</button>' : '' });
+  function openRoute(k, g) { S.lastLine = k + '|' + (g || ''); S.last = ''; const a = inLoc() ? 1 : 0; NAV.open({ p: 'route', k, g: g || '', a }); S.cur = null; S.ended = false; S.ask = null; put({ p: 'route', k, g, a }); S.cxPage = null; render(); toTop(); }
+  function openProj(k, area) {
+    const p = projectMap(S.list).get(k), here = (area || (S.cur ? areaOf(S.cur) : S.area)) === 'loc', a = p && !p.rows.some(x => isLocal(x) === here) ? !here : here;      // the list that has it
+    S.lastProj = k; S.last = ''; NAV.open({ p: 'proj', k, a: a ? 1 : 0 }); if (a) S.loc = locStart(p); S.cur = null; S.ended = false; S.ask = null; S.at = 0; put({ p: 'proj', k, a }); render(); toTop(); }
+  /** what a project of Local Quotes opens with: the state, the lorry and the place looked for in the list */
+  function locStart(p) {
+    const V = { q: '', size: '', rt: '', st: { Soon: 'soon', Week: 'soon', Ask: 'ask', Future: 'future', Expired: 'ended', Withdrawn: 'ended', '': 'all' }[S.filter] || 'valid' }; if (S.area !== 'loc' || S.cur || !p) return V;
+    if (S.kind && !S.kind.startsWith(ANY)) V.size = S.kind; if (!S.q.trim()) return V;
+    const W = LQ().rows(p.rows, stKey), P = LQ().read(S.q), got = LQ().find(W, S.q), R = new Set(got.rows.map(w => wayKey(w.r))); if (P.f || P.t || P.n.length || P.kind) V.q = [P.f ? P.f + 'ft' : '', P.t ? P.t + 'T' : '', ...P.n, P.kind === 'low' ? 'low loader' : P.kind === 'crane' ? 'crane' : ''].filter(Boolean).join(' ');
+    if (R.size === 1 && new Set(W.map(w => wayKey(w.r))).size > 1) V.rt = [...R][0]; return V;
   }
-  function openLocal(q) { NAV.open({ p: 'loc' }); S.cur = null; S.ask = null; S.at = 0; if (q !== undefined) S.loc = { q: q || '', size: '', st: 'valid' }; put({ p: 'loc' }); render(); if (window.matchMedia && matchMedia('(pointer:fine)').matches) { const i = host.querySelector('[data-locq]'); if (i) i.focus({ preventScroll: true }); } if (window.BMQuoteFind && !window.BM_PLACES_DATA) window.BMQuoteFind.ready().then(ok => { if (ok && S.page === 'loc' && !S.cur && !S.form && S.loc.q) localAgain(); }); toTop(); }
-  /** the list follows what is typed, the cursor stays */
-  function localAgain() { const a = document.activeElement, on = a && a.matches && a.matches('[data-locq]') && host.contains(a), at = on ? a.selectionStart : 0; render(); const i = on && host.querySelector('[data-locq]'); if (i) { i.focus(); i.setSelectionRange(at, at); } }
+  /* 1D45 (asked) · Local Quotes: every lorry price on a line of its own (local_quotes.js). 1D49 (asked): by project number first, as Quote records */
+  const LQ = () => window.BMLocalQuotes;
+  function openLocal(q) {
+    if (q !== undefined || S.area !== 'loc') Object.assign(S, { q: q || '', kind: '', filter: 'Valid', marks: null }); toList('loc'); if (S.filter === 'Valid' && A().length && !A().some(x => x.state === 'Valid')) { S.filter = ''; render(); }
+    const no = q && PJ() ? pjName(q.split(/\s+/)[0]) : '', p = no && projectMap(partLoc(S.list)).get(PJ().key(no)); if (p) return openProj(p.key, 'loc');      // "PB0958 40ft": the project itself
+    if (window.BMQuoteFind && !window.BM_PLACES_DATA) window.BMQuoteFind.ready().catch(() => 0);
+  }
   function localClick(t) {
     const d = t.dataset, V = S.loc;
     if (d.locst !== undefined) { V.st = d.locst; V.size = ''; S.at = 0; render(); return; }
     if (d.locmore !== undefined) { const M = V.more instanceof Set ? V.more : (V.more = new Set()); M.has(d.locmore) ? M.delete(d.locmore) : M.add(d.locmore); render(); const b = [...host.querySelectorAll('[data-locmore]')].find(x => x.dataset.locmore === d.locmore); if (b) b.focus({ preventScroll: true }); return; }
-    if (d.locclear !== undefined) { V.q = V.size = ''; S.at = 0; render(); return; }
+    if (d.locclear !== undefined) { V.q = V.size = V.rt = ''; V.st = 'all'; S.at = 0; render(); return; }
+    if (d.locrt !== undefined) { V.rt = d.locrt; S.at = 0; render(); [...host.querySelectorAll('[data-locrt]')].find(b => b.dataset.locrt === d.locrt)?.focus({ preventScroll: true }); return; }
+    if (d.locroute !== undefined) {   // every haulier of this route
+      const p = projectMap(S.list).get(S.proj), L = p ? pjIn(p).rows.filter(isLive).flatMap(tripsOf).filter(x => wayKey(x) === d.locroute) : []; if (!L.length) return; const x = C().fullest ? C().fullest(L) : L[0];
+      if (!window.BMQuoteData.startJob({ ...x, direction: 'Domestic', mode: 'Land', want: null, project: p.name })) toast('Your account cannot start a job', 'bad'); return; }
     if (d.locsize !== undefined) {   // the lorry clicked is the one asked for: a size typed before goes
       const P = LQ().read(V.q); if (P.f || P.t || P.n.length || P.kind) V.q = P.words.join(' ').toUpperCase(); V.size = d.locsize; S.at = 0; render(); return; }
     if (d.locjob !== undefined) {
       const w = LQ().rows(S.list, stKey).find(r => r.id === d.locjob); if (!w) return;
-      if (!window.BMQuoteData.startJob({ ...w.r, direction: w.x.direction || 'Domestic', mode: 'Land', want: { load: w.load, ids: [w.r.id] }, project: w.x.project || '' })) toast('Your account cannot start a job', 'bad'); return; }
+      if (!window.BMQuoteData.startJob({ ...w.r, direction: w.x.direction || 'Domestic', mode: 'Land', want: { load: w.load, ids: [w.r.id] }, project: numberFor(w.x) })) toast('Your account cannot start a job', 'bad'); return; }
     if (d.locopen) { const x = S.list.find(r => r.id === d.locopen); if (!x) return; openRec(x); if (d.load && loads1(x).includes(d.load)) { S.load = d.load; const n = NAV.now(); if (n) NAV.swap({ ...n, l: S.load }); render(); } }
   }
   /* 1D42 (asked) · Compare, the tab in the place of Lorry Quotes: one project, every supplier side by side */
-  function tabs() { const w = host.closest && host.closest('#requestView'), app = w && w.querySelector('#trApp'); if (!w || app && !app.hidden) return; for (const [k, on] of [['records', !S.cmp && S.page !== 'loc'], ['local', S.page === 'loc'], ['compare', S.cmp]]) { const b = w.querySelector(`[data-rq="${k}"]`); if (b) b.setAttribute('aria-selected', String(on)); } }
+  function tabs() { const w = host.closest && host.closest('#requestView'), app = w && w.querySelector('#trApp'); if (!w || app && !app.hidden) return; for (const [k, on] of [['records', !S.cmp && !(S.cur && !S.form ? isLocal(S.cur) : inLoc())], ['local', !S.cmp && (S.cur && !S.form ? isLocal(S.cur) : inLoc())], ['compare', S.cmp]]) { const b = w.querySelector(`[data-rq="${k}"]`); if (b) b.setAttribute('aria-selected', String(on)); } }
   /** what can be compared: the trips of the projects, and the routes of quotations without a number; how many suppliers are valid today */
   const comparable = once(list => {
     const nS = r => new Set(r.rows.filter(isLive).map(x => supKey(x.supplier))).size, last = r => r.rows.reduce((t, x) => String(x.createdAt) > t ? String(x.createdAt) : t, ''), by = (a, b) => last(b.r).localeCompare(last(a.r));
@@ -652,16 +715,16 @@
       ${GG.length > 1 ? UI.tiles(GG.map(loadTile), g.key, 'data-qcxgrp', 'What it is quoted for') : ''}
       ${rankHtml(X)}${moreHtml(X)}`;
   }
-  function openSup(k, ask) { S.lastSup = k; S.last = ''; NAV.open({ p: 'sup', k }); S.cur = null; S.ended = false; S.at = 0; S.askSup = ask ? k : ''; S.askTx = null; put({ p: 'sup', k }); render(); toTop(); if (ask) host.querySelector('[data-qasktx]')?.focus({ preventScroll: true }); }
+  function openSup(k, ask) { S.lastSup = k; S.last = ''; NAV.open({ p: 'sup', k, a: inLoc() ? 1 : 0 }); S.cur = null; S.ended = false; S.at = 0; S.askSup = ask ? k : ''; S.askTx = null; put({ p: 'sup', k, a: inLoc() }); render(); toTop(); if (ask) host.querySelector('[data-qasktx]')?.focus({ preventScroll: true }); }
   function openRec(x, ask) { const up = place(), l = up.p === 'route' ? up.g : ''; NAV.open({ p: 'rec', k: x.id, l, up }); S.cur = x; S.load = l; S.last = x.id; S.form = null; S.delAsk = null; S.calc = null; S.ask = ask ? x.id : null; render(); toTop(); if (ask) host.querySelector('[data-qasktx]')?.focus({ preventScroll: true }); }
   /** one page back: where it was opened from; the list when the browser does not know */
-  function back() { NAV.back(() => { if (S.cur) S.cur = null; else put({}); S.delAsk = null; S.calc = null; render(); const r = host.querySelector('.was'); if (r) r.scrollIntoView({ block: 'center' }); else toTop(); }); }
+  function back() { NAV.back(() => { if (S.cur) S.cur = null; else put({ a: inLoc() ? 1 : 0 }); S.delAsk = null; S.calc = null; render(); const r = host.querySelector('.was'); if (r) r.scrollIntoView({ block: 'center' }); else toTop(); }); }
   /** the list, from any page */
-  function toList() { if (S.page === 'list' && !S.cur) return; NAV.open({ p: 'list' }); S.cur = null; S.delAsk = null; S.calc = null; put({}); S.at = 0; render(); toTop(); }
+  function toList(area) { const a = (area || (S.cur ? areaOf(S.cur) : S.area)) === 'loc' ? 1 : 0; if (S.page === 'list' && !S.cur && inLoc() === !!a) { render(); return; } if (inLoc() !== !!a) Object.assign(S, { kind: '', marks: null }); NAV.open({ p: 'list', a }); S.cur = null; S.delAsk = null; S.calc = null; put({ a }); S.at = 0; render(); toTop(); }
   /** a quotation or the form on a page of its own: the way back, where it is, and what can be done */
   function pageHtml(inner, kind) {
     const x = S.cur, r = x && routeOf(x), f = S.form;
-    const trail = [['Quote records', kind === 'form' ? '' : 'data-qa="tolist"'], ...(kind === 'detail' && x.project ? [[esc(pjName(x.project)), `data-qproj="${esc(pjKey(x))}"`]] : []), ...(kind === 'detail' && r ? [[`${esc(r.origin)} → ${esc(r.destination)}`, `data-qroute="${esc(r.key)}" data-qg="${esc((groupFor(x, loadOn(x)) || { key: '' }).key)}"`]] : []),
+    const trail = [[areaName(kind === 'detail' && x ? isLocal(x) : inLoc()), kind === 'form' ? '' : 'data-qa="tolist"'], ...(kind === 'detail' && x.project ? [[esc(pjName(x.project)), `data-qproj="${esc(pjKey(x))}"`]] : []), ...(kind === 'detail' && r ? [[`${esc(r.origin)} → ${esc(r.destination)}`, `data-qroute="${esc(r.key)}" data-qg="${esc((groupFor(x, loadOn(x)) || { key: '' }).key)}"`]] : []),
       [kind === 'detail' ? esc(x.recordNo) : f && f.id ? 'Change ' + esc(f.recordNo || 'quote record') : f && f.replaceOf ? 'Replace ' + esc(f.replaceNo || 'the quote record') : 'New quote record']];
     const acts = kind === 'detail' && x && canEdit() ? `<span class="ql-acts"><button type="button" class="ql-btn" data-qa="edit">Edit</button><button type="button" class="ql-btn" data-qa="${x.state === 'Withdrawn' ? 'restore' : 'withdraw'}">${x.state === 'Withdrawn' ? 'Restore' : 'Withdraw'}</button>${canDelete() ? '<button type="button" class="ql-btn danger" data-qa="delask">Delete</button>' : ''}<label class="ql-btn ql-main qr-replace" title="The supplier sent a new quotation for this route: scan it, check it, see every rate that went up or down, write why, and overwrite">Replace with a new quotation<input type="file" data-qreplace accept=".pdf,.xlsx,.xls,.msg,.eml,.png,.jpg,.jpeg,.webp,.tif,.tiff,application/pdf,image/*"></label></span>` : '';
     return `<div class="ql-top">${UI.crumbs(kind === 'form' ? 'data-qa="cancel"' : 'data-qa="back1"', trail)}${acts}</div><div class="qr-detail qr-page ${kind}">${inner}</div>`;
@@ -866,10 +929,10 @@
     if (S.busy || !window.BMQuoteData) return; const T = todayIso(); let file, sheets, list;
     if (S.page === 'route' && routeOf(S.route)) {
       const r = routeOf(S.route), X = routeContext(r, S.ended);
-      list = byRoute(r.rows).flatMap(g => g.rows); file = `Quote records ${r.origin} to ${r.destination} ${T}`; sheets = [X.D ? compareSheet(X) : null, loadsSheet(r, S.ended)].filter(Boolean);
-    } else if (S.page === 'sup' && supplierMap(S.list).has(S.sup)) { const s = supplierMap(S.list).get(S.sup); list = byRoute(s.rows).flatMap(g => g.rows); file = `Quote records ${short(s.name)} ${T}`; sheets = [];
-    } else if (S.page === 'proj' && projectMap(S.list).has(S.proj)) { const p = projectMap(S.list).get(S.proj); list = byRoute(p.rows).flatMap(g => g.rows); file = `Quote records ${p.name} ${T}`; sheets = [];
-    } else { list = shown(); file = 'Quote records ' + T; sheets = !list.length ? [] : S.view === 'suppliers' ? [supplierSheet(list)] : S.view === 'all' ? [] : S.view === 'routes' || S.filter === 'Gone' ? [routeSheet(list)] : [projectSheet(list), routeSheet(list)]; list = S.view === 'all' ? allRows(list) : byRoute(list).flatMap(g => g.rows); }
+      list = byRoute(r.rows).flatMap(g => g.rows); file = `${areaName(inLoc())} ${r.origin} to ${r.destination} ${T}`; sheets = [X.D ? compareSheet(X) : null, loadsSheet(r, S.ended)].filter(Boolean);
+    } else if (S.page === 'sup' && supIn(S.sup)) { const s = supIn(S.sup); list = byRoute(s.rows).flatMap(g => g.rows); file = `${areaName(inLoc())} ${short(s.name)} ${T}`; sheets = [];
+    } else if (S.page === 'proj' && projectMap(S.list).has(S.proj)) { const p = pjIn(projectMap(S.list).get(S.proj)); list = byRoute(p.rows).flatMap(g => g.rows); file = `${areaName(inLoc())} ${p.name} ${T}`; sheets = [];
+    } else { list = shown(); file = `${areaName(inLoc())} ${T}`; sheets = !list.length ? [] : S.view === 'suppliers' ? [supplierSheet(list)] : S.view === 'all' ? [] : S.view === 'routes' || S.filter === 'Gone' ? [routeSheet(list)] : [projectSheet(list), routeSheet(list)]; list = S.view === 'all' ? allRows(list) : byRoute(list).flatMap(g => g.rows); }
     if (!list.length) return;
     S.busy = 'export'; render();
     try { await window.BMQuoteData.excel(file, [...sheets, ...listSheets(list)]); toast('✓ The Excel file is in your downloads', 'good'); }
@@ -1060,8 +1123,9 @@
     const fact = (t, v) => v ? `<div><dt>${t}</dt><dd>${v}</dd></div>` : '';
     const ports = x.pol || x.pod ? `${esc(x.pol || '—')} <i aria-hidden="true">→</i> ${esc(x.pod || '—')}` : '';
     const cg = x.cargo || {};
-    return `${back}<div class="qr-dhead"><div class="qr-dtitle"><span class="qr-no">${esc(x.recordNo)}</span><h3>${esc(x.supplier)}</h3><div class="qr-droute"><span>${esc(x.origin)}</span><i aria-hidden="true">→</i><span>${esc(x.destination)}</span>${x.project ? `<em>${esc(x.project)}</em>` : ''}</div>${(x.usedFor || []).length ? `<p class="qr-used">Used in ${esc(x.usedFor.slice(0, 6).map(u => u.job + (u.project ? ` (${pjName(u.project)})` : '')).join(', '))}${x.usedFor.length > 6 ? ` and ${x.usedFor.length - 6} more` : ''}</p>` : ''}</div>
-      <div class="qr-dside">${pill(x, true)}<span class="qr-dgo">${docHtml(x)}${canEdit() && askable(x) && window.BMQuoteData ? `<button type="button" class="qr-btn sm" data-qask="${esc(x.id)}" aria-expanded="${S.ask === x.id}">Ask for new rates</button>` : ''}${canJob() && x.state === 'Valid' ? `<button type="button" class="qr-btn sm" data-qjob="${esc(x.id)}" title="Jobs › Start a job, with this route filled in and its quotations to pick from">Start a job</button>` : ''}</span></div></div>
+    return `${back}<div class="qr-dhead"><div class="qr-dtitle"><span class="qr-no">${esc(x.recordNo)}</span><h3>${esc(x.supplier)}</h3><div class="qr-droute"><span>${esc(x.origin)}</span><i aria-hidden="true">→</i><span>${esc(x.destination)}</span>${x.project ? `<em>${esc(x.project)}</em>` : ''}</div>${(x.alsoFor || []).length ? `<p class="qr-used">Also for ${x.alsoFor.map(n => `<b>${esc(pjName(n))}</b>${canEdit() ? ` <button type="button" class="qr-unlink" data-qshareoff="${esc(n)}" aria-label="${esc(pjName(n))}: take it off">Remove</button>` : ''}`).join(', ')}</p>` : ''}${(x.usedFor || []).length ? `<p class="qr-used">Used in ${esc(x.usedFor.slice(0, 6).map(u => u.job + (u.project ? ` (${pjName(u.project)})` : '')).join(', '))}${x.usedFor.length > 6 ? ` and ${x.usedFor.length - 6} more` : ''}</p>` : ''}</div>
+      <div class="qr-dside">${pill(x, true)}<span class="qr-dgo">${docHtml(x)}${canEdit() && askable(x) && window.BMQuoteData ? `<button type="button" class="qr-btn sm" data-qask="${esc(x.id)}" aria-expanded="${S.ask === x.id}">Ask for new rates</button>` : ''}${canJob() && x.state === 'Valid' ? `<button type="button" class="qr-btn sm" data-qjob="${esc(x.id)}" title="Jobs › Start a job, with this route filled in and its quotations to pick from">Start a job</button>` : ''}${canEdit() && x.project ? shareBtn('rec|' + x.id, [x.id]).replace('ql-btn sm', 'qr-btn sm') : ''}</span></div></div>
+      ${shareHtml('rec|' + x.id)}
       ${twinHtml(x)}${S.ask === x.id ? askHtml(x) : ''}
       ${recTiles(x)}<div class="qr-dtop"><div id="qrHero">${heroHtml(v, cargo)}</div>${validityHtml(x)}</div>
       <dl class="qr-facts qr-ship">${fact('Supplier quotation no.', esc(x.quoteRef || 'not written'))}${fact('Quotation date', x.quoteDate ? day(x.quoteDate) : 'not written')}${fact('Mode', esc(modeOf(x)))}${fact('Term', esc(x.term || ''))}${fact('Ports', ports)}${fact('Consignee / site', esc(x.consignee || ''))}${fact('Cargo quoted', esc(cargoLine(x) || cg.text || ''))}${fact('Contact', esc(x.contact || ''))}${fact('Payment', esc(x.payment || ''))}${fact('Scanned file', (x.source || {}).name ? esc(x.source.name + (x.source.ai ? ' · read by AI' : '')) : '')}${fact('Added', [esc(x.createdBy || ''), day(localDay(x.createdAt))].filter(Boolean).join(' · '))}${x.replacedAt ? fact('Replaced', [esc(x.updatedBy || ''), day(localDay(x.replacedAt))].filter(Boolean).join(' · ')) : ''}</dl>
@@ -1607,9 +1671,9 @@
   function qEnd() {
     const Q = S.queue, ok = Q.items.filter(x => x.st === 'saved'), no = Q.items.length - ok.length, L = ok.map(x => S.list.find(r => r.id === x.id)).filter(Boolean);
     if (!ok.length) closeForm();
-    else { Object.assign(S, { queue: null, form: null, cur: null, q: '', way: '', place: '', kind: '', view: 'all', at: 0, marks: new Set(ok.map(x => x.id)), last: ok[ok.length - 1].id, filter: S.filter && L.every(x => x.state === 'Valid') ? 'Valid' : '' });
-      S.sorts.all = 'newest'; put({}); NAV.swap({ p: 'list' }); render(); toTop(); }
-    toast(ok.length ? `✓ ${ok.length} quotation${ok.length === 1 ? '' : 's'} saved: ${esc([...new Set(ok.map(x => x.no))].join(', '))}${no ? ` · ${no} not saved` : ''}` : 'No quotation was saved', ok.length ? 'good' : 'bad');
+    else { Object.assign(S, { queue: null, form: null, cur: null, q: '', kind: '', view: 'all', at: 0, marks: new Set(ok.map(x => x.id)), last: ok[ok.length - 1].id, filter: S.filter && L.every(x => x.state === 'Valid') ? 'Valid' : '' });
+      const a = L.filter(isLocal).length * 2 > L.length ? 1 : 0; S.sorts.all = 'newest'; put({ a }); NAV.swap({ p: 'list', a }); render(); toTop(); }
+    toast(ok.length ? `✓ ${ok.length} quotation${ok.length === 1 ? '' : 's'} saved: ${esc([...new Set(ok.map(x => x.no))].join(', '))}${no ? ` · ${no} not saved` : ''}${L.some(isLocal) && !L.every(isLocal) ? `. ${L.filter(isLocal).length} of them in Local Quotes, ${L.filter(x => !isLocal(x)).length} in Quote records` : ''}` : 'No quotation was saved', ok.length ? 'good' : 'bad');
   }
 
   /* ── 1D19 · a form with something in it is not left without asking (it was dropped at once) ── */
@@ -1624,7 +1688,7 @@
   function showSaved(rec) {
     const up = S.formUp || {}; S.form = null; S.queue = null; S.stale = null;
     if (up.p === 'rec' && up.k === rec.id) { NAV.back(() => showPage(up)); return; }
-    const from = up.p === 'rec' ? up.up || {} : up; NAV.swap({ p: 'rec', k: rec.id, up: from }); put(from); S.cur = rec; S.last = rec.id; S.delAsk = null; S.calc = null; S.ask = null; render(); toTop();
+    const from = up.p === 'rec' ? up.up || {} : up; NAV.swap({ p: 'rec', k: rec.id, up: from }); put({ ...from, a: areaOf(rec) === 'loc' ? 1 : 0 }); S.cur = rec; S.last = rec.id; S.delAsk = null; S.calc = null; S.ask = null; render(); toTop();
   }
   function unsaved() { const f = S.form; if (!f) return false; readForm(); return !!(S.queue || f.reading || f._was === undefined || sigOf(f) !== f._was); }
   function leaveThen(fn) {
@@ -1642,9 +1706,10 @@
   /** 1C85 · a saved quote record of the same supplier on the same route (not withdrawn): the new quotation may replace it */
   const supKey = memo(v => norm(String(v || '').toUpperCase().replace(/\b(SDN|BHD|BERHAD|SENDIRIAN|ENTERPRISE|TRADING|PLT|M)\b/g, '')));
   function conflictsOf(f) {
+    const mine = PJ() ? PJ().keys(f.project) : [], other = x => mine.length > 0 && !!String(x.project || '').trim() && !pjAll(x).some(([, n]) => PJ().same(n, f.project));   // 1D49: a quotation for another project number is never written over
     if (!f || !String(f.supplier || '').trim() || !String(f.origin || '').trim() || !String(f.destination || '').trim()) return [];
     const L = C() && C().loads ? C().loads(recOfForm(f)) : [], same = x => !L.length || !recOfForm(f).lines.length || loads1(x).some(k => L.some(q => sameLoad(k, q)));   // 1D22: its LCL quotation stays beside its container quotation
-    return S.list.filter(x => x.id !== f.id && x.state !== 'Withdrawn' && supKey(x.supplier) === supKey(f.supplier) && routeKey(x) === routeKey(f) && same(x));
+    return S.list.filter(x => x.id !== f.id && x.state !== 'Withdrawn' && supKey(x.supplier) === supKey(f.supplier) && routeKey(x) === routeKey(f) && !other(x) && same(x));
   }
 
   /* ── 1D44 (asked) · the same quotation scanned a second time: said as soon as the file is chosen (the same file is not even read again) or
@@ -1898,8 +1963,8 @@
   }
   async function act(a, sec_) {
     const x = S.cur;
-    if (a === 'new' || a === 'newsup') { const s = a === 'newsup' && supplierMap(S.list).get(S.sup), last = s && s.rows.find(r => r.contact); S.cur = null; S.queue = null;
-      openForm({ ...blank(), ...(s ? { supplier: s.name, contact: last ? last.contact : '' } : {}) }); toTop(); host.querySelector(s ? '[name="origin"]' : '[name="supplier"]')?.focus({ preventScroll: true }); return; }
+    if (a === 'new' || a === 'newsup') { const s = a === 'newsup' && supIn(S.sup), last = s && s.rows.find(r => r.contact); S.cur = null; S.queue = null;
+      openForm({ ...blank(), ...(inLoc() ? { mode: 'Land', direction: 'Domestic' } : {}), ...(s ? { supplier: s.name, contact: last ? last.contact : '' } : {}) }); toTop(); host.querySelector(s ? '[name="origin"]' : '[name="supplier"]')?.focus({ preventScroll: true }); return; }
     if (a === 'stalemine' && S.form && S.stale && !S.stale.gone) { readForm(); S.form.rev = S.stale.rev; S.stale = null; return save(true); }   // 1C93
     if (a === 'staletheirs' && S.form) { const id = S.form.id; S.form = null; S.stale = null; await refresh(true); const r = S.list.find(q => q.id === id); if (r) showSaved(r); else closeForm(); toast('Their version is shown — your changes were dropped', 'good'); return; }
     if (a === 'gonenew' && S.form) { readForm(); S.form.id = ''; S.form.rev = 0; S.form.recordNo = ''; S.stale = null; const mine = S.form; await refresh(true); S.form = mine; return save(); }   // the list first: the deleted one is no longer offered to be replaced
@@ -1931,7 +1996,7 @@
       catch (e) { S.busy = ''; render(); toast(esc(e.message), 'bad'); }
       return; }
     if (a === 'showother') { Object.assign(S, { filter: '', view: 'all', at: 0, fTouched: true }); render(); return; }
-    if (a === 'showall') { Object.assign(S, { filter: '', q: '', way: '', place: '', kind: '', at: 0, fTouched: true }); render(); return; }
+    if (a === 'showall') { Object.assign(S, { filter: '', q: '', kind: '', at: 0, fTouched: true }); render(); return; }
     if (a === 'reload') { S.error = ''; S.loaded = false; render(); refresh(); return; }
     if (!x) return;
     if (a === 'edit') {
@@ -1953,21 +2018,25 @@
     host.addEventListener('click', e => {
       const pjs = e.target.closest('[data-qpjsave]'); if (pjs) return saveProject(pjs.dataset.qpjsave); if (e.target.closest('.ql-setpj')) return;
       if (e.target.closest('a[target="_blank"]')) return;   // 1D41: the document opens, not the quotation
-      const lq = e.target.closest('[data-locjob],[data-locmore],[data-locst],[data-locsize],[data-locclear],[data-locopen]'); if (lq) return localClick(lq);   // 1D45
+      const lq = e.target.closest('[data-locjob],[data-locmore],[data-locrt],[data-locroute],[data-locst],[data-locsize],[data-locclear],[data-locopen]'); if (lq) return localClick(lq);   // 1D45
       const sm = e.target.closest('[data-qsame]'); if (sm) return sameDo(sm.dataset.qsame, sm.dataset.id);   // 1D44
       const tw = e.target.closest('[data-qtwin]'); if (tw) return twinDo(tw.dataset);
-      const t = e.target.closest('[data-qa],[data-qhide],[data-qshow],[data-qfhide],[data-qfshow],[data-qopen],[data-qf],[data-qrm],[data-qview],[data-qway],[data-qpage],[data-qload1],[data-qstep],[data-qcxview],[data-qroute],[data-qproj],[data-qpjob],[data-qsup],[data-qcxgrp],[data-qcxsup],[data-qcxsupall],[data-qcxpage],[data-qask],[data-qaskall],[data-qjob],[data-qasksend],[data-qasklink],[data-qmorefee],[data-fgmore],[data-fgjoin],[data-fgrm]'); if (!t || !host.contains(t) || t.disabled) return;
+      const t = e.target.closest('[data-qa],[data-qhide],[data-qshow],[data-qfhide],[data-qfshow],[data-qopen],[data-qf],[data-qrm],[data-qview],[data-qpage],[data-qload1],[data-qstep],[data-qcxview],[data-qroute],[data-qproj],[data-qarea],[data-qpjob],[data-qshare],[data-qsharego],[data-qshareno1],[data-qshareoff],[data-qsup],[data-qcxgrp],[data-qcxsup],[data-qcxsupall],[data-qcxpage],[data-qask],[data-qaskall],[data-qjob],[data-qasksend],[data-qasklink],[data-qmorefee],[data-fgmore],[data-fgjoin],[data-fgrm]'); if (!t || !host.contains(t) || t.disabled) return;
       const d = t.dataset;
       // 1D20: the list — how it is looked at, which way, its pages; a route, a supplier, a quotation on a page of its own
       if (d.qview !== undefined) { S.view = d.qview; S.at = 0; S.marks = null; keep('bm.qr.view', S.view); render(); return; }
-      if (d.qway !== undefined) { S.way = d.qway; S.place = ''; S.at = 0; S.marks = null; render(); return; }
       if (d.qpage !== undefined) { S.at = +d.qpage; NAV.swap({ ...place(), at: S.at }); render(); host.querySelector('.ql-list')?.scrollIntoView({ block: 'start' }); return; }
       if (d.qstep !== undefined) { const n = Number(d.qstep), sel = `[data-qstep="${d.qstep}"]`; clearTimeout(S._mt); if (askFor(n ? { n: (v => v > 1 ? v : 0)(Math.min(999, Math.max(1, (S.many.n || 1) + n))) } : { cbm: 0, kg: 0 })) { render(); const b = host.querySelector(sel); if (b && !b.disabled) b.focus(); } return; }   // 1D24: one more, one less
       if (d.qload1 !== undefined) { S.load = d.qload1; S.calc = null; const n = NAV.now(); if (n && n.p === 'rec') NAV.swap({ ...n, l: S.load }); render(); return; }
       if (d.qcxview !== undefined) { S.cxView = d.qcxview; keep('bm.qr.cxview', S.cxView); render(); return; }
       if (d.qroute !== undefined) return openRoute(d.qroute, d.qg);
-      if (d.qproj !== undefined) return openProj(d.qproj);
+      if (d.qproj !== undefined) return openProj(d.qproj, d.area);
+      if (d.qarea !== undefined) { const f = d.f; if (f === undefined) S.q = ''; toList(d.qarea); if (f !== undefined) { S.filter = f; S.fTouched = true; } render(); return; }
       if (d.qpjob !== undefined) return startProject(d.qpjob, d.r);
+      if (d.qshare !== undefined) return openShare(d.qshare, d.ids.split(',').filter(Boolean));   // 1D49
+      if (d.qsharego !== undefined) return saveShare(d.qsharego);
+      if (d.qshareno1 !== undefined) return openShare(S.share && S.share.at, []);
+      if (d.qshareoff !== undefined) return dropShare(d.qshareoff);
       if (d.qsup !== undefined) return openSup(d.qsup);
       if (d.qaskall !== undefined) { if (S.page === 'sup' && S.sup === d.qaskall && !S.cur) { S.askSup = S.askSup ? '' : d.qaskall; S.askTx = null; render(); if (S.askSup) host.querySelector('[data-qasktx]')?.focus({ preventScroll: true }); return; } return openSup(d.qaskall, true); }
       if (d.qcxgrp !== undefined) { S.cxGroup = d.qcxgrp; S.cxPage = null; S.lastLine = S.route + '|' + S.cxGroup; NAV.swap(place()); render(); return; }   // 1C87: a like-for-like comparison on the route
@@ -1979,9 +2048,9 @@
       if (d.qask !== undefined) { const x = S.list.find(r => r.id === paperId(d.qask)); if (!x) return; if (!S.cur || S.cur.id !== x.id) return openRec(x, true); S.ask = S.ask === x.id ? null : x.id; render(); if (S.ask) host.querySelector('[data-qasktx]')?.focus({ preventScroll: true }); return; }
       if (d.qa === 'askroute') { const x = viewAt(d.rec), w = x && jobWant(x); if (x) window.BMLorryView.asked({ ask: { ...askFill(x, '', w.load), n: String(w.n || w.trips || 1), ...(w.cbm ? { cbm: String(w.cbm) } : {}), ...(w.kg ? { kg: String(w.kg) } : {}) } }); return; }
       if (d.qasklink) { const x = viewAt(d.qasklink); if (x) window.BMLorryView.asked({ ask: askFill(x, x.supplier, loadOn(x)) }); return; }
-      if (d.qasksend !== undefined) { const b = host.querySelector('[data-qasktx]'), s = !S.cur && supplierMap(S.list).get(S.sup); if (!b || !S.cur && !s) return;
+      if (d.qasksend !== undefined) { const b = host.querySelector('[data-qasktx]'), s = !S.cur && supIn(S.sup); if (!b || !S.cur && !s) return;
         window.BMQuoteData.send(d.qasksend, b.value, { phone: window.BMQuoteData.mobile(S.cur ? S.cur.contact : s.rows.map(x => x.contact || '').join(' ')), subject: S.cur ? 'Updated rates: ' + S.cur.origin + ' to ' + S.cur.destination + (S.cur.quoteRef ? ' (' + S.cur.quoteRef + ')' : '') : 'Updated rates' }).then(ok => { if (d.qasksend === 'copy') toast(ok ? '✓ Copied' : 'It could not be copied — select the words and press Ctrl C', ok ? 'good' : 'bad'); }); return; }
-      if (d.qjob !== undefined) { const x = viewAt(d.qjob), r = x && routeOf(x); if (x && !window.BMQuoteData.startJob({ ...x, direction: x.direction || (r && r.way !== 'Abroad' ? r.way : ''), want: jobWant(x), project: S.cur && S.cur.id === x.id ? x.project || '' : S.page === 'route' && S._cx && S._cx.route.proj ? S._cx.route.proj.name : '' })) toast('The Jobs page is not open to your account', 'bad'); return; }
+      if (d.qjob !== undefined) { const x = viewAt(d.qjob), r = x && routeOf(x); if (x && !window.BMQuoteData.startJob({ ...x, direction: x.direction || (r && r.way !== 'Abroad' ? r.way : ''), want: jobWant(x), project: S.cur && S.cur.id === x.id ? numberFor(x) : S.page === 'route' && S._cx && S._cx.route.proj ? S._cx.route.proj.name : '' })) toast('The Jobs page is not open to your account', 'bad'); return; }
       if (d.qmorefee !== undefined) { readForm(); const row = t.closest('[data-ql]'), b = row.querySelector('.qr-fee-b'), sm = row.querySelector('.qr-fee-sum'), l = S.form.lines[+d.qmorefee], on = b.hidden;
         l.open = on; b.hidden = !on; t.textContent = on ? 'Less' : 'More'; t.setAttribute('aria-expanded', String(on)); if (sm) { sm.textContent = moreWords(l, !S._real || S._real.has(+d.qmorefee)); sm.hidden = on || !sm.textContent; } if (on) b.querySelector('input,select')?.focus(); return; }
       if (d.qopen) { const x = S.list.find(r => r.id === paperId(d.qopen)); if (x) openRec(x); return; }
@@ -2004,7 +2073,8 @@
       else if (e.target.matches('[data-qdocadd]')) { const f = e.target.files[0], x0 = S.cur; e.target.value = ''; if (f && x0 && !tooBig(f) && !S.busy) { S.busy = 'doc'; render(); keepDoc(x0.id, f).then(F => { S.busy = ''; if (F) { const y = S.list.find(r => r.id === x0.id); if (y) y.files = F; if (S.cur && S.cur.id === x0.id) S.cur.files = F; toast('✓ The document is kept with this quotation', 'good'); } render(); }); } }   // 1D41
       else if (e.target.matches('[data-qscan]')) { const f = [...e.target.files]; e.target.value = ''; take(f); }   // 1D19
       else if (e.target.matches('[data-qreplace]')) { S.repBack = e.target.closest('label'); scanReplace(e.target.files[0]); e.target.value = ''; }
-      else if (e.target.matches('[data-qplacef]')) { S.place = e.target.value; S.at = 0; render(); }   // 1D20
+      else if (e.target.matches('[data-qfs]')) { S.filter = e.target.value; S.fTouched = true; S.at = 0; S.marks = null; render(); host.querySelector('[data-qfs]')?.focus({ preventScroll: true }); }   // 1D49 (asked): chosen from a list, in the place of the country
+      else if (e.target.matches('[data-locsts]')) { S.loc.st = e.target.value; S.loc.size = ''; S.at = 0; render(); host.querySelector('[data-locsts]')?.focus({ preventScroll: true }); }
       else if (e.target.matches('[data-qcmp]')) openCompare(e.target.value);   // 1D42
       else if (e.target.matches('[data-qkind]')) { S.kind = e.target.value; S.at = 0; render(); }
       else if (e.target.matches('[data-qsort]')) { S.sorts[S.view] = e.target.value; S.at = 0; keep('bm.qr.orders', JSON.stringify(S.sorts)); render(); }
@@ -2049,7 +2119,7 @@
     host.addEventListener('focusin', e => { if (e.target.matches('.ql-many [data-qmany]')) e.target.select(); });
     host.addEventListener('input', e => { if (!e.target.matches('[data-qq]')) return; S.q = e.target.value; S.at = 0; clearTimeout(S._qt);   // 1D19: the list follows a moment after the last letter
       S._qt = setTimeout(() => { const a = document.activeElement, on = a && a.matches && a.matches('[data-qq]') && host.contains(a), pos = on ? a.selectionStart : 0; if (S.form || S.cur || S.page !== 'list') return; render(); const i = on && host.querySelector('[data-qq]'); if (i) { i.focus(); i.setSelectionRange(pos, pos); } }, 140); });
-    host.addEventListener('input', e => { if (!e.target.matches('[data-locq]')) return; S.loc.q = e.target.value; S.loc.size = ''; S.at = 0; clearTimeout(S._qt); S._qt = setTimeout(() => { if (!S.form && !S.cur && S.page === 'loc') localAgain(); }, 160); });
+    host.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-qshareno]')) { e.preventDefault(); saveShare(''); } });
     host.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-qpjset]')) { e.preventDefault(); saveProject(e.target.dataset.qpjset); } });
     host.addEventListener('keydown', e => { const r = e.target.closest && e.target.closest('tr[data-qopen]'); if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); r.click(); } });
     host.addEventListener('input', e => { if (e.target.matches('[data-qasktx]') && (S.cur || S.sup)) S.askTx = { id: S.cur ? S.cur.id : S.sup, text: e.target.value }; });
@@ -2068,7 +2138,7 @@
   }
   function mount(el) { host = el; el.classList.add('qr-app', 'ql'); if (UI.fit) UI.fit(el, true, tidy); S.want = NAV.now(); bind(); render(); refresh(); }
   /** 1D20 · the tab clicked again: the list */
-  function home() { if (!host) return; if (S.form) leaveThen(() => { NAV.swap({ p: 'list' }); S.cur = null; put({}); render(); toTop(); }); else toList(); }
+  function home() { if (!host) return; if (S.form) leaveThen(() => { NAV.swap({ p: 'list' }); S.cur = null; put({}); render(); toTop(); }); else toList('rec'); }
   // 1C53: a new record on a request's route (Request → step 3 → "Add a quote record for this route")
   function newFor(pre) {
     if (!host) return;
@@ -2080,7 +2150,7 @@
   function open(id) {
     if (!host) return false;
     if (S.form && unsaved()) { leaveThen(() => open(id)); return true; }   // 1D19
-    const go = () => { const x = S.list.find(r => r.id === id); if (!x) return false; if (S.cur && S.cur.id === id && !S.form) return true; Object.assign(S, { filter: '', q: '', way: '', place: '', kind: '', at: 0, fTouched: true, form: null, want: null }); put({}); openRec(x); return true; };
+    const go = () => { const x = S.list.find(r => r.id === id); if (!x) return false; if (S.cur && S.cur.id === id && !S.form) return true; Object.assign(S, { filter: '', q: '', kind: '', at: 0, fTouched: true, form: null, want: null }); put({ a: isLocal(x) ? 1 : 0 }); openRec(x); return true; };
     if (go()) return true;
     refresh().then(() => { if (!go()) toast('That quote record is not there any more', 'bad'); });
     return true;
@@ -2089,7 +2159,7 @@
   /** the page shown when a tab is clicked, or a job asks for the lorry rates of its route */
   const compare = () => { if (!host) return; const go = () => S.list.length || S.loaded ? openCompare() : setTimeout(go, 150); if (S.form) leaveThen(go); else go(); };
   const local = q => { if (!host) return; const go = () => S.list.length || S.loaded ? openLocal(q) : setTimeout(go, 150); if (S.form) leaveThen(go); else go(); };
-  const lorries = q => { if (!host) return; const go = () => { if (!S.loaded) return setTimeout(go, 150); toList(); Object.assign(S, { view: 'all', kind: S.list.some(x => loads1(x).some(k => famOf(k) === 'LORRY')) ? ANY + 'LORRY' : '', q: q || '', filter: '', fTouched: true, at: 0, moreF: true }); render(); }; go(); };
-  const only = k => { if (!host || !S.list.length) return false; home(); if (S.form) return true; S.filter = k; S.fTouched = true; S.at = 0; S.marks = null; render(); return true; };
-  window.BMQuoteRecords = { mount, refresh, newFor, open, home, only, compare, local, lorries, comparing: () => S.cmp || S.page === 'loc', _test: { tripMap, tripOf, tripBy, ownRoute, comparePage, comparable,  slipsOf, projectRows, projectPage, projectMap, lowestOf, placeOf, hiddenHtml, docHtml, payloadOf, S, feesHtml, spread, renamed, recOfForm, placeKey, routeKey, routes, routeOf, comparisons, figures, priced, linesOf, shipped1, recTiles, forWhat, loadWords, loads1, cellPick, shownLines, mainOf, byRoute, shown, routeRows, supplierRows, supplierFigures, allRows, standing, total1, loadOn, quotedFor, stKey, stWords, isFuture, isLive, isSoon, askable, blankLine, fill, unfill, moreWords, compareSheet, loadsSheet, listSheets, routeSheet, supplierSheet, cxData, refCargo, routeContext, rankHtml, noteLines, moreHtml, checkHtml, askWhat, detailHtml, compareHtml, listPage, askFor, routePage, supplierPage, showPage, okFile } };
+const lorries = q => local(q || '');
+  const only = k => { if (!host || !S.list.length) return false; home(); if (S.form) return true; if (!partRec(S.list).some(x => matches(x, k)) && partLoc(S.list).some(x => matches(x, k))) toList('loc'); S.filter = k; S.fTouched = true; S.at = 0; S.marks = null; render(); return true; };
+  window.BMQuoteRecords = { mount, refresh, newFor, open, home, only, compare, local, lorries, comparing: () => S.cmp || inLoc(), _test: { tripMap, tripOf, tripBy, ownRoute, comparePage, comparable,  slipsOf, projectRows, projectPage, projectMap, lowestOf, placeOf, hiddenHtml, docHtml, payloadOf, S, feesHtml, spread, renamed, recOfForm, placeKey, routeKey, routes, routeOf, comparisons, figures, priced, linesOf, shipped1, recTiles, forWhat, loadWords, loads1, cellPick, shownLines, mainOf, byRoute, shown, routeRows, supplierRows, supplierFigures, allRows, standing, total1, loadOn, quotedFor, stKey, stWords, isFuture, isLive, isSoon, askable, blankLine, fill, unfill, moreWords, compareSheet, loadsSheet, listSheets, routeSheet, supplierSheet, cxData, refCargo, routeContext, rankHtml, noteLines, moreHtml, checkHtml, askWhat, detailHtml, compareHtml, listPage, askFor, routePage, supplierPage, showPage, okFile } };
 })();

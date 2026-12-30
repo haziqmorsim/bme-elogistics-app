@@ -905,3 +905,7 @@ html body .qr-app .qr-form.known>:is(.qr-steps,.qr-dacts){display:none}
 /* 1D48 · the jobs that took a price of this quotation */
 .qr-app .qr-used{margin:4px 0 0;font-size:13px;line-height:1.45;color:#46536b}
 html[data-theme="dark"] .qr-app .qr-used{color:#b3c0d6}
+/* 1D49 */
+.qr-app .qr-used .qr-unlink{display:inline;width:auto;min-height:0;margin:0;padding:0;border:0;background:none;box-shadow:none;color:#1f4fb5;font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+html[data-theme="dark"] .qr-app .qr-used .qr-unlink{color:#9dbdff}
+.qr-app .qr-dhead~.ql-share{margin:0 0 12px;border:1px solid var(--c-line,#cfdaf0);border-radius:12px}

@@ -69,7 +69,7 @@ check('other suppliers of the route compared for the same cargo, by kind of fee 
 
 # ── many quotations kept tidy ─────────────────────────────────────────────────────────────────────────────
 # 1D20: the list stays short however many quotations there are: by route, by supplier or one after another, in pages; a route on a page of its own
-check('three ways to look at the list; a route opens on its page with all its quotations', "UI.views([['projects', 'Projects', nP], ['suppliers', 'Suppliers', nS], ['all', 'All quotations', list.length]]" in qr and 'function routePage(r)' in qr and 'function supplierPage(s)' in qr and 'UI.pager(' in qr)
+check('three ways to look at the list; a route opens on its page with all its quotations', "UI.views([['projects', 'Projects', nP], ['suppliers', loc ? 'Hauliers' : 'Suppliers', nS], ['all', 'All quotations', list.length]]" in qr and 'function routePage(r)' in qr and 'function supplierPage(s)' in qr and 'UI.pager(' in qr)
 check('an order for each way; the kind of cargo as a filter', "UI.field('Order', 'data-qsort', ORDERS[S.view]" in qr and "cheap: (a, b)" in qr and 'data-qkind' in qr)
 check('a phone: the form never wider than the screen', '.qr-app .qr-fees,.qr-app .qr-fsec,.qr-app .qr-fee{grid-template-columns:minmax(0,1fr)}' in qrcss)
 

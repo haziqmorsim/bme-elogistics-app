@@ -90,6 +90,8 @@
 
   /** the town of a place typed with a company and an address before it: "Example Glove Sdn Bhd, Lot 12, Kulim, Kedah" is Kulim there */
   function short(v) { const T = told(v).T, L = T.length ? T[T.length - 1] : null, n = L && L[0] ? L[0].n : ''; return n && has(v).length > n.length + 14 ? n : has(v); }
+  /** 1D49: its own project number, one it was given in Quote Data as well, or the number of a job that took a price of it */
+  const forNo = (no, r) => [r.project, ...(r.alsoFor || []), ...(r.usedFor || []).map(u => u.project)].some(n => n && sameNo(no, n));
   const PJ = () => root.BMProject, sameNo = (a, b) => PJ() ? PJ().same(a, b) : !!norm(a) && norm(a) === norm(b);
   const has = v => String(v == null ? '' : v).trim();
   /** the names a quotation gives to where it goes */
@@ -97,7 +99,7 @@
   const top = L => L.reduce((m, x) => x.n > m.n || x.n === m.n && x.km != null && (m.km == null || x.km < m.km) ? x : m, { n: 0 });
   function of(job, r) {
     if (!job || !r) return null;
-    if (has(job.project) && sameNo(job.project, r.project)) return { k: 'project', n: 100, say: 'this project' };
+    if (has(job.project) && forNo(job.project, r)) return { k: 'project', n: 100, say: 'this project' };
     let o = has(job.origin), d = has(job.destination), og = job.originGeo, dg = job.destinationGeo, F = ends(r), G = begins(r), fg = r.destinationGeo, bg = r.originGeo;
     // goods that come to us: the other end is where they come from
     const inward = d && ours(d) && o && !ours(o); if (inward) { [o, d] = [d, o]; [og, dg] = [dg, og]; [F, G] = [G, F]; [fg, bg] = [bg, fg]; }
@@ -121,7 +123,7 @@
   function strays(job, quotes) {
     const by = new Map(), out = new Set(); for (const r of quotes || []) if (r.paperId) { const g = by.get(r.paperId) || []; g.push(r); by.set(r.paperId, g); }
     for (const g of by.values()) {
-      if (g.length < 2 || !(job && has(job.project) && sameNo(job.project, g[0].project))) continue;
+      if (g.length < 2 || !(job && has(job.project) && forNo(job.project, g[0]))) continue;
       const at = g.map(r => { const m = of({ ...job, project: '' }, r); return m ? m.n : 0; }), top1 = Math.max(...at), keep = top1 >= 60 ? at.map(n => n === top1) : g.map((r, i) => !i);
       g.forEach((r, i) => { if (!keep[i]) out.add(r); });
     }

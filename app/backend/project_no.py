@@ -74,6 +74,7 @@ def same(a, b):
 def used():
     """The project numbers of the quotations and the jobs: [{'k', 'no', 'quotes', 'valid', 'jobs', 'route'}], the one used last first."""
     import datetime
+    import json
     import db_backend as db
     import quote_records
     today, out = datetime.date.today().isoformat(), {}
@@ -90,11 +91,17 @@ def used():
                 x['route'] = route or x['route']
             x['_at'] = max(x['_at'], str(when or ''))
     with quote_records._conn() as c:
-        rows = c.execute("SELECT payload::jsonb->>'project', payload::jsonb->>'origin', payload::jsonb->>'destination', payload::jsonb->>'validUntil', payload::jsonb->>'withdrawn', updated_at "
+        rows = c.execute("SELECT payload::jsonb->>'project', payload::jsonb->>'origin', payload::jsonb->>'destination', payload::jsonb->>'validUntil', payload::jsonb->>'withdrawn', updated_at, payload::jsonb->>'alsoFor' "
                          "FROM bm_quote_records").fetchall()
-    for no, a, b, until, gone, when in rows:
-        if no and str(gone or '').lower() != 'true':
-            add(no, 'quotes', when, '%s to %s' % (a, b) if a and b else '', not until or until >= today)
+    for no, a, b, until, gone, when, also in rows:
+        if str(gone or '').lower() == 'true':
+            continue
+        try:
+            more = [x for x in json.loads(also or '[]') if isinstance(x, str)]        # 1D49: the other project numbers it is for
+        except ValueError:
+            more = []
+        for n in ([no] if no else []) + more:
+            add(n, 'quotes', when, '%s to %s' % (a, b) if a and b else '', not until or until >= today)
     try:
         with db.connect() as c:
             rows = c.execute("SELECT payload::jsonb->'meta'->>'project', payload::jsonb->'meta'->>'origin', payload::jsonb->'meta'->>'destination', updated_at FROM quotation_documents").fetchall()

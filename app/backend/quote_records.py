@@ -323,6 +323,38 @@ def set_project(rec_id, project, rev, actor):
     return _update(rec_id, actor, go, 'PROJECT')
 
 
+MAX_ALSO = 20
+
+
+def share(ids, project, on, actor):
+    """1D49 (asked) · the quotations of an earlier project are for another project number too ("PB0999 ships the same way as PB0958"): both find them,
+    in Quote Data and in Start a job, and nothing is scanned or typed twice. on False: not for that number any more. Their own number stays."""
+    import project_no
+    ids = list(dict.fromkeys(str(i) for i in (ids if isinstance(ids, list) else []) if i))[:60]
+    nos = [p for p in project_no._pieces(_clean(project, 60)) if len(project_no._code(p)) >= 3 and any(ch.isdigit() for ch in p)]
+    if not ids:
+        raise ValueError('Choose a quotation first')
+    if not nos:
+        raise ValueError('Type the project number, e.g. PB0999')
+    if any(get(i) is None for i in ids):
+        raise KeyError('Quote record not found')
+    out = []
+    for i in ids:
+        def go(rec):
+            had = [x for x in rec.get('alsoFor') or [] if isinstance(x, str)]
+            if on:
+                had += [n for n in nos if not project_no.same(n, rec.get('project')) and not any(project_no.same(n, x) for x in had)]
+                if len(had) > MAX_ALSO:
+                    raise ValueError('A quotation can be for up to %d other project numbers' % MAX_ALSO)
+            else:
+                had = [x for x in had if not any(project_no.same(n, x) for n in nos)]
+            rec['alsoFor'] = had
+            if not had:
+                rec.pop('alsoFor')
+        out.append(_update(i, actor, go, 'ALSO_FOR' if on else 'NOT_FOR'))
+    return out
+
+
 def _slips(v):
     """1D41 · what the supplier worked out wrong on its paper: [{'type', 'paper', 'right', 'rate', 'say'}]."""
     out = []
@@ -725,6 +757,10 @@ def merge(keep_id, copy_id, actor):
         a, b = got[keep_id], got[copy_id]
         took = [k for k in ('project', 'quoteRef', 'quoteDate', 'validFrom', 'validUntil', 'source', 'notes') + SHIPMENT_KEYS if not a.get(k) and b.get(k)]
         a.update({k: b[k] for k in took})
+        import project_no
+        also = [n for n in dict.fromkeys([*(a.get('alsoFor') or []), *(b.get('alsoFor') or []), *([b['project']] if b.get('project') else [])]) if not project_no.same(n, a.get('project'))]   # 1D49
+        if also:
+            a['alsoFor'] = also[:MAX_ALSO]
         a['apart'] = [x for x in a.get('apart') or [] if x != copy_id]
         if not a['apart']:
             a.pop('apart')

@@ -91,7 +91,6 @@ check('the mark stands on the price it is about', !M[0].doubt && !!M[1].doubt &&
   const G = LQ.groups(LQ.find(all, 'PB0958').rows, r => r.destination), low = G.flatMap(g => g.rows).filter(w => w.low).map(w => w.x.id + w.rate).sort().join(); check('one trip together, the lowest of each size marked', G.length === 1 && low === 'L11450,L21200', [G.length, low]);
   const P = read('local_quotes.js'), pr = read('quotation_workbench.js'), pick = read('job_lorry_pick.js');
   check('the line starts a job with that lorry only', /want: \{ load: w\.load, ids: \[w\.r\.id\] \}/.test(qr) && /data-locjob/.test(P));
-  check('Start a job shows which lorry it takes, and lets it be changed', /data-pjq-lorry/.test(pr) && /LP0\(\)\.setLoad\(k\)/.test(pr) && /function atLoad\(r,k\)/.test(pick));
   check('the tab is there', /data-rq="local"/.test(read('request_view.js')) && /Local Quotes/.test(read('lorry_view.js')));
   // what a scan costs is not for the people who use the page
   for (const f of ['quote_records.js', 'local_quotes.js', 'quotation_workbench.js', 'quote_aligner.js'].filter(f => fs.existsSync(web(f)))) check('nothing about AI credit: ' + f, !/AI credit|US\$\$?\{|readCost/.test(read(f)), f);

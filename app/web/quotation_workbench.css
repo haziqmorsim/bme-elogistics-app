@@ -2288,3 +2288,16 @@ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .lb-dense 
  .lb-who{display:block;font-size:13.5px;font-weight:600}
  .lb-t td em{grid-column:2;justify-self:end;margin:2px 0 0}.lb-t td small{grid-column:1/-1;grid-row:2}
 }
+/* 1D49 · an earlier project whose quotations a new number uses; an ended quotation; nothing but what is close by */
+.qt-fill>span,.qt-fill>label{display:block;margin-top:3px}
+.qt-fill label.old{margin-top:8px;padding:10px 14px 12px;border:1px solid #b9cdf5;border-radius:12px;background:#eef4ff;color:#24324d;font-size:13.5px;cursor:default}
+.qt-fill label.old b{display:block;font-size:14px}.qt-fill label.old small{display:block;margin-top:4px;font-size:12.5px;color:#9a5b00}.qt-fill label.old small:empty{display:none}
+html body .qt-fill label.old input{display:block!important;width:min(300px,100%)!important;margin:6px 0 0!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .qt-fill button.plain{display:block!important;margin:4px 0 0!important;padding:0!important;border:0!important;background:none!important;color:#1f4fb5!important;font-weight:600!important;text-decoration:underline;text-underline-offset:3px}
+html[data-theme="dark"] .qt-fill label.old{background:#15223c;border-color:#3b5486;color:#dbe6fb}html[data-theme="dark"] .qt-fill label.old small{color:#f2bf6a}
+html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .qt-fill button.plain{background:none!important;color:#9dbdff!important}
+.lb-ask.lb-end{color:#9a5b00}html[data-theme="dark"] .lb-ask.lb-end{color:#f2bf6a}
+.lb-t small i.end{color:#b3261e;font-weight:650}html[data-theme="dark"] .lb-t small i.end{color:#ff9c8f}
+.lb-no{margin:0;font-size:13px}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .lb-no .lb-a{display:inline!important;width:auto!important;min-height:0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;color:#1f4fb5!important;font:inherit!important;font-weight:600!important;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .lb-no .lb-a{color:#9dbdff!important}

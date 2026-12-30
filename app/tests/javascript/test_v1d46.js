@@ -53,6 +53,6 @@ check('the cheapest stands first', /RM 1200\.00<\/b> <em class="ql-lowest">Lowes
 const id = /data-locmore="([^"]+LORRY 10T[^"]*)"/.exec(all)[1], more = page({ q: 'PB0958', size: '', st: 'valid', more: new Set([id]) }); check('the others on a click, with what they cost more', n(more, /class="ql-tr[ "]/g) === 3 && /\+RM 150\.00/.test(more) && /aria-expanded="true"/.test(more), n(more, /class="ql-tr[ "]/g));
 const one = page({ q: 'PB0958 40ft', size: '', st: 'valid' }); check('one lorry asked for: every haulier at once', n(one, /class="ql-tr[ "]/g) === 2 && !/data-locmore/.test(one) && /RM 1650/.test(one) && !/RM 1200/.test(one), n(one, /class="ql-tr[ "]/g));
 check('an extra is said once, a fee that is always charged beside its price', n(one, /Additional pick up point/g) === 1 && /Only if needed/.test(one) && /Also charged: Tailgate/.test(one));
-check('the states count what was found', /STATES Valid 4, Ended 1/.test(all) && !/STATES/.test(one), /STATES[^<]*/.exec(all));
+check('the states count what was found', /STATES Valid 4, Expired 1/.test(all) && !/STATES/.test(one), /STATES[^<]*/.exec(all));
 check('the words of the paper: below 10T', /24 ft lorry, below 10T/.test(more) && /title="Open the quotation">20T 40ft</.test(more) && !/>40ft</.test(more) && LQ.lorry({ l: { type: 'Lorry 10T' }, t: 10, f: 0, kind: '' }) === '10T');
 console.log(`V1D46 TESTS: ${passed} passed, ${failed} failed`); process.exit(failed ? 1 : 0);

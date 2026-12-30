@@ -60,7 +60,7 @@ rec, lorry = read('web/quote_records.js'), read('web/lorry_quotes.js')
 rview, lview = read('web/request_view.js'), read('web/lorry_view.js')
 check('the shared parts load before each of the three pages', all(x in rview for x in ("'quote_data_ui.css'", "'quote_data_ui.js'")) and lview.count("'quote_data_ui.js'") >= 2 and lview.count("'quote_data_ui.css'") == 2)
 for name, src in (('Quote records', rec), ('Lorry Quotes', lorry)):
-    check(f'{name}: the ways of looking at the list, the states, the order and the pages are the shared ones', all(k in src for k in ('UI.views(', 'UI.states(', 'UI.field(', 'UI.pageOf(', 'UI.pager(', 'UI.fit(')), [k for k in ('UI.views(', 'UI.states(', 'UI.field(', 'UI.pageOf(', 'UI.pager(', 'UI.fit(') if k not in src])
+    check(f'{name}: the ways of looking at the list, the states, the order and the pages are the shared ones', all(k in src for k in ('UI.views(', *(['UI.states('] if name == 'Lorry Quotes' else ['data-qfs']), 'UI.field(', 'UI.pageOf(', 'UI.pager(', 'UI.fit(')), [k for k in ('UI.views(', 'UI.states(', 'UI.field(', 'UI.pageOf(', 'UI.pager(', 'UI.fit(') if k not in src])
 check('a route, a supplier and a quotation are pages the browser knows: Back and F5', all("UI.pages('" + k in s and 'NAV.open(' in s and 'NAV.now()' in s for k, s in (('records', rec), ('lorry', lorry))))
 check('… also from one tab to the other', 'if (m.tab) m.tab();' in ui and 'tab: () =>' in rec and 'tab:()=>' in lorry)
 check('the tab clicked again goes back to the list', 'window.BMQuoteRecords.home()' in rview)

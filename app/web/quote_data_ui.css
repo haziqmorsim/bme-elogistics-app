@@ -78,10 +78,10 @@ html[data-theme="dark"] :is(.ql,#q#q#q#q#q#q) .ql-seg button[aria-pressed="true"
 :is(.ql[data-w="s"],#q#q#q#q#q#q) .ql-f.grow{flex:1 1 100%}
 :is(.ql[data-w="s"],#q#q#q#q#q#q) .ql-f :is(input,select){height:44px;font-size:16px}
 :is(.ql[data-w="s"],#q#q#q#q#q#q) .ql-more{display:inline-flex;order:9;flex:1 1 100%;min-height:42px}
-:is(.ql[data-w="s"],#q#q#q#q#q#q) .ql-tools:not(.open) :is(.ql-f:not(.grow),.ql-state[aria-pressed="false"]){display:none}
+:is(.ql[data-w="s"],#q#q#q#q#q#q) .ql-tools:not(.open) :is(.ql-f:not(.grow,.st),.ql-state[aria-pressed="false"]){display:none}
 :is(.ql[data-w="s"],#q#q#q#q#q#q) .ql-tools:not(.open){display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 14px}
 :is(.ql[data-w="s"],#q#q#q#q#q#q) .ql-tools:not(.open) .ql-fields{display:contents}
-:is(.ql[data-w="s"],#q#q#q#q#q#q) .ql-tools:not(.open) .ql-f.grow>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+:is(.ql[data-w="s"],#q#q#q#q#q#q) .ql-tools:not(.open) :is(.ql-f.grow,.ql-f.st)>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 :is(.ql[data-w="s"],#q#q#q#q#q#q) .ql-tools:not(.open) .ql-states{order:2;flex:1 1 auto}
 :is(.ql[data-w="s"],#q#q#q#q#q#q) .ql-tools:not(.open) .ql-more{order:3;flex:0 0 auto;min-height:38px}
 :is(.ql,#q#q#q#q#q#q) .ql-states{display:flex;flex-wrap:wrap;gap:6px}
@@ -829,3 +829,24 @@ html[data-theme="dark"] :is(.ql,#q#q#q#q#q#q) .ql-locsz button[aria-pressed="tru
 :is(.ql[data-w="s"],#q#q#q#q#q#q) .ql-loc .ql-tr>.v{grid-column:1;grid-row:3;align-self:center}
 :is(.ql[data-w="s"],#q#q#q#q#q#q) .ql-loc .ql-tr>.g{grid-column:2;grid-row:3;text-align:right}
 :is(.ql[data-w="s"],#q#q#q#q#q#q) .ql-locx{grid-template-columns:minmax(0,1fr)}
+/* 1D49 · an old project's quotations for a new project number */
+:is(.ql,#q#q#q#q#q#q) .ql-proj1 .ql-gh>.ql-btn+.ql-btn{margin-left:0}
+:is(.ql,#q#q#q#q#q#q) .ql-share{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 12px;padding:12px var(--ql-x) 14px;border-bottom:1px solid var(--c-line);background:var(--c-plate2)}
+:is(.ql,#q#q#q#q#q#q) .ql-share .ql-f{flex:0 1 230px;min-width:0}
+:is(.ql,#q#q#q#q#q#q) .ql-share .ql-link{padding:0 2px 9px}
+:is(.ql,#q#q#q#q#q#q) .ql-share p{flex:1 0 100%;margin:0;font-size:13px;line-height:1.45;color:var(--c-ink3)}
+/* 1D49 · Local Quotes by project: the lorries it has a price for; the routes of a project as buttons */
+:is(.ql,#q#q#q#q#q#q) .ql-projl{--cols:minmax(0,1fr) minmax(0,1.8fr) minmax(0,1.2fr) minmax(0,1.3fr) 128px 16px}
+:is(.ql[data-w="m"],#q#q#q#q#q#q) .ql-projl{--cols:minmax(0,.9fr) minmax(0,1.6fr) minmax(0,1.1fr) minmax(0,1.1fr) 108px 16px}
+:is(.ql,#q#q#q#q#q#q) .ql-projl .lo{min-width:0;overflow-wrap:anywhere}
+:is(.ql[data-w="s"],#q#q#q#q#q#q) .ql-projl .ql-tr>.lo{grid-column:1/3;grid-row:4;font-size:13px;color:var(--c-ink3)}
+:is(.ql,#q#q#q#q#q#q) .ql-locrt{margin-bottom:12px}
+:is(.ql,#q#q#q#q#q#q) .ql-locrt .ql-btn{white-space:normal;text-align:left;height:auto}
+:is(.ql,#q#q#q#q#q#q) .ql-loch:has(.ql-lochb){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 14px;align-items:center}
+:is(.ql,#q#q#q#q#q#q) .ql-lochb{grid-column:2;grid-row:1/3;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+:is(.ql[data-w="s"],#q#q#q#q#q#q) .ql-loch:has(.ql-lochb){grid-template-columns:minmax(0,1fr)}
+:is(.ql[data-w="s"],#q#q#q#q#q#q) .ql-lochb{grid-column:1;grid-row:auto;justify-content:flex-start;margin-top:8px}
+:is(.ql,#q#q#q#q#q#q) .ql-loctools>.ql-locbar:first-child,:is(.ql,#q#q#q#q#q#q) .ql-loctools>.ql-locrt+.ql-locbar{margin-top:0}
+:is(.ql[data-w="s"],#q#q#q#q#q#q) .ql-tools:not(.open) .ql-f.st{order:2;flex:1 1 150px}
+:is(.ql,#q#q#q#q#q#q) .ql-locbar .ql-f.st{flex:0 0 230px;margin-left:auto}
+:is(.ql[data-w="s"],#q#q#q#q#q#q) .ql-locbar .ql-f.st{flex:1 1 100%;margin-left:0}

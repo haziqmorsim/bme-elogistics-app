@@ -75,7 +75,7 @@ check('Analysis: the grand total is the last line and does not cover the lines a
 
 # ── 5 · Quote records redone ─────────────────────────────────────────────────────────────────────────────────
 # 1C85: the tiles became a Status filter beside the search (each with its count)
-check('a status filter: all, valid, ending in 30 days, expired, withdrawn', "UI.states(states, S.filter, 'data-qf')" in qr and "['Soon', `Ending in ${SOON} days`" in qr and "f === 'Soon' ? isSoon(x)" in qr and '[k, w, count(k), tone, t]' in qr)
+check('a status filter: all, valid, ending in 30 days, expired, withdrawn', "UI.field('Status', 'data-qfs', states.map" in qr and "['Soon', `Ending in ${SOON} days`" in qr and "f === 'Soon' ? isSoon(x)" in qr and '[k, w, count(k), tone, t]' in qr)
 # 1D20: the validity stands beside the comparison, on the page of the route
 check('the validity of the quotations compared: a bar each, today a line', 'class="qr-cx-dates"' in qr and 'today marked' in qr)
 check('records by route: each route with a line for every cargo, its lowest of today and until when', 'function byRoute(list)' in qr and 'function routesHtml(list)' in qr and 'function loadLine(r, g, o)' in qr and 'const figures = ' in qr)

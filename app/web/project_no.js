@@ -74,7 +74,7 @@
     let say = null; if (o.say !== false) { say = document.createElement('small'); say.className = 'bm-pjsay'; say.setAttribute('aria-live', 'polite'); input.after(say); }
     const fire = t => input.dispatchEvent(new Event(t, { bubbles: true }));
     const tell = () => { if (!say) return; const r = document.activeElement === input && !told(input.value, had)?.k.startsWith('known') ? null : told(input.value, had); say.className = 'bm-pjsay' + (r ? ' ' + r.k : ''); say.innerHTML = r ? r.html : ''; };
-    root.BMPick.attach(input, { two: true, free: t => !t || /[A-Z]\s*-?\s*\d{3,}$/i.test(t), items: t => suggest(t, had, 12).map(x => ({ v: x.v, sub: x.route || '', tag: counts(x) })), pick: v => { input.value = v; fire('input'); fire('change'); input.focus(); tell(); } });
+    root.BMPick.attach(input, { two: true, free: t => !t || /[A-Z]\s*-?\s*\d{3,}$/i.test(t), items: t => suggest(t, o.list ? o.list(had) : had, 12).map(x => ({ v: x.v, sub: x.route || '', tag: counts(x) })), pick: v => { input.value = v; fire('input'); fire('change'); input.focus(); tell(); } });
     input.addEventListener('focus', () => load().then(() => { if (document.activeElement === input) root.BMPick.show(input); }));
     input.addEventListener('input', () => { if (say && !told(input.value, had)?.k.startsWith('known')) { say.className = 'bm-pjsay'; say.innerHTML = ''; } else tell(); });
     input.addEventListener('change', () => { const v = shown(input.value); if (v && v !== input.value) { input.value = v; fire('input'); } setTimeout(tell, 0); });

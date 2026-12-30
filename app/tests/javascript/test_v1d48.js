@@ -23,7 +23,6 @@ for (const [a, b] of [['Loading', 'Off-loading'], ['LSS', 'LSF'], ['Lift on', 'L
 const wb = read('quotation_workbench.js'), page = read('quotation_workbench.html'), qr = read('quote_records.js'), lp = read('job_lorry_pick.js');
 check('the file is there before the page that uses it', page.indexOf('quote_board.js') > 0 && page.indexOf('quote_board.js') < page.indexOf('src="quotation_workbench.js'));
 check('two routes of one project to one place are never compared', /oneEnd\(j\.origin,r\.origin\)&&\(oneEnd\(d,r\.destination\)/.test(wb) && /ours\(x\.origin\) \? 'home' : k\.slice\(0, k\.indexOf\('>'\)\)/.test(qr));
-check('a new project number: the trips of the earlier ones to click', /has no \$\{QS\.dir\} quotation yet\. The same trip as an earlier project\?/.test(wb) && /function earlierTrips/.test(lp));
-check('a quotation of another project a job took is found under both', /usedFor\|\|\[\]\)\.map\(x=>x\.project\)/.test(lp) && /also used for/.test(read('local_quotes.js')) && /\/api\/quote-records\/used/.test(qr));
+check('a quotation of another project a job took is found under both', /\(r\.usedFor\|\|\[\]\)\.map\(x=>x\.project\)/.test(lp) && /also for \$\{also/.test(read('local_quotes.js')) && /\/api\/quote-records\/used/.test(qr));
 check('English only', !/[\u4e00-\u9fff]/.test(read('quote_board.js')));
 console.log(`V1D48 TESTS: ${passed} passed, ${failed} failed`); process.exit(failed ? 1 : 0);
