@@ -29,7 +29,7 @@ _LCL = re.compile(r'\blcl\b|less\s+than\s+(?:a\s+)?(?:full\s+)?container', _F)
 _FCL = re.compile(r'\bfcl\b|full\s+container', _F)
 
 
-_VEHICLE = re.compile(r'(LORRY|BARGE)(?: ((?:\d x )?(?:\d+(?:\.\d+)?(?:T|ft))?) ?(crane|low loader)?)?')
+_VEHICLE = re.compile(r'(LORRY|BARGE)(?: ((?:\d x )?(?:\d+(?:\.\d+)?(?:T|ft))?) ?(crane|low loader|lowbed)?)?')
 _MANY = re.compile(r"(?:^|[^\d.,x\u00d7])([2-9])\s*(?:x|\u00d7|units?(?:\s+of)?|nos?\.?(?:\s+of)?)\s*(?:(?:low\s*-?\s*(?:loader|bed)s?|lorr(?:y|ies)|lori|trucks?|trailers?|cargo)\s+)*(?=\d{1,3}(?:\.\d)?\s*-?\s*(?:tonners?|tonnes?|tons?|mt\b|t\b|ft|feet|foot|['\u2019\u2032]))", _F)      # "2 x 10T lorry"
 _ROAD = re.compile(r'\blorr(?:y|ies)\b|\btrucks?\b|\btrailers?\b|\bprime\s*-?\s*movers?\b|\blow\s*-?\s*(?:loader|bed)s?\b|\bflat\s*-?\s*beds?\b|\bvans?\b|\btonners?\b|\bwheelers?\b|\bhiab\b|\btippers?\b', _F)
 _LIFT = re.compile(r'\bcranes?\b|\bfork\s*-?\s*lifts?\b|\bexcavators?\b|\bboom\s*lifts?\b', _F)
@@ -46,12 +46,15 @@ def fam(load):
     return re.split(r'[ +]', str(load or ''))[0]
 
 
+_LORRY_SIZE = {'LORRY 1T': '1T 10ft', 'LORRY 3T': '3T 14ft', 'LORRY 5T': '5T 17ft', 'LORRY 10T': '10T 24ft', 'LORRY 40ft': '20T 40ft'}
+
+
 def name(load):
-    if load == 'LORRY 40ft':
-        return 'Lorry 20T'                                      # 1D47: by its tonnes, like the others (loadName of quote_record_calc.js)
+    if load in _LORRY_SIZE:
+        return 'Lorry ' + _LORRY_SIZE[load]                     # 1D47: the tonnes and the feet together (loadName of quote_record_calc.js)
     v = _VEHICLE.fullmatch(str(load or ''))
     if v and ' ' in load:
-        return ' '.join(x for x in ('Barge' if v.group(1) == 'BARGE' else {'low loader': 'Low loader', 'crane': 'Lorry crane'}.get(v.group(3), 'Lorry'), v.group(2)) if x)
+        return ' '.join(x for x in ('Barge' if v.group(1) == 'BARGE' else {'low loader': 'Low loader', 'lowbed': 'Lowbed', 'crane': 'Lorry crane'}.get(v.group(3), 'Lorry'), v.group(2)) if x)
     return NAMES.get(load) or str(load or '').capitalize()
 
 
@@ -85,6 +88,19 @@ def vehicle_of(line, family='LORRY'):
         if size or what:
             return ' '.join(x for x in (size, what) if x)
     return ''
+
+
+def _bed(l):
+    s = next((x for x in (str((l or {}).get(k) or '') for k in ('type', 'section')) if _LOW.search(x)), '')
+    return None if not s else not re.search(r'\blow\s*-?\s*loaders?\b', s, _F)
+
+
+def vehicles_in(L, family):
+    """vehicle_of for the fees of one paper. 1D47 (asked): a price for a lowbed and another for a low loader are two lorries, and the lowbed goes by its own name
+    (vehiclesIn of web/quote_record_calc.js)."""
+    own = {_bed(l) for l in L if l.get('cond') in (None, '', 'tba') and (_money(l.get('rate')) > 0 or l.get('cond') == 'tba')} if family == 'LORRY' else set()
+    two = True in own and False in own
+    return lambda l: re.sub(r'low loader$', 'lowbed', vehicle_of(l, family)) if two and _bed(l) else vehicle_of(l, family)
 
 
 def is_box(load):
@@ -243,7 +259,8 @@ def loads(rec):
     family = kind.upper()
     priced = [l for l in _lines(rec) if l.get('cond') in (None, '', 'cost')]
     if family in ('LORRY', 'BARGE'):
-        said = {vehicle_of(l, family) for l in priced if l.get('cond') == 'cost' or _money(l.get('rate')) > 0} - {''}
+        car = vehicles_in(_lines(rec), family)
+        said = {car(l) for l in priced if l.get('cond') == 'cost' or _money(l.get('rate')) > 0} - {''}
         return sorted((f'{family} {v}' for v in said), key=lambda k: (order(k), k)) or [family]
     if kind not in ('LCL', 'Container'):
         return [family]
@@ -286,13 +303,14 @@ def for_load(rec, load):
         return rec if len(every) == 1 and every[0] in ('LORRY', 'BARGE') and fam(load) == every[0] else None
     L, family = _lines(rec), fam(load)
     mixed = 'LCL' in every and len(every) > 1
+    car = vehicles_in(L, family)
 
     def other(l, b):
         return any(x is not l and _base(x) == _base(l) and b in boxes_of(x) for x in L)
 
     def fits(l):
         if family in ('LORRY', 'BARGE'):
-            want, v = load[len(family) + 1:], vehicle_of(l, family)
+            want, v = load[len(family) + 1:], car(l)
             return not want or not v or v == want
         if load != 'LCL' and not is_box(load) or load == 'LCL' and len(every) == 1:
             return True
@@ -312,13 +330,13 @@ def for_load(rec, load):
 
     def size_only(l):
         if family in ('LORRY', 'BARGE'):
-            return bool(vehicle_of(l, family))
+            return bool(car(l))
         if load != 'LCL' and not is_box(load) or load == 'LCL' and len(every) == 1:
             return False
         return bool(boxes_of(l)) or _lcl_line(l) or bool(mixed and _MEASURED.match(unit_of(l)))
 
     def same(l):
-        return vehicle_of(l, family) if family in ('LORRY', 'BARGE') else (_base(l), tuple(boxes_of(l)))
+        return car(l) if family in ('LORRY', 'BARGE') else (_base(l), tuple(boxes_of(l)))
 
     F = [l for l in L if fits(l)]
     own = [l for l in F if size_only(l)]

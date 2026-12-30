@@ -36,8 +36,11 @@
       }
       all.push(...classed(out));
     }
+    // a haulier of this project (or this place) with a price for a lowbed and another for a low loader: they are two lorries there, for every haulier
+    const job = w => words(w.x.project || w.r.destination).toLowerCase(), pair = new Set(all.filter(w => Q.lowPair(w.r.lines)).map(job));
+    if (pair.size) for (const w of all) if (w.kind === 'low' && pair.has(job(w)) && Q.isBed(w.l)) w.load = w.load.replace(/low loader$/, 'lowbed');
     // a low loader whose length one haulier leaves out goes with the only length the others write
-    const low = new Set(all.filter(w => /ft low loader$/.test(w.load)).map(w => w.load)); if (low.size === 1) for (const w of all) if (w.load === 'LORRY low loader') w.load = [...low][0];
+    for (const k of ['low loader', 'lowbed']) { const low = new Set(all.filter(w => w.load.endsWith('ft ' + k)).map(w => w.load)); if (low.size === 1) for (const w of all) if (w.load === 'LORRY ' + k) w.load = [...low][0]; }
     return all;
   }
   /** the lorry the other lines or the cargo of the paper name, when it is one */
@@ -49,7 +52,8 @@
    *  then each keeps its own size */
   function classed(L) {
     const Q = C(), n = new Map(); for (const w of L) { const c = w.load && !w.kind && !/ x /.test(w.load) && Q.lorryClass ? 'LORRY ' + Q.lorryClass(w.f, w.t) : w.load; w.cls = c === 'LORRY ' ? w.load : c; const k = w.r.id + '|' + w.cls; if (!n.has(k)) n.set(k, new Set()); n.get(k).add([w.f, w.t].join()); }
-    for (const w of L) w.load = !w.cls || n.get(w.r.id + '|' + w.cls).size < 2 ? w.cls : 'LORRY ' + [w.t ? w.t + 'T' : '', w.f ? w.f + 'ft' : ''].filter(Boolean).join(' '); return L;
+    for (const w of L) if (w.cls && n.get(w.r.id + '|' + w.cls).size > 1) w.split = true;
+    for (const w of L) w.load = !w.split ? w.cls : 'LORRY ' + [w.t ? w.t + 'T' : '', w.f ? w.f + 'ft' : ''].filter(Boolean).join(' '); return L;
   }
 
   /* ── what is typed ── */
@@ -85,10 +89,16 @@
     const got = asks(P) ? here.filter(w => sizeOk(P, w)) : here; return { P, rows: got.length ? got : here, near: asks(P) && !got.length && here.length > 0, place: here };
   }
   const loadAt = w => (/^LORRY 4[05]ft/.test(w.load) || w.f >= 40 ? 100 + (w.f || 40) : parseFloat((/^LORRY (\d+(?:\.\d+)?)T/.exec(w.load || '') || [])[1]) || w.t || (w.f ? w.f / 2.4 : 999)) + (w.kind === 'low' ? 400 : w.kind === 'crane' ? 300 : 0);
-  /** 1D47: the lorry by its class: "20T", "10T", "Low loader 45ft" — the same name for every haulier; the words of the paper stand under it */
-  const title = w => { const v = /^LORRY (.+?) ?(low loader|crane)?$/.exec(w.load || ''); return !v ? '' : w.load === 'LORRY 40ft' ? '20T' : v[1] === 'low loader' ? 'Low loader' : v[1] === 'crane' ? 'Lorry crane' : (v[2] === 'low loader' ? 'Low loader ' : v[2] === 'crane' ? 'Lorry crane ' : '') + v[1]; };
+  /** 1D47 (asked): the lorry by its class, the tonnes and the feet together: "20T 40ft", "10T 24ft", "Low loader 30T 45ft" — the same name for every haulier; the words of
+   *  the paper stand under it. L: the prices of this lorry side by side (a low loader has the tonnes they agree on); a lorry of an uncommon length keeps its own feet */
+  const title = (w, L) => {
+    const all = L || [w], one = k => { const S = [...new Set(all.map(x => x[k]).filter(Boolean))]; return S.length === 1 ? S[0] : 0; }, std = !all.some(x => x.split) && C() && C().LORRY_SIZE && C().LORRY_SIZE[w.load];
+    if (std) { const Q = C(), T = w.load.slice(6), f = one('f'); return f && Q.lorryClass && T !== '40ft' && Q.lorryClass(f, 0) !== T ? `${T} ${f}ft` : std; }
+    const v = /^LORRY (.+?) ?(low loader|lowbed|crane)?$/.exec(w.load || ''); if (!v) return ''; const KIND = { 'low loader': 'Low loader', lowbed: 'Lowbed', crane: 'Lorry crane' }, kind = KIND[v[1]] || KIND[v[2]], size = KIND[v[1]] ? '' : v[1]; if (!kind) return v[1];
+    const t = one('t'), f = one('f'); return [kind, / x /.test(size) ? size : [/T/.test(size) ? size : t ? t + 'T' : '', /ft/.test(size) ? size : f ? f + 'ft' : ''].filter(Boolean).join(' ')].filter(Boolean).join(' ');
+  };
   /** the lorry in words, as the paper means it: "40 ft lorry, below 22T" is "40ft, below 22T" */
-  const lorry = w => { const s = String((w.l || {}).type || ''), up = BELOW.exec(s) || UPTO.exec(s), t = w.t ? (up && +up[1] === w.t ? 'below ' : '') + w.t + 'T' : ''; return ((w.kind === 'low' ? 'Low loader ' : w.kind === 'crane' ? 'Lorry crane ' : '') + [w.f ? w.f + 'ft' : '', t].filter(Boolean).join(', ')).trim() || 'Lorry'; };
+  const lorry = w => { const s = String((w.l || {}).type || ''), up = BELOW.exec(s) || UPTO.exec(s), t = w.t ? (up && +up[1] === w.t ? 'below ' : '') + w.t + 'T' : ''; return ((w.kind === 'low' ? (C() && C().isBed && C().isBed(w.l || {}) ? 'Lowbed ' : 'Low loader ') : w.kind === 'crane' ? 'Lorry crane ' : '') + [w.f ? w.f + 'ft' : '', t].filter(Boolean).join(', ')).trim() || 'Lorry'; };
   // 1D47: one project to one place is one trip, also when one haulier writes "Boilermech, Subang" and the other "Klang / Subang Jaya": where each starts stands under its name
   const ours = r => F() && F().ours && F().ours(r.origin) ? 1 : 0;
   function groups(list, key) {
@@ -108,7 +118,7 @@
     if (!pools[V.st] || !pools[V.st].length) V.st = 'valid'; if (!(V.more instanceof Set)) V.more = new Set();
     const nS = new Set(live.map(w => H.supKey(w.x.supplier))).size, head = `<section class="ql-head"><div><h2>Local Quotes</h2><p>${all.length ? `<b>${live.length}</b> lorry price${live.length === 1 ? '' : 's'} valid today from <b>${nS}</b> haulier${nS === 1 ? '' : 's'}. Type what you need and take the one price you want.` : 'The lorry prices of the hauliers inside Malaysia, each on a line of its own.'}</p></div><div class="ql-acts">${H.newBtn}${H.scanBtn}</div></section>`;
     if (!all.length) return head + `<section class="ql-list"><div class="ql-none"><span>No lorry quotation yet. Scan one: every lorry on it comes here with its own price.</span></div></section>`;
-    const got = { valid: find(live, V.q), future: find(later, V.q), ended: find(ended, V.q) }, R = got[V.st], sizes = new Map(); for (const w of R.place) if (w.load) { const s = sizes.get(w.load) || { load: w.load, n: 0, at: loadAt(w), name: title(w) }; s.n++; sizes.set(w.load, s); }
+    const got = { valid: find(live, V.q), future: find(later, V.q), ended: find(ended, V.q) }, R = got[V.st], sizes = new Map(); for (const w of R.place) if (w.load) { const s = sizes.get(w.load) || { load: w.load, n: 0, at: loadAt(w), L: [] }; s.L.push(w); s.name = title(w, s.L); s.n++; sizes.set(w.load, s); }
     if (V.size && !sizes.has(V.size)) V.size = ''; const ofSize = r => V.size ? r.place.filter(w => w.load === V.size) : r.near ? [] : r.rows, list = V.size ? R.place.filter(w => w.load === V.size) : R.rows, G = groups(list, H.tripKey), P = UI.pageOf(G, S.at, PER); S.at = P.at;
     const chips = [...sizes.values()].sort((a, b) => a.at - b.at), typed = asks(R.P), count = k => k === V.st ? list.length : ofSize(got[k]).length;
     const tools = `<section class="ql-tools open ql-loctools" role="search"><label class="ql-f"><span>Project number or place, and the lorry</span><input type="search" data-locq value="${esc(V.q)}" placeholder="e.g. PB0958 40ft, or Kulim 10T" aria-label="Find a lorry price" autocomplete="off"></label>

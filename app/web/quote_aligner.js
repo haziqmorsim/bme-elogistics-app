@@ -247,6 +247,8 @@ function score(line,row,aliases,dir){
   const ea=equip(line.description+' '+(line.uom||'')),eb=equip(rt);
   if(ea.containers.size&&eb.containers.size){const both=[...ea.containers].some(c=>eb.containers.has(c));s+=both?.08:-.3;if(!both)why.push('different container')}
   if(ea.lcl!==eb.lcl&&(ea.lcl||eb.lcl)&&(ea.containers.size||eb.containers.size))s-=.12;
+  // a job with a row for the lowbed and another for the low loader: each price goes to its own word
+  if(road&&QC.isBed&&QC.isBed({type:line.description})!=null&&QC.isBed({type:row.name})!=null&&QC.isBed({type:line.description})!==QC.isBed({type:row.name}))s=Math.min(s,.91);
   // a row for one place ("Transportation to SOP Resources Miri") is not a line for another place
   const pr=rowPlace(row.name),ltxt=line.description+' '+(line.raw||''),pl=linePlaces(ltxt);let place=0;
   if(pr){const lw=' '+norm(ltxt)+' ';const hit=pl.has(pr)||[...PLACE_WORDS(pr)].some(w=>lw.includes(' '+w+' '));
