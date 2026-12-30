@@ -1,0 +1,793 @@
+{
+"OCEAN_FREIGHT": [
+"Ocean freight",
+"O/F",
+"OCF",
+"Ocean Frt",
+"Sea freight charges",
+"Seafreight 1x40HC",
+"Basic ocean freight",
+"B.O.F",
+"Freight (Port Klang - Jakarta)",
+"Freight charge",
+"Frt chgs",
+"Freight all kinds",
+"FAK rate",
+"Ocen freight",
+"Ocean frieght",
+"Ocean freigt",
+"Sea Freigh",
+"LCL ocean freight",
+"LCL freight",
+"FCL freight 20GP",
+"Freight rate 40HQ",
+"Freight cost PKG/SUB",
+"OF 40HC",
+"Vessel freight",
+"Basic freight",
+"Ocean freight all in",
+"Tambang laut"
+],
+"AIR_FREIGHT": [
+"Air freight",
+"A/F",
+"Airfreight charges",
+"Air Frt",
+"Air freight +100kg",
+"AF rate per kg",
+"Air freigth"
+],
+"THC": [
+"THC",
+"T.H.C",
+"THC 40HC",
+"Terminal handling charges",
+"Terminal Handling Charge (THC)",
+"Terminal handing charge",
+"Terminal charges",
+"Term. handling",
+"THC Origin",
+"OTHC",
+"DTHC",
+"THC at Port Klang",
+"Terminal hdlg chg",
+"Port THC",
+"THC / container",
+"Terminal handling fee 20ft",
+"Terminal Handlng Charges",
+"Terminal handling chrge"
+],
+"BILL_OF_LADING": [
+"B/L fee",
+"BL fee",
+"B/L",
+"Bill of lading fee",
+"BL issuance",
+"BL issuance fee",
+"Bill of Lading Issuance Charges",
+"OBL fee",
+"HBL",
+"B.L. charges",
+"B/L charges per set",
+"Bill of landing",
+"Bill Lading Fee",
+"Seaway bill fee",
+"BL Fees",
+"B/L Doc fee",
+"B/L issue fee"
+],
+"DOCUMENTATION": [
+"Documentation fee",
+"Doc fee",
+"Docs fee",
+"Documentation charges",
+"Document fee",
+"Docu fee",
+"Export documentation",
+"Documentaion fee",
+"Documentary fee",
+"Doc. charges",
+"Documents handling",
+"Documentation"
+],
+"TELEX": [
+"Telex release",
+"Telex release fee",
+"Surrender B/L",
+"Surrender fee",
+"Express release",
+"Telex fee",
+"BL surrender charges",
+"Surrendered bill",
+"TLX release",
+"Telex Released"
+],
+"DELIVERY_ORDER": [
+"D/O fee",
+"DO fee",
+"Delivery order",
+"Delivery Order Charges",
+"D.O. fee",
+"DO charges",
+"Delivery order fee (DO)",
+"D/O release",
+"DO issuance",
+"DO release fee"
+],
+"SEAL": [
+"Seal fee",
+"Seal",
+"Container seal",
+"Seal charges",
+"Seal charge per container",
+"High security seal",
+"Carrier seal",
+"Bullet seal",
+"Sealing fee"
+],
+"VGM": [
+"VGM",
+"VGM fee",
+"VGM submission",
+"VGM declaration",
+"Verified gross mass",
+"SOLAS VGM",
+"Weighing charges",
+"VGM weighing",
+"Weighbridge",
+"Container weighing fee"
+],
+"EDI": [
+"EDI",
+"EDI fee",
+"EDI charges",
+"Dagang Net",
+"EDI transmission",
+"EDI submission",
+"Dagangnet fee",
+"E-declaration",
+"Electronic data interchange"
+],
+"SMK": [
+"SMK",
+"SMK fee",
+"SMK charge"
+],
+"CUSTOMS_CLEARANCE": [
+"Customs clearance",
+"Custom clearance",
+"Customs clearance fee",
+"Export customs clearance",
+"Import custom clearance",
+"Customs brokerage",
+"Clearance fee",
+"Custom clearence",
+"Customs Clearing",
+"Customs clearing charges",
+"Customs broker fee",
+"Brokerage fee",
+"Export clearance",
+"Import clearance",
+"Customs formalities",
+"Custom Cleareance",
+"Customs entry",
+"Customs processing fee",
+"Kastam clearance"
+],
+"CUSTOMS_DECLARATION": [
+"Customs declaration",
+"K1 form",
+"K2 declaration",
+"K8",
+"Custom form K2",
+"K1 declaration",
+"Export declaration",
+"Customs form",
+"K8 permit submission",
+"K2 form submission"
+],
+"CUSTOMS_EXAMINATION": [
+"Customs examination",
+"Customs inspection",
+"Custom exam",
+"Customs scanning",
+"Container scanning fee",
+"Custom scan",
+"X-ray scanning",
+"Customs physical examination",
+"Custom attendance"
+],
+"FORWARDING": [
+"Forwarding fee",
+"Forwarding charges",
+"Forwarding",
+"Fwdg fee",
+"Forwarding agent fee",
+"Freight forwarding fee",
+"Fowarding fee",
+"Forwarding service"
+],
+"AGENCY": [
+"Agency fee",
+"Agent fee",
+"Agency charges",
+"Shipping agent fee",
+"Agents charges",
+"Agency"
+],
+"HANDLING": [
+"Handling fee",
+"Handling charges",
+"Handling",
+"Hdlg",
+"Handling Fees",
+"Handlng fee",
+"Agent handling",
+"Cargo handling",
+"Shipment handling"
+],
+"LCL_HANDLING": [
+"LCL charges",
+"LCL handling",
+"CFS charges",
+"CFS",
+"CFS handling",
+"LCL handling charges",
+"LCL CFS",
+"CFS fee",
+"Container freight station"
+],
+"PORT_CHARGES": [
+"Port charges",
+"Port dues",
+"Wharfage",
+"Wharfage charges",
+"Port due",
+"Port handling",
+"Port handling charges",
+"Wharf charges",
+"PKFZ port charges",
+"Port fees",
+"Port tariff"
+],
+"LOCAL_CHARGES": [
+"Local charges",
+"Local charges at destination",
+"Origin local charges",
+"Local charge"
+],
+"TRANSPORT": [
+"Haulage",
+"Haulage charges",
+"Haulage 40HC",
+"Trucking",
+"Trucking charges",
+"Transport",
+"Transportation",
+"Transportation charges",
+"Inland haulage",
+"Inland transportation",
+"Lorry",
+"Lorry 10T",
+"Lorry charges",
+"Delivery charges",
+"Delivery to site",
+"Trailer",
+"40ft trailer",
+"Low loader",
+"Lowbed",
+"Low bed 40ft",
+"Pick up charges",
+"Pickup",
+"Pick-up from factory",
+"Collection",
+"Collection charges",
+"Cartage",
+"Local transport",
+"Land transport",
+"Door delivery",
+"Trucking from Subang to Port Klang",
+"Haulage (Klang Valley)",
+"Container haulage",
+"Prime mover",
+"Lori 10 tan",
+"Sidelifter",
+"Side loader",
+"Tranport",
+"Transprot charges",
+"Haulge",
+"Haulier charges",
+"Truck 5T",
+"Rigid truck 10T",
+"Flatbed",
+"Curtain sider",
+"Bonded truck",
+"Drayage",
+"Door to door delivery",
+"Last mile delivery",
+"Transporter fee",
+"Feeder trucking",
+"Pengangkutan"
+],
+"FUMIGATION": [
+"Fumigation",
+"Fumigation fee",
+"Fumigation charges",
+"Fumigation certificate",
+"Fumigation 40ft",
+"Fumigration",
+"ISPM 15 fumigation"
+],
+"INSURANCE": [
+"Insurance",
+"Marine insurance",
+"Cargo insurance",
+"Insurance premium",
+"Marine cargo insurance",
+"Insurence",
+"All risk insurance"
+],
+"LIFT_ON_OFF": [
+"Lift on",
+"Lift off",
+"Lift on/lift off",
+"LOLO",
+"LoLo charges",
+"Lift on lift off charges",
+"Lift-on",
+"Lift On Charges",
+"Lift on off"
+],
+"DEPOT_GATE": [
+"Depot gate charge",
+"Depot gate charges",
+"DGC",
+"Gate charge",
+"Gate in",
+"Gate out fee",
+"Depot charges",
+"Depot fee",
+"Depot gate fee",
+"Gate charges",
+"Depot Gate",
+"Depot handling"
+],
+"GATE_PASS": [
+"Gate pass",
+"Gate pass fee",
+"Port gate pass"
+],
+"DETENTION": [
+"Detention",
+"Container detention",
+"Detention charges",
+"Detension"
+],
+"DEMURRAGE": [
+"Demurrage",
+"Demurrage charges",
+"Demurage",
+"Port demurrage"
+],
+"STORAGE": [
+"Storage",
+"Storage charges",
+"Port storage",
+"Warehouse storage",
+"Storage per day",
+"Storage fee",
+"Warehousing",
+"Warehouse rental",
+"Extended storage",
+"Yard storage"
+],
+"WAITING": [
+"Waiting time",
+"Waiting charges",
+"Overnight",
+"Standby charges",
+"Overnight charges",
+"Waiting hour",
+"Idling charges",
+"Lorry detention",
+"Waiting fee per hour",
+"Demurrage of lorry",
+"Trailer overnight"
+],
+"STUFFING": [
+"Stuffing",
+"Unstuffing",
+"Stuffing charges",
+"Container stuffing",
+"Devanning",
+"Vanning",
+"Unstuffing at site",
+"Stuffing & lashing",
+"Destuffing"
+],
+"LOADING_UNLOADING": [
+"Loading",
+"Unloading",
+"Loading and unloading",
+"Unloading at site",
+"Loading charges",
+"Labour",
+"Labour charges",
+"Manpower",
+"Offloading",
+"Off-loading",
+"Workers",
+"Loading / unloading",
+"Labor charge"
+],
+"CRANE": [
+"Crane",
+"Mobile crane",
+"Crane hire",
+"Crane rental",
+"Hiab",
+"Crane 50T",
+"Mobile crane 25T",
+"Cranage",
+"Lorry crane"
+],
+"FORKLIFT": [
+"Forklift",
+"Forklift charges",
+"Forklift 5T",
+"Fork lift rental",
+"Forklif"
+],
+"LASHING": [
+"Lashing",
+"Lashing charges",
+"Lashing and securing",
+"Lashing & choking",
+"Lashing material",
+"Chocking",
+"Dunnage",
+"Lashing works",
+"Wooden block for lashing"
+],
+"PACKING": [
+"Packing",
+"Packing charges",
+"Crating",
+"Wooden case",
+"Palletizing",
+"Palletising",
+"Wooden crate",
+"Wrapping",
+"Shrink wrap",
+"Export packing",
+"Pallet",
+"Repacking"
+],
+"LOW_SULPHUR": [
+"LSS",
+"Low sulphur surcharge (LSS)",
+"L.S.S",
+"LSS surcharge",
+"Low sulfur surcharge (LSS)"
+],
+"LOW_SULPHUR_ANY": [
+"Low sulphur surcharge",
+"Low sulfur",
+"Low sulphur",
+"Low-sulphur surcharge",
+"Lowsulphur surcharge"
+],
+"LOW_SULPHUR_FUEL": [
+"LSF",
+"Low sulphur fuel",
+"Low sulphur fuel surcharge",
+"LSFS"
+],
+"BAF": [
+"BAF",
+"Bunker adjustment factor",
+"Bunker surcharge",
+"Bunker",
+"BAF/USD",
+"NBF",
+"New bunker factor"
+],
+"FAF": [
+"FAF",
+"Fuel adjustment factor",
+"Fuel surcharge",
+"FSC",
+"Fuel Surcharge (FSC)",
+"Fuel levy",
+"Diesel surcharge"
+],
+"CAF": [
+"CAF",
+"Currency adjustment factor",
+"Currency adjustment"
+],
+"GRI": [
+"GRI",
+"General rate increase"
+],
+"PEAK_SEASON": [
+"PSS",
+"Peak season surcharge"
+],
+"WAR_RISK": [
+"War risk surcharge",
+"WRS",
+"War risk"
+],
+"CONGESTION": [
+"Congestion surcharge",
+"Port congestion surcharge"
+],
+"ISPS": [
+"ISPS",
+"ISPS surcharge",
+"Port security",
+"Security fee",
+"Security surcharge",
+"Carrier security fee",
+"Security charges"
+],
+"IMBALANCE": [
+"CIC",
+"Container imbalance charge",
+"Equipment imbalance surcharge"
+],
+"EMERGENCY_SURCHARGE": [
+"EBS",
+"Emergency bunker surcharge",
+"ECRS",
+"Emergency fuel surcharge",
+"EFS",
+"Emergency cost recovery surcharge"
+],
+"CANAL": [
+"Suez canal surcharge",
+"SCS",
+"Panama canal fee"
+],
+"EMISSION": [
+"ETS",
+"EU ETS surcharge",
+"Emission surcharge",
+"ECA surcharge",
+"Emissions surcharge",
+"FuelEU surcharge"
+],
+"CONTAINER_MAINTENANCE": [
+"CMC",
+"Container maintenance",
+"Container maintenance charge"
+],
+"CONTAINER_CLEANING": [
+"Container cleaning",
+"Cleaning fee",
+"Washing",
+"Container washing",
+"ARC"
+],
+"AMS": [
+"AMS",
+"AMS fee",
+"AMS filing",
+"Advance manifest",
+"Advanced manifest surcharge"
+],
+"ENS": [
+"ENS",
+"ENS fee",
+"Entry summary declaration",
+"ICS2",
+"ICS2 filing"
+],
+"ISF": [
+"ISF",
+"ISF filing",
+"Importer security filing"
+],
+"MANIFEST": [
+"Manifest",
+"Manifest fee",
+"Manifest submission",
+"Manifest amendment"
+],
+"AIR_WAYBILL": [
+"AWB",
+"AWB fee",
+"Air waybill",
+"Airway bill fee",
+"HAWB",
+"MAWB",
+"HAWB fee"
+],
+"AIRPORT": [
+"Airport charges",
+"Airport fee",
+"Airport tax",
+"Airport terminal fee"
+],
+"CERTIFICATE_OF_ORIGIN": [
+"Certificate of origin",
+"C/O",
+"COO",
+"Form D",
+"Form E",
+"CO application",
+"Form D application",
+"CO fee",
+"ATIGA Form D",
+"Form AI"
+],
+"PERMIT": [
+"Permit",
+"Import permit",
+"Permit application",
+"SIRIM permit",
+"MITI permit",
+"Export permit",
+"JPJ permit",
+"Road permit",
+"Permit fee"
+],
+"ESCORT": [
+"Escort",
+"Police escort",
+"Escort car",
+"Pilot car",
+"Escort vehicle"
+],
+"TOLL": [
+"Toll",
+"Toll charges",
+"Tolls",
+"Toll fee",
+"Parking fee",
+"Toll & parking"
+],
+"COURIER": [
+"Courier",
+"Courier fee",
+"DHL",
+"Courier charges",
+"Document courier"
+],
+"IMPORT_DUTY": [
+"Import duty",
+"Duty",
+"Duties and taxes",
+"Customs duty",
+"Import duty & tax"
+],
+"VAT": [
+"SST",
+"GST",
+"Service tax",
+"VAT",
+"Sales tax",
+"SST 6%",
+"Sales and service tax",
+"PPN",
+"Tax"
+],
+"ADMIN": [
+"Admin fee",
+"Administration fee",
+"Administrative charges",
+"Admin charges",
+"Admin"
+],
+"OOG": [
+"OOG surcharge",
+"Out of gauge",
+"Overheight",
+"Over width surcharge",
+"OOG",
+"Over dimension"
+],
+"OVERWEIGHT": [
+"Overweight surcharge",
+"Over weight",
+"OWS",
+"Heavy weight surcharge",
+"Heavy cargo surcharge"
+],
+"OVERLENGTH": [
+"Overlength",
+"Over length surcharge",
+"Long length charge"
+],
+"DG_SURCHARGE": [
+"DG surcharge",
+"Dangerous goods surcharge",
+"DG fee",
+"IMO surcharge",
+"Hazardous surcharge",
+"Hazardous cargo surcharge"
+],
+"SHUNTING": [
+"Shunting",
+"Shunting charges",
+"Yard transfer"
+],
+"EXTRA_DROP": [
+"Extra drop",
+"Additional drop",
+"Multi drop",
+"Additional drop point",
+"2nd drop",
+"Second drop"
+],
+"JETTY": [
+"Jetty",
+"Jetty charges",
+"Jetty fee"
+],
+"FREE_ZONE": [
+"FCZ",
+"Free zone",
+"FTZ fee",
+"ZB1",
+"Free commercial zone charge"
+],
+"SURVEY": [
+"Survey fee",
+"Surveyor",
+"Cargo survey",
+"Marine survey",
+"Draft survey"
+],
+"PHYTOSANITARY": [
+"Phytosanitary",
+"Phyto cert",
+"Phytosanitary certificate"
+],
+"ISPM": [
+"ISPM 15",
+"ISPM-15",
+"ISPM15"
+],
+"FOB_PACKAGE": [
+"FOB charges",
+"FOB"
+],
+"ALL_IN": [
+"All in",
+"Lump sum",
+"All-in rate",
+"Package",
+"Lumpsum price"
+],
+"OTHER": [
+"Miscellaneous",
+"Other charges",
+"Misc. charges",
+"Sundry charges",
+"Others",
+"Misc"
+],
+"DISBURSEMENT": [
+"Disbursement",
+"Disbursement fee",
+"Advance payment fee",
+"Disbursement charges"
+],
+"COST_RECOVERY": [
+"OCR",
+"Operation cost recovery",
+"Operational cost recovery",
+"Operation cost recovery surcharge"
+],
+"HAULAGE_RECOVERY": [
+"Haulage recovery",
+"Haulage recovery surcharge"
+],
+"CARGO_TRACKING_NOTE": [
+"ECTN",
+"BSC",
+"Cargo tracking note"
+]
+}

@@ -183,6 +183,9 @@
   // 1D32: what belongs to the lorry although its name says fuel, detention, permit or survey
   const ROAD_FEE = /^\s*(haulage|transport\w*|trucking|lorry|inland)\b.*\b(fuel|surcharge)\b|\b(trailer|lorry|truck|prime\s+mover)\s+detention\b|\b(extra|additional)\s+drops?\b|\blast[\s-]*mile\b|\bcross[\s-]*dock|\bshunt|\btransfer\s+to\s+(the\s+)?yard\b|\bescort\b|\bjpj\b|\broad\s+permit\b|\broute\s+survey\b|\bsurvey\s+of\s+route\b/i;
   const W_FREIGHT = /freight|tambang|\bbaf\b|\bcaf\b|\blss\b|\blsf\b|bunker|fuel|surcharge|\bgri\b|peak\s+season|\bpss\b|vessel|shipping\s+line|sea\s+transport|ocean|air\s+cargo|imbalance|\bcic\b|security\s+fee|\bets\b|emission|\bcanal\b/i;
+  const TYPE_KIND = {}; for (const [k, L] of Object.entries({ freight: 'IMBALANCE CANAL EMISSION EMERGENCY_SURCHARGE DG_SURCHARGE FREIGHT_RATE_SURCHARGE SABAH_SURCHARGE', port: 'AIRPORT LOCAL_CHARGES LOCAL_CONTAINER_HANDLING BREAKBULK WAREHOUSE_HANDLING FREE_ZONE',
+    docs: 'AIR_WAYBILL CERTIFICATE_OF_ORIGIN IMPORT_DUTY DG_SUBMISSION CARGO_TRACKING_NOTE', haul: 'EXTRA_DROP SHUNTING LOADING_UNLOADING REMOTE_AREA' })) for (const t of L.split(' ')) TYPE_KIND[t] = k;
+  const typeOf = t => { try { return root.BMFeeTypes && root.BMFeeTypes.classify ? root.BMFeeTypes.classify(t).types[0] || '' : ''; } catch (_) { return ''; } };
   /** the kind of a fee: the kind it was read or set as; else by its name (the fee families of quote_aligner.js, then the
    *  words above, English and Malay); a rate per CBM / W/M / ton from one place to another is the freight; else by its heading */
   function bucketOf(l, rec) {
@@ -199,13 +202,16 @@
     if (/stevedor|tally|lashing/i.test(t)) return 'port';
     if (/^\s*(any\s+)?(other|others|misc\w*|sundr\w*|lain-lain)\b|\bincidental\s+charges?\b/i.test(t) && !f) return 'other';
     if (ROAD_FEE.test(t)) return 'haul';
-    if (/\bagency\s+(fee|charges?)\b|customs?\s+agent|ejen/i.test(t)) return 'docs';
+    if (/^\s*agency\s*$|\bagen(cy|ts?)\s+(fees?|charges?)\b|customs?\s+agent|ejen/i.test(t)) return 'docs';
     if (W_ALLIN.test(t) && !/^(HAULAGE)$/.test(f)) return 'freight';
-    if (/\b(ocean|sea|air|coastal|barge|marine)\s+freight\b|^\s*freight\b/i.test(t)) return 'freight';
+    if (/\b(ocean|sea|air|coastal|barge|marine)\s+freight\b|^\s*freight\b(?!\s+forward)/i.test(t)) return 'freight';
     if (/^(CBM|W\/M|TON|KG)$/.test(u) && /\b(to|ex)\b/i.test(t) && !W_HAUL.test(t) && !/^(THC|CFS_LCL|HANDLING_ADMIN|STORAGE)$/.test(f)) return 'freight';
     if (/escort\s+(vehicle|car)|pilot\s+(vehicle|car)/i.test(t)) return 'haul';
     if (/\b(permit|lesen|licen[cs]e)\b/i.test(t)) return 'docs';
+    // 1D46: over-size cargo is a surcharge of the freight, or of the lorry, not a paper; a name no family knows goes by the kind of fee it is
+    const ty = typeOf(t); if (/^(OOG|OVERLENGTH|OVERWEIGHT)$/.test(ty)) return rec && rec.mode === 'Land' ? 'haul' : 'freight';
     for (const k of ['freight', 'port', 'docs', 'haul']) if (FAM[k].test(f)) return k;
+    if (TYPE_KIND[ty]) return TYPE_KIND[ty];
     if (W_HAUL.test(t)) return 'haul';
     if (W_DOCS.test(t)) return 'docs';
     if (W_PORT.test(t)) return 'port';

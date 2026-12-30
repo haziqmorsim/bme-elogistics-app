@@ -66,8 +66,8 @@
     const got = asks(P) ? here.filter(w => sizeOk(P, w)) : here; return { P, rows: got.length ? got : here, near: asks(P) && !got.length && here.length > 0, place: here };
   }
   const loadAt = w => (w.f >= 40 ? 100 + w.f : w.t || (w.f ? w.f / 2.4 : 999)) + (w.kind === 'low' ? 400 : w.kind === 'crane' ? 300 : 0);
-  /** the lorry in words: "40 ft, below 22T" is 40ft (its line says the rest), "24 ft, below 10T" is 24ft, 10T */
-  const lorry = w => (w.kind === 'low' ? 'Low loader ' : w.kind === 'crane' ? 'Lorry crane ' : '') + ([w.f ? w.f + 'ft' : '', w.t && w.f < 40 ? w.t + 'T' : ''].filter(Boolean).join(', ') || (w.kind ? '' : 'Lorry'));
+  /** the lorry in words, as the paper means it: "40 ft lorry, below 22T" is "40ft, below 22T" */
+  const lorry = w => { const s = String((w.l || {}).type || ''), up = BELOW.exec(s) || UPTO.exec(s), t = w.t ? (up && +up[1] === w.t ? 'below ' : '') + w.t + 'T' : ''; return ((w.kind === 'low' ? 'Low loader ' : w.kind === 'crane' ? 'Lorry crane ' : '') + [w.f ? w.f + 'ft' : '', t].filter(Boolean).join(', ')).trim() || 'Lorry'; };
   function groups(list, key) {
     const G = new Map(); for (const w of list) { const k = key(w.r); if (!G.has(k)) G.set(k, { key: k, rows: [], n: 0 }); const g = G.get(k); g.rows.push(w); g.n = Math.max(g.n, w.n || 0); }
     for (const g of G.values()) {
@@ -82,36 +82,53 @@
   const PER = 8, FOUND = { valid: 'valid today', future: 'starting later', ended: 'ended' };
   function page(S, H) {
     const { esc, UI, rm } = H, all = rows(S.list, H.stKey), live = all.filter(w => /valid|soon/.test(w.st)), ended = all.filter(w => /expired|withdrawn/.test(w.st)), later = all.filter(w => w.st === 'future'), V = S.loc, pools = { valid: live, future: later, ended };
-    if (!pools[V.st] || !pools[V.st].length) V.st = 'valid';
-    const nS = new Set(live.map(w => H.supKey(w.x.supplier))).size, head = `<section class="ql-head"><div><h2>Local Quotes</h2><p>${all.length ? `<b>${live.length}</b> lorry price${live.length === 1 ? '' : 's'} valid today from <b>${nS}</b> haulier${nS === 1 ? '' : 's'}. Each lorry has its own line.` : 'The lorry prices of the hauliers inside Malaysia, each on a line of its own.'}</p></div><div class="ql-acts">${H.newBtn}${H.scanBtn}</div></section>`;
+    if (!pools[V.st] || !pools[V.st].length) V.st = 'valid'; if (!(V.more instanceof Set)) V.more = new Set();
+    const nS = new Set(live.map(w => H.supKey(w.x.supplier))).size, head = `<section class="ql-head"><div><h2>Local Quotes</h2><p>${all.length ? `<b>${live.length}</b> lorry price${live.length === 1 ? '' : 's'} valid today from <b>${nS}</b> haulier${nS === 1 ? '' : 's'}. Type what you need and take the one price you want.` : 'The lorry prices of the hauliers inside Malaysia, each on a line of its own.'}</p></div><div class="ql-acts">${H.newBtn}${H.scanBtn}</div></section>`;
     if (!all.length) return head + `<section class="ql-list"><div class="ql-none"><span>No lorry quotation yet. Scan one: every lorry on it comes here with its own price.</span></div></section>`;
-    const R = find(pools[V.st], V.q), sizes = new Map(); for (const w of R.place) if (w.load) { const s = sizes.get(w.load) || { load: w.load, n: 0, at: loadAt(w), name: H.loadName(w.load) }; s.n++; sizes.set(w.load, s); }
-    if (V.size && !sizes.has(V.size)) V.size = ''; const list = V.size ? R.place.filter(w => w.load === V.size) : R.rows, G = groups(list, H.tripKey), P = UI.pageOf(G, S.at, PER); S.at = P.at;
-    const chips = [...sizes.values()].sort((a, b) => a.at - b.at), typed = asks(R.P);
-    const tools = `<section class="ql-tools open" role="search"><div class="ql-fields"><label class="ql-f grow"><span>Project number or place, and the lorry</span><input type="search" data-locq value="${esc(V.q)}" placeholder="e.g. PB0958 40ft, or Kulim 10T" aria-label="Find a lorry price" autocomplete="off"></label></div>
-      ${chips.length > 1 ? `<div class="ql-locsz" role="group" aria-label="The lorry"><button type="button" class="ql-btn sm" data-locsize="" aria-pressed="${!V.size && !typed}">All lorries <b>${R.place.length}</b></button>${chips.map(s => `<button type="button" class="ql-btn sm" data-locsize="${esc(s.load)}" aria-pressed="${V.size === s.load || !V.size && typed && !R.near && R.rows.some(w => w.load === s.load)}">${esc(s.name.replace(/^Lorry /, ''))} <b>${s.n}</b></button>`).join('')}</div>` : ''}
-      ${UI.states([['valid', 'Valid', live.length, 'ok'], ...(later.length ? [['future', 'Starting later', later.length, 'later']] : []), ...(ended.length ? [['ended', 'Ended', ended.length, 'end']] : [])], V.st, 'data-locst')}</section>`;
-    const other = !list.length || R.near && !V.size ? ['valid', 'future', 'ended'].filter(k => k !== V.st).map(k => [k, find(pools[k], V.q)]).filter(([, r]) => r.rows.length && !r.near)[0] : null;
+    const got = { valid: find(live, V.q), future: find(later, V.q), ended: find(ended, V.q) }, R = got[V.st], sizes = new Map(); for (const w of R.place) if (w.load) { const s = sizes.get(w.load) || { load: w.load, n: 0, at: loadAt(w), name: H.loadName(w.load) }; s.n++; sizes.set(w.load, s); }
+    if (V.size && !sizes.has(V.size)) V.size = ''; const ofSize = r => V.size ? r.place.filter(w => w.load === V.size) : r.near ? [] : r.rows, list = V.size ? R.place.filter(w => w.load === V.size) : R.rows, G = groups(list, H.tripKey), P = UI.pageOf(G, S.at, PER); S.at = P.at;
+    const chips = [...sizes.values()].sort((a, b) => a.at - b.at), typed = asks(R.P), count = k => k === V.st ? list.length : ofSize(got[k]).length;
+    const tools = `<section class="ql-tools open ql-loctools" role="search"><label class="ql-f"><span>Project number or place, and the lorry</span><input type="search" data-locq value="${esc(V.q)}" placeholder="e.g. PB0958 40ft, or Kulim 10T" aria-label="Find a lorry price" autocomplete="off"></label>
+      <div class="ql-locbar">${chips.length > 1 ? `<div class="ql-locsz" role="group" aria-label="The lorry"><button type="button" class="ql-btn sm" data-locsize="" aria-pressed="${!V.size && !typed}">All lorries <b>${R.place.length}</b></button>${chips.map(s => `<button type="button" class="ql-btn sm" data-locsize="${esc(s.load)}" aria-pressed="${V.size === s.load || !V.size && typed && !R.near && R.rows.some(w => w.load === s.load)}">${esc(s.name.replace(/^Lorry /, ''))} <b>${s.n}</b></button>`).join('')}</div>` : ''}
+      ${V.st !== 'valid' || count('future') || count('ended') ? UI.states([['valid', 'Valid', count('valid'), 'ok'], ...(V.st === 'future' || count('future') ? [['future', 'Starting later', count('future'), 'later']] : []), ...(V.st === 'ended' || count('ended') ? [['ended', 'Ended', count('ended'), 'end']] : [])], V.st, 'data-locst') : ''}</div></section>`;
+    const other = !list.length || R.near && !V.size ? ['valid', 'future', 'ended'].filter(k => k !== V.st).map(k => [k, got[k]]).filter(([, r]) => r.rows.length && !r.near)[0] : null;
     const want = [R.P.f ? R.P.f + 'ft' : '', R.P.t ? R.P.t + 'T' : '', ...R.P.n, R.P.kind === 'low' ? 'low loader' : R.P.kind === 'crane' ? 'lorry crane' : ''].filter(Boolean).join(' '), away = list.length && list.every(w => w.say) ? [...new Set(list.map(w => w.say))][0] : '';
     const note = R.near && !V.size && list.length ? `<div class="ql-note"><span>No price for <b>${esc(want)}</b> here. These are the other lorries.</span>${other ? `<button type="button" class="ql-btn sm" data-locst="${other[0]}">Show ${other[1].rows.length} ${FOUND[other[0]]}</button>` : ''}</div>` : away ? `<div class="ql-note"><span>Nothing goes there itself. These are close by.</span></div>` : '';
     const body = !list.length ? `<section class="ql-list"><div class="ql-none"><span>${other ? `${{ valid: 'None is valid today', future: 'None starts later', ended: 'None has ended' }[V.st]}, but found: <b>${other[1].rows.length} ${FOUND[other[0]]}</b>.` : V.q.trim() ? 'No lorry price matches.' : 'No lorry price is valid today.'}</span>${other ? `<button type="button" class="ql-btn sm ql-main" data-locst="${other[0]}">Show ${other[1].rows.length === 1 ? 'it' : 'them'}</button>` : V.q ? '<button type="button" class="ql-btn sm" data-locclear>Show all</button>' : ''}</div></section>`
-      : P.rows.map(g => group(g, H)).join('') + UI.pager(G.length, P.at, PER, 'data-qpage', 'trip');
+      : P.rows.map(g => group(g, H, V)).join('') + UI.pager(G.length, P.at, PER, 'data-qpage', 'trip');
     return head + tools + note + `<div class="ql-locs">${body}</div>`;
   }
-  const UNIT = { TRIP: 'per trip', DAY: 'per day', HOUR: 'per hour', TON: 'per ton', UNIT: 'per unit' };
-  function group(g, H) {
-    const { esc, rm } = H, one = g.projects.length === 1 && g.rows.every(w => String(w.x.project || '').trim()), pj = g.projects.map(H.pjName);
-    return `<section class="ql-list ql-loc" aria-label="${esc(g.r.origin)} to ${esc(g.r.destination)}"><div class="ql-cap"><span>${one ? `<b class="pj">${esc(pj[0])}</b> ` : ''}<b>${esc(g.r.origin)} → ${esc(g.r.destination)}</b>${g.r.consignee ? ` <small>${esc(g.r.consignee)}</small>` : ''}${g.rows[0].say ? ` <small>${esc(g.rows[0].say)}</small>` : ''}</span></div>
-      <div class="ql-lh"><span>Lorry</span><span>Haulier</span><span class="ql-n">Price</span><span>Validity</span><span></span></div>${g.rows.map(w => row(w, H, one)).join('')}</section>`;
+  const UNIT = { TRIP: 'per trip', DAY: 'per day', HOUR: 'per hour', TON: 'per ton', UNIT: 'per unit' }, foreign = l => l.currency && l.currency !== 'MYR' ? l.currency : '', words = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+  /** the lorry, drawn: the longer it is, the longer the drawing, so that a size is seen before it is read */
+  function drawing(w) {
+    const f = w.f || ({ 1: 10, 1.5: 12, 2: 13, 3: 14, 5: 17, 8: 21, 10: 24 }[w.t]) || (w.t > 10 ? 40 : 20), L = Math.round(Math.max(14, Math.min(54, f * 1.2))), y = 22, wheel = x => `<circle cx="${x}" cy="${y}" r="2.6"/>`;
+    const cab = `<path d="M${L + 4} ${y - 1}V${y - 11}h5.5l3.5 4.5V${y - 1}z"/>`, back = f >= 30 ? wheel(8) + wheel(14.5) : wheel(L > 26 ? 9 : 7);
+    const load = w.kind === 'low' ? `<path class="bx" d="M2 ${y - 4}h${L - 9}l3-5h7v2.5h-5l-3 5H2z"/>` : `<rect class="bx" x="2" y="${y - 14}" width="${L}" height="12" rx="1.2"/>`;
+    return `<svg class="ql-truck" viewBox="0 0 72 27" width="72" height="27" aria-hidden="true">${load}${w.kind === 'crane' ? `<path class="arm" d="M${L} ${y - 14}l-9-6-10 3"/>` : ''}${cab}${back}${wheel(L + 7.5)}</svg>`;
   }
-  function row(w, H, one) {
-    const { esc, rm } = H, { x, l } = w, cur = l.currency && l.currency !== 'MYR' ? l.currency : '', off = /expired|withdrawn/.test(w.st), more = L => L.map(e => `${esc(String(e.type).replace(/\s+/g, ' ').trim())} <span class="nb">${rm(num(e.rate), e.currency)}</span>`).join(', ');
-    return `<div class="ql-tr${off ? ' ql-off' : ''}" data-go data-locopen="${esc(x.id)}" data-load="${esc(w.load)}"><span class="z"><button type="button" class="ql-name" data-locopen="${esc(x.id)}" data-load="${esc(w.load)}">${esc(lorry(w))}</button><small class="b">${esc(l.type)}</small></span>
-      <span class="s"><b>${esc(H.short(x.supplier))}</b><small class="b">${esc([x.quoteRef || x.recordNo, one ? '' : H.pjName(x.project || '')].filter(Boolean).join(', '))}</small>${H.docLink(x) ? `<small class="b">${H.docLink(x)}</small>` : ''}</span>
-      <span class="ql-n p">${w.rate ? `<b>${rm(w.rate, cur)}</b>${w.low ? ' <em class="ql-lowest">Lowest</em>' : ''}<small class="b">${UNIT[l.uom] || 'per trip'}${w.sst && !cur ? `, ${rm(w.rate * (1 + w.sst / 100))} with SST` : ''}</small>` : '<span class="ql-off">To be advised</span>'}</span>
+  /** one trip: a line for each lorry with its lowest price, the other hauliers of it one click away. One lorry asked for: every haulier is there at once */
+  function group(g, H, V) {
+    const { esc, rm } = H, one = g.projects.length === 1 && g.rows.every(w => String(w.x.project || '').trim()), pj = g.projects.map(H.pjName), sizes = new Map();
+    for (const w of g.rows) { const k = w.load || 'l|' + words(w.l.type).toLowerCase(); if (!sizes.has(k)) sizes.set(k, []); sizes.get(k).push(w); }
+    const open = sizes.size === 1, n = new Set(g.rows.map(w => H.supKey(w.x.supplier))).size;
+    const body = [...sizes].map(([k, L]) => {
+      const id = g.key + '|' + k, on = open || V.more.has(id), first = L[0], can = w => w.rate && first.rate && w.l.uom === first.l.uom && foreign(w.l) === foreign(first.l), rest = L.length - 1;
+      return L.slice(0, on ? L.length : 1).map((w, i) => row(w, H, one, { sub: i > 0, more: i || open || !rest ? '' : `<button type="button" class="ql-link" data-locmore="${esc(id)}" aria-expanded="${on}">${on ? 'Show the first only' : `${rest} more price${rest === 1 ? '' : 's'}`}</button>`, over: i && can(w) ? w.rate - first.rate : null })).join('');
+    }).join('');
+    // what is charged only when it happens: said once for each haulier, not beside every lorry
+    const extra = new Map(); for (const w of g.rows) for (const e of w.extra) { const s = H.short(w.x.supplier); if (!extra.has(s)) extra.set(s, new Map()); extra.get(s).set(words(e.type).toLowerCase().replace(/\(s\)|\blorr(?:y|ies)\b|\bcharges?\b/g, '').replace(/below|under|up to/g, '<').replace(/[^a-z0-9<]/g, '') + '|' + num(e.rate), e); }
+    const foot = [...extra].map(([s, m]) => `<li><b>${esc(s)}</b> ${[...m.values()].map(e => `<span>${esc(words(e.type))} <span class="nb">${rm(num(e.rate), foreign(e))}</span></span>`).join(', ')}</li>`).join('');
+    return `<section class="ql-list ql-loc" aria-label="${esc(g.r.origin)} to ${esc(g.r.destination)}"><header class="ql-loch"><h3>${esc(g.r.origin)} → ${esc(g.r.destination)}</h3><p>${[...pj.map(v => `<b class="pj">${esc(v)}</b>`), ...(g.r.consignee ? [`<span>${esc(g.r.consignee)}</span>`] : []), ...(g.rows[0].say ? [`<span>${esc(g.rows[0].say)}</span>`] : []), `<span>${n} haulier${n === 1 ? '' : 's'}</span>`].join('')}</p></header>${body}${foot ? `<div class="ql-locx"><span>Only if needed</span><ul>${foot}</ul></div>` : ''}</section>`;
+  }
+  function row(w, H, one, o) {
+    const { esc, rm } = H, { x, l } = w, cur = foreign(l), off = /expired|withdrawn/.test(w.st), name = lorry(w), said = words(l.type), doc = H.docLink(x);
+    // the words of the paper, only when they say more than the name does
+    const rest = said.toLowerCase().replace(/\d+(?:\.\d+)?\s*-?\s*(?:tonners?|tonnes?|tons?|mt|t|ft|feet|foot|footer)\b|['\u2019\u2032]/g, ' ').replace(/\b(?:transportation|transport|charges?|lorry|lori|truck|trucking|haulage|cargo|trailer|crane|low|loader|bed|below|under|up|to|and|or|by|per|trip)\b/g, ' ').replace(/[^a-z0-9]+/g, ''), small = rest.length > 2 && w.name ? said : '';
+    return `<div class="ql-tr${off ? ' ql-off' : ''}${o.sub ? ' sub' : ''}" data-go data-locopen="${esc(x.id)}" data-load="${esc(w.load)}"><span class="d">${o.sub ? '' : drawing(w)}</span><span class="z"><button type="button" class="ql-name" data-locopen="${esc(x.id)}" data-load="${esc(w.load)}" title="Open the quotation">${esc(w.name || w.f || w.t || w.kind ? name : said || name)}</button>${small ? `<small class="b">${esc(small)}</small>` : ''}</span>
+      <span class="p">${w.rate ? `<b>${rm(w.rate, cur)}</b>${w.low ? ' <em class="ql-lowest">Lowest</em>' : ''}${o.over > .004 ? ` <em class="ql-over">+${rm(o.over, cur)}</em>` : ''}${o.more}<small class="b">${UNIT[l.uom] || 'per trip'}${w.sst && !cur ? `, <span class="nb">${rm(w.rate * (1 + w.sst / 100))} with SST</span>` : ''}</small>` : '<span class="ql-off">To be advised</span>'}${w.plus.length ? `<small class="b plus">Also charged: ${w.plus.map(e => `${esc(words(e.type))} <span class="nb">${rm(num(e.rate), foreign(e))}</span>`).join(', ')}</small>` : ''}</span>
+      <span class="s"><b>${esc(H.short(x.supplier))}</b><small class="b">${esc([x.quoteRef || x.recordNo, one ? '' : H.pjName(x.project || '')].filter(Boolean).join(', '))}${doc ? ` ${doc}` : ''}</small></span>
       <span class="v"><span class="ql-pill t-${{ valid: 'ok', soon: 'soon', future: 'later', expired: 'end' }[w.st] || 'none'}">${esc(H.stWords(x).replace(' \u00b7 ', ', '))}</span></span>
-      <span class="g">${w.rate && !off && H.canJob ? `<button type="button" class="ql-btn sm" data-locjob="${esc(w.id)}" title="A job with this lorry and its price only">Start a job</button>` : ''}</span>
-      ${w.plus.length || w.extra.length ? `<span class="x">${w.plus.length ? `Also charged: ${more(w.plus)}. ` : ''}${w.extra.length ? `Only if needed: ${more(w.extra)}.` : ''}</span>` : ''}</div>`;
+      <span class="g">${w.rate && !off && H.canJob ? `<button type="button" class="ql-btn sm" data-locjob="${esc(w.id)}" title="A job with this lorry and its price only">Start a job</button>` : ''}</span></div>`;
   }
   root.BMLocalQuotes = { rows, read, find, groups, page, lorry, sizeOk };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.BMLocalQuotes;

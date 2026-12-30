@@ -615,12 +615,13 @@
   function localPage() {
     return LQ().page(S, { esc, UI, rm, short, stKey, stWords, supKey, docLink, pjName, loadName: k => loadName(k), tripKey: routeKey, canJob: canJob(), scanBtn: scanBtn(), newBtn: canEdit() ? '<button type="button" class="ql-btn" data-qa="new">New quote record</button>' : '' });
   }
-  function openLocal(q) { NAV.open({ p: 'loc' }); S.cur = null; S.ask = null; S.at = 0; if (q !== undefined) S.loc = { q: q || '', size: '', st: 'valid' }; put({ p: 'loc' }); render(); if (window.BMQuoteFind && !window.BM_PLACES_DATA) window.BMQuoteFind.ready().then(ok => { if (ok && S.page === 'loc' && !S.cur && !S.form && S.loc.q) localAgain(); }); toTop(); }
+  function openLocal(q) { NAV.open({ p: 'loc' }); S.cur = null; S.ask = null; S.at = 0; if (q !== undefined) S.loc = { q: q || '', size: '', st: 'valid' }; put({ p: 'loc' }); render(); if (window.matchMedia && matchMedia('(pointer:fine)').matches) { const i = host.querySelector('[data-locq]'); if (i) i.focus({ preventScroll: true }); } if (window.BMQuoteFind && !window.BM_PLACES_DATA) window.BMQuoteFind.ready().then(ok => { if (ok && S.page === 'loc' && !S.cur && !S.form && S.loc.q) localAgain(); }); toTop(); }
   /** the list follows what is typed, the cursor stays */
   function localAgain() { const a = document.activeElement, on = a && a.matches && a.matches('[data-locq]') && host.contains(a), at = on ? a.selectionStart : 0; render(); const i = on && host.querySelector('[data-locq]'); if (i) { i.focus(); i.setSelectionRange(at, at); } }
   function localClick(t) {
     const d = t.dataset, V = S.loc;
     if (d.locst !== undefined) { V.st = d.locst; V.size = ''; S.at = 0; render(); return; }
+    if (d.locmore !== undefined) { const M = V.more instanceof Set ? V.more : (V.more = new Set()); M.has(d.locmore) ? M.delete(d.locmore) : M.add(d.locmore); render(); const b = [...host.querySelectorAll('[data-locmore]')].find(x => x.dataset.locmore === d.locmore); if (b) b.focus({ preventScroll: true }); return; }
     if (d.locclear !== undefined) { V.q = V.size = ''; S.at = 0; render(); return; }
     if (d.locsize !== undefined) {   // the lorry clicked is the one asked for: a size typed before goes
       const P = LQ().read(V.q); if (P.f || P.t || P.n.length || P.kind) V.q = P.words.join(' ').toUpperCase(); V.size = d.locsize; S.at = 0; render(); return; }
@@ -1949,7 +1950,7 @@
     host.addEventListener('click', e => {
       const pjs = e.target.closest('[data-qpjsave]'); if (pjs) return saveProject(pjs.dataset.qpjsave); if (e.target.closest('.ql-setpj')) return;
       if (e.target.closest('a[target="_blank"]')) return;   // 1D41: the document opens, not the quotation
-      const lq = e.target.closest('[data-locjob],[data-locst],[data-locsize],[data-locclear],[data-locopen]'); if (lq) return localClick(lq);   // 1D45
+      const lq = e.target.closest('[data-locjob],[data-locmore],[data-locst],[data-locsize],[data-locclear],[data-locopen]'); if (lq) return localClick(lq);   // 1D45
       const sm = e.target.closest('[data-qsame]'); if (sm) return sameDo(sm.dataset.qsame, sm.dataset.id);   // 1D44
       const tw = e.target.closest('[data-qtwin]'); if (tw) return twinDo(tw.dataset);
       const t = e.target.closest('[data-qa],[data-qhide],[data-qshow],[data-qfhide],[data-qfshow],[data-qopen],[data-qf],[data-qrm],[data-qview],[data-qway],[data-qpage],[data-qload1],[data-qstep],[data-qcxview],[data-qroute],[data-qproj],[data-qpjob],[data-qsup],[data-qcxgrp],[data-qcxsup],[data-qcxsupall],[data-qcxpage],[data-qask],[data-qaskall],[data-qjob],[data-qasksend],[data-qasklink],[data-qmorefee],[data-fgmore],[data-fgjoin],[data-fgrm]'); if (!t || !host.contains(t) || t.disabled) return;

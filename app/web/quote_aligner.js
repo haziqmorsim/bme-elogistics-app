@@ -45,12 +45,12 @@ const FAMILIES=[
  ['CFS_LCL',/\b(cfs|lcl\s+(handling|charges?|fee)|consolidation|devanning|deconsol\w*)\b/i],
  ['STUFFING',/\b(stuffing|unstuffing|stuff|loading\s+labou?r|lashing|securing|dunnage|choking|packing|crating|shoring)\b/i],
  ['CRANE',/\b(crane|forklift|rigging|riggers?|lifting|heavy\s+lift|hiab)\b/i],
- ['STORAGE',/\b(storage|warehous\w*|demurrage|(?<!truck\s)detention|rental)\b/i],
+ ['STORAGE',/\b(storage|warehous\w*|demurrage|(?<!(?:truck|lorry|trailer|vehicle)\s)detention|rental)\b/i],
  ['FUMIGATION',/\b(fumigat\w*|ispm|phyto\w*)\b/i],
  ['INSURANCE',/\binsurance\b/i],
  ['PERMIT_ESCORT',/\b(permit|escort|police|route\s+survey|over\s*-?\s*(dimension|width|length|size|height)|oog|odc|jpj)\b/i],
  ['TOLL',/\btolls?\b/i],
- ['WAITING',/\b(waiting|standby|stand-by|overnight|truck\s+detention)\b/i],
+ ['WAITING',/\b(waiting|standby|stand-by|overnight|(?:truck|lorry|trailer|vehicle)\s+(?:detention|demurrage))\b/i],
  ['PORT_CHARGES',/\b(port\s+(charges?|dues)|wharfage|berthing|pilotage|harbou?r\s+dues|jetty\s+(fee|charges?))\b/i],
  ['AIR_FREIGHT',/\bair\s+freight\b/i],
  ['OCEAN_FREIGHT',/(\bo\s*\/\s*f\b|\b(ocean|sea|coastal|barge|basic|marine|vessel|shipping|main|international|domestic)\s+freight\b|(?<!\b(?:road|land|inland|rail)\s)\bfreight\b)/i],
@@ -64,11 +64,18 @@ const FAMILY_LABEL={TAX:'Tax',THC_INCREASE:'THC increase',LSF:'Low-sulphur fuel 
  BILL_OF_LADING:'Bill of lading',DELIVERY_ORDER:'Delivery order',THC:'Terminal handling',EDI:'EDI / manifest',SEAL:'Seal',VGM:'VGM',CUSTOMS:'Customs / forwarding',DOCUMENTATION:'Documentation',GATE_DEPOT:'Gate / depot',CLEANING:'Container cleaning',
  CFS_LCL:'CFS / LCL handling',STUFFING:'Stuffing / lashing',CRANE:'Crane / lifting',STORAGE:'Storage',FUMIGATION:'Fumigation',INSURANCE:'Insurance',PERMIT_ESCORT:'Permit / escort',TOLL:'Toll',WAITING:'Waiting time',
  PORT_CHARGES:'Port charges',CHANNEL:'Channel maintenance',RECOVERY:'Cost recovery surcharge',AIR_FREIGHT:'Air freight',OCEAN_FREIGHT:'Ocean freight',HAULAGE:'Haulage / transport',HANDLING_ADMIN:'Handling / admin',SURVEY_INSPECTION:'Survey / inspection',COURIER:'Courier'};
+// 1D46: a name the words above do not know, by the kind of fee it is (fee_types.js): "Wharf charges" is a port charge, "Express release" goes with the B/L
+const OF_TYPE={};for(const [f,L] of Object.entries({OCEAN_FREIGHT:'OCEAN_FREIGHT',AIR_FREIGHT:'AIR_FREIGHT',THC:'THC',BILL_OF_LADING:'BILL_OF_LADING TELEX',DELIVERY_ORDER:'DELIVERY_ORDER',DOCUMENTATION:'DOCUMENTATION SMK',SEAL:'SEAL',VGM:'VGM',
+ EDI:'EDI AMS ENS ISF MANIFEST',CUSTOMS:'CUSTOMS_CLEARANCE CUSTOMS_DECLARATION CUSTOMS_EXAMINATION FORWARDING',HANDLING_ADMIN:'AGENCY HANDLING ADMIN',CFS_LCL:'LCL_HANDLING',PORT_CHARGES:'PORT_CHARGES JETTY',HAULAGE:'TRANSPORT',
+ FUMIGATION:'FUMIGATION ISPM PHYTOSANITARY',INSURANCE:'INSURANCE',GATE_DEPOT:'LIFT_ON_OFF DEPOT_GATE GATE_PASS',STORAGE:'STORAGE DETENTION DEMURRAGE',WAITING:'WAITING',STUFFING:'STUFFING LASHING PACKING',CRANE:'CRANE FORKLIFT',
+ BUNKER:'BAF FAF EMERGENCY_SURCHARGE',WAR_CONGESTION:'CONGESTION WAR_RISK ISPS',PEAK_GRI:'GRI PEAK_SEASON',ADJUSTMENT:'CAF TAF',RECOVERY:'COST_RECOVERY',CMC:'CONTAINER_MAINTENANCE',CLEANING:'CONTAINER_CLEANING',PERMIT_ESCORT:'PERMIT ESCORT',
+ TOLL:'TOLL',TAX:'VAT',COURIER:'COURIER',SURVEY_INSPECTION:'SURVEY'}))for(const t of L.split(' '))OF_TYPE[t]=f;
+const byType=text=>{const T=root.BMFeeTypes;return T&&T.classify?OF_TYPE[T.classify(text).types[0]]||'':''};
 function family(text){const s=' '+std(text)+' ';
   // a line that starts with the transport ("Pick up Subang to CFS", "Trucking to depot") is transport, wherever it goes
   if(/^\s*(pick\s*-?\s*up|trucking|haulage|transport(ation)?|lorry|prime\s+mover|delivery(?!\s+order))\b/i.test(s)&&/\b(to|from|ex)\b/i.test(s))return 'HAULAGE';
   if(/^\s*(haulage|transport\w*|trucking|lorry|inland)\b.*\b(fuel|surcharge)\b/i.test(s))return 'HAULAGE';   // 1D32: the lorry's fuel, not the ship's bunker
-  for(const [k,re] of FAMILIES)if(re.test(s))return k;return ''}
+  for(const [k,re] of FAMILIES)if(re.test(s))return k;return byType(text)}
 
 /* ── equipment ── */
 const CT=/(?<![a-z0-9])(20|40|45)\s*'?\s*(gp|dc|dv|hc|hq|fr|ot|rf|rh|dg|ft)?(?:\s*(?:'|ft|feet|footer))?(?:\s*(gp|dc|dv|hc|hq|fr|ot|rf|dg))?(?![a-z0-9])/gi;

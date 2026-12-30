@@ -18,7 +18,7 @@ SECTIONS = (
     ('Transport / Haulage', ('TRANSPORT', 'TOLL', 'EXTRA_DROP', 'SHUNTING', 'ESCORT', 'PERMIT', 'REMOTE_AREA', 'ADDITIONAL_JOB')),
     ('Customs / Forwarding', ('CUSTOMS_CLEARANCE', 'CUSTOMS_DECLARATION', 'CUSTOMS_EXAMINATION', 'SMK', 'EDI', 'FORWARDING', 'AGENCY',
                               'DISBURSEMENT', 'DG_SUBMISSION', 'FREE_ZONE')),
-    ('THC / Port / Terminal', ('THC', 'LOCAL_CONTAINER_HANDLING', 'LCL_HANDLING', 'PORT_CHARGES', 'LOCAL_CHARGES', 'HANDLING', 'LIFT_ON_OFF',
+    ('THC / Port / Terminal', ('THC', 'LOCAL_CONTAINER_HANDLING', 'LCL_HANDLING', 'PORT_CHARGES', 'LOCAL_CHARGES', 'HANDLING', 'WAREHOUSE_HANDLING', 'LIFT_ON_OFF',
                                'DEPOT_GATE', 'GATE_PASS', 'JETTY', 'CONTAINER_MAINTENANCE', 'CHANNEL_MAINTENANCE', 'CONTAINER_CLEANING',
                                'SEAL', 'VGM', 'AIRPORT', 'BREAKBULK')),
     ('B/L / Documents', ('BILL_OF_LADING', 'AIR_WAYBILL', 'DELIVERY_ORDER', 'TELEX', 'MANIFEST', 'AMS', 'ENS', 'ISF', 'CERTIFICATE_OF_ORIGIN', 'COURIER', 'DOCUMENTATION', 'CARGO_TRACKING_NOTE', 'EFC')),
@@ -29,7 +29,7 @@ SECTIONS = (
                             'CANAL', 'EMISSION', 'OVERLENGTH', 'OVERWEIGHT', 'OOG', 'DG_SURCHARGE')),
     ('Crane / Lifting / Labour', ('CRANE', 'FORKLIFT', 'LASHING', 'LOADING_UNLOADING', 'STUFFING', 'PACKING')),
     ('Insurance', ('INSURANCE',)),
-    ('Fumigation / Survey', ('FUMIGATION', 'PHYTOSANITARY', 'SURVEY', 'OOG_INSPECTION', 'DG_SURVEY')),
+    ('Fumigation / Survey', ('FUMIGATION', 'ISPM', 'PHYTOSANITARY', 'SURVEY', 'OOG_INSPECTION', 'DG_SURVEY')),
     ('Storage / Waiting / Demurrage', ('STORAGE', 'DEMURRAGE', 'DETENTION', 'WAITING')),
     ('Duties & Taxes', ('IMPORT_DUTY', 'VAT')),
 )

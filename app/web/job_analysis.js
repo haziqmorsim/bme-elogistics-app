@@ -246,15 +246,15 @@ function paintLeft(){const host=document.querySelector('#jaPage .ja-left');if(!h
   for(const sec of G||[]){
     body+=secRow(sec,list,tk,span);
     for(const r of sec.rows){n++;const cells=list.map(s=>cell(r,s));const pr=cells.filter(c=>c.kind==='price');
-      const vals=pr.map(shown);const lo=vals.length>1?Math.min(...vals):null,hi=vals.length>1?Math.max(...vals):null;
-      const uoms=[...new Set(pr.map(c=>c.uom).filter(Boolean))];const mixed=uoms.length>1;
+      const uoms=[...new Set(pr.map(c=>c.uom).filter(Boolean))];const mixed=uoms.length>1,cmp=c=>mixed&&S.mode!=='quoted'?c.total:shown(c);   // 1D46: RM 12 a CBM is not lower than RM 250 a set: with two units the amounts are compared
+      const vals=pr.map(cmp);const lo=vals.length>1?Math.min(...vals):null,hi=vals.length>1?Math.max(...vals):null;
       body+=`<tr data-ja-row="${esc(r.id)}" tabindex="${ed?'-1':'0'}" class="${S.row===r.id?'on':''}" aria-selected="${S.row===r.id}">
        ${tk?`<td class="ja-tk n${cols.length}">${tickCell(r,cols)}</td>`:''}
        <th scope="row"><span class="ja-no">${n}</span><b>${esc(feeName(r))}</b>${mixed?`<small class="ja-warn" title="The suppliers quote this fee in different units (${esc(uoms.join(' / '))}) — check what one unit is before comparing">units differ: ${esc(uoms.join(' / '))}</small>`:''}</th>
        ${cells.map((c,ci)=>{if(c.kind==='incl')return `<td class="ja-c incl"><span>in ${esc(c.host)}</span></td>`;
-         if(ed)return editCell(r,list[ci],c,lo,hi);
+         if(ed)return editCell(r,list[ci],c,mixed?null:lo,hi);
          if(c.kind==='na')return '<td class="ja-c na"><span>N/A</span></td>';if(c.kind!=='price')return '<td class="ja-c none"><span>—</span></td>';
-         const v=shown(c);const low=lo!=null&&Math.abs(v-lo)<0.005&&hi-lo>0.005;
+         const v=shown(c);const low=lo!=null&&Math.abs(cmp(c)-lo)<0.005&&hi-lo>0.005;
          const sub=S.mode==='quoted'?`${MONEY(c.unit)} × ${fmtQty(c.qty)} ${esc(c.uom||'')}`:S.mode==='qty'?`${MONEY(c.unit)} × ${fmtQty(S.qty)}`:`${MONEY(c.total)} / ${fmtQty(c.qty)} ${esc(c.uom||'')}`;
          return `<td class="ja-c price${low?' low':''}" title="${sub}${low?' · the lowest':''}"><small>${sub}</small><b>${S.mode==='unit'?'= ':''}${MONEY(v)}</b>${low?'<em>lowest</em>':''}</td>`}).join('')}</tr>`}
     body+=secTotal(sec,list,tk)}

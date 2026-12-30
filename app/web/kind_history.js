@@ -33,14 +33,20 @@
   const feeKey = p => { const Q = C(), size = Q ? (Q.boxesOf({ type: p.name, uom: p.uom }).join('/') || Q.vehicleOf({ type: p.name }, 'LORRY') || '') : '', f = family(p.name); return (f ? 'F:' + f : 'T:' + same(Q ? Q.feeName({ type: p.name }) : p.name)) + '|' + size; };
   function fees(row, suppliers) {
     const G = new Map(); if (!kindOf(row)) return [];
-    for (const s of suppliers || []) { const used = new Set(); for (const p of partsOf((row.bids || {})[s.id])) { const k = feeKey(p) + '|' + p.uom; let key = k; for (let i = 2; used.has(key); i++) key = k + '#' + i; used.add(key); const g = G.get(key) || { key, name: p.name, uom: p.uom, bids: {} }; g.bids[s.id] = { rate: p.rate, qty: p.qty, uom: p.uom, amount: p.amount }; G.set(key, g); } }
+    // 1D46: whose fee is whose, as Start a job finds it (fee_types.js)
+    const FT = root.BMFeeTypes, all = (suppliers || []).map(s => ({ s, P: partsOf((row.bids || {})[s.id]) })), sz = p => feeKey(p).split('|').pop(), many = new Set(all.flatMap(x => x.P.map(sz)).filter(Boolean)).size > 1, A = FT && FT.align ? FT.align(all.map(x => x.P.map(p => ({ name: p.name, unit: p.uom, size: many ? sz(p) : '' })))) : null;
+    for (const [n, { s, P }] of all.entries()) { const used = new Set(); for (const [i0, p] of P.entries()) { const k = feeKey(p) + '|' + p.uom, r = A && A.of[n][i0]; let key = A ? feeKey({ ...p, name: A.rows[r].names[0] }) + '|' + A.rows[r].units[0] : k; for (let i = 2; used.has(key) || A && G.has(key) && G.get(key).at !== r; i++) key = key.replace(/#\d+$/, '') + '#' + i; used.add(key); const g = G.get(key) || { key, at: r, name: A ? FT.clearest(A.rows[r].names) : p.name, uom: p.uom, bids: {} }; g.bids[s.id] = { rate: p.rate, qty: p.qty, uom: p.uom, amount: p.amount }; G.set(key, g); } }
     const n = g => Object.keys(g.bids).length, top = g => Math.max(...Object.values(g.bids).map(b => b.amount)); return [...G.values()].sort((a, b) => n(b) - n(a) || top(b) - top(a));
   }
-  const sums = (e, r) => { const by = {}; for (const s of (e && e.sections) || []) for (const x of s.rows) if (x.counted && !(Number(x.line.rate) < 0)) { const k = C().bucketOf(x.line, r); by[k] = (by[k] || 0) + x.amount; } return by; };
+  /** 1D46: the job says itself which fee went into which of its rows; the earlier prices are put together the same way, so that the two sums hold the same fees */
+  const nameKey = t => { const Q = C(); return same(Q && Q.feeName ? Q.feeName({ type: t }) : t); };
+  function ownKinds(doc) { const M = new Map(); for (const { r, k } of kindRows(doc)) for (const b of Object.values(r.bids || {})) for (const p of partsOf(b)) { const n = nameKey(p.name); M.set(n, M.has(n) && M.get(n) !== k ? '' : k); } return M; }
+  const kindIn = (l, r, own) => (own && own.get(nameKey(l.type))) || C().bucketOf(l, r);
+  const sums = (e, r, own) => { const by = {}; for (const s of (e && e.sections) || []) for (const x of s.rows) if (x.counted && !(Number(x.line.rate) < 0)) { const k = kindIn(x.line, r, own); by[k] = (by[k] || 0) + x.amount; } return by; };
   const kindRows = doc => ((doc && doc.sections) || []).flatMap(s => s.rows || []).map(r => ({ r, k: kindOf(r) })).filter(x => x.k);
   /** which load the job ships and for which cargo: the ones that give the prices its suppliers have in it */
   function facts(doc, records) {
-    const Q = C(), R = new Map(), used = new Set(), M = (doc && doc.meta) || {}, rows = kindRows(doc); let guess = null; if (!Q) return null;
+    const Q = C(), R = new Map(), used = new Set(), M = (doc && doc.meta) || {}, rows = kindRows(doc), own = ownKinds(doc); let guess = null; if (!Q) return null;
     for (const r of records || []) { const k = String(r.paperId || r.id); R.set(k, [...(R.get(k) || []), r]); }                                                        // each place of a haulier's list
     for (const s of ((doc && doc.sections) || [])) for (const r of s.rows || []) for (const b of Object.values(r.bids || {})) if (b && b.quote && b.quote.src === 'qr') used.add(String(b.quote.id));
     for (const s of (doc && doc.suppliers) || []) {
@@ -48,9 +54,9 @@
       const all = mine.flatMap(x => x.P), most = us => Math.max(0, ...all.filter(p => us.includes(p.uom)).map(p => p.qty)) || null, want = {}; for (const x of mine) want[x.k] = (want[x.k] || 0) + x.P.reduce((t, p) => t + p.amount, 0);
       const cargo = { cbm: num(M.cbm) || most(['CBM', 'W/M']), kg: num(M.weight) || most(['KG']) || (most(['TON', 'MT']) || 0) * 1000 || null, trips: most(['TRIP']), conts: most(['CONT', 'CONTAINER']) };
       for (const r0 of those) for (const load of [...new Set([Q.quotedLoad(r0), ...Q.loads(r0)])]) for (const c of [{ ...cargo, mine: r0.id }, Q.cargoOf(r0)]) {
-        const v = Q.forLoad(r0, load) || r0, by = sums(Q.estimate(v, c), r0); if (Object.keys(want).every(k => Math.abs((by[k] || 0) - want[k]) <= .05)) return { load, cargo, used };
+        const v = Q.forLoad(r0, load) || r0, by = sums(Q.estimate(v, c), r0, own); if (Object.keys(want).every(k => Math.abs((by[k] || 0) - want[k]) <= .05)) return { load, cargo, used, own };
       }
-      const r0 = those[0]; if (!guess) { const names = new Set(all.map(p => same(p.name))), hit = Q.loads(r0).map(load => ({ load, n: ((Q.forLoad(r0, load) || { lines: [] }).lines || []).filter(l => !l.alt && names.has(same(l.type))).length })).sort((a, b) => b.n - a.n)[0]; if (hit && hit.n) guess = { load: hit.load, cargo, used }; }   // a price in USD whose rate was typed in the job
+      const r0 = those[0]; if (!guess) { const names = new Set(all.map(p => same(p.name))), hit = Q.loads(r0).map(load => ({ load, n: ((Q.forLoad(r0, load) || { lines: [] }).lines || []).filter(l => !l.alt && names.has(same(l.type))).length })).sort((a, b) => b.n - a.n)[0]; if (hit && hit.n) guess = { load: hit.load, cargo, used, own }; }   // a price in USD whose rate was typed in the job
     }
     return guess;
   }
@@ -63,7 +69,7 @@
     for (const r of records || []) {
       if (r.state === 'Withdrawn' || J.used.has(String(r.paperId || r.id))) continue; const here = end(M.origin, r.origin) && end(M.destination, r.destination), fits = Q.loads(r).includes(J.load);
       if (!here && !any) { if (fits) plus('route'); continue; } if (!fits) { plus('size'); continue; }
-      const v = Q.forLoad(r, J.load) || r, by = sums(Q.estimate(v, { ...J.cargo, mine: r.id }), r), lines = (v.lines || []).filter(l => !l.alt && !l.cond && Q.bucketOf(l, r) === kind);
+      const v = Q.forLoad(r, J.load) || r, by = sums(Q.estimate(v, { ...J.cargo, mine: r.id }), r, J.own), lines = (v.lines || []).filter(l => !l.alt && !l.cond && kindIn(l, r, J.own) === kind);
       if (lines.some(l => Q.noFx({ lines: [l] }).length)) { plus('fx'); continue; } if (!(by[kind] > 0)) continue;
       const rate = Math.round(by[kind] * 100) / 100, date = day(r), k = [same(r.supplier), rate, date || r.id].join('|'); if (seen.has(k)) continue; seen.add(k);      // the same paper saved twice
       const p = { date, rate, uom: 'LOT', basis: 'QUOTED', source: 'record', ref: r.recordNo || '', project: r.project || '', route: `${r.origin || ''} → ${r.destination || ''}`, id: 'D' + (r.paperId || r.id) + ':', qty: 1, net: rate, label: 'Quote Data', equipment: Q.loadName(J.load, true),

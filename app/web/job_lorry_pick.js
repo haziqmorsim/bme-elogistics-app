@@ -391,15 +391,20 @@ function wholeChosen(){const seen=new Set();   // one quotation a supplier (the 
   const open=new Map();for(const r of recs)for(const l of r.lines||[])if(QC()&&QC().noFx({lines:[l]}).length){const k=QC().bucketOf(l,r);(open.get(r.id)||open.set(r.id,new Set()).get(r.id)).add(k);gap.set(r.id,[...new Set([...(gap.get(r.id)||[]),k])])}
   if(S.wholeBy!=='fee')return {...wholeByKind(recs,open),gap};
   const cg=jobCargo();const groups=[],cells=new Map(),disc=new Map(),two=loadNow().includes('+');
+  // 1D46: whose line is whose, all the suppliers looked at together (fee_types.js)
+  const FT=window.BMFeeTypes,asks=(r,est)=>(r.lines||[]).filter(l=>!(l.cond||l.alt||!(l.rate>0))&&!(String(l.uom||'').toUpperCase()==='%'&&!est.has(l)));
+  const pctOf=(r,cargo)=>{const est=QC()?QC().estimate(r,cargo):null,M=new Map();if(est)for(const sec of est.sections)for(const row of sec.rows)if(String(row.line.uom||'').toUpperCase()==='%'&&row.counted)M.set(row.line,row.amount);return M};
+  const unitOf=l=>{const u=String(l.uom||'TRIP').toUpperCase();return u==='SHPT'||u==='BL'?'SET':u},sizeOf=l=>two?(QC().boxesOf(l).join('/')||QC().vehicleOf(l,'LORRY')):'',rowOf=new Map();
+  if(FT&&FT.align){const L=recs.map(r=>asks(r,pctOf(r,cargoFor(r)))),A=FT.align(L.map(x=>x.map(l=>({name:normTxt(l.type),unit:unitOf(l),size:sizeOf(l)}))));L.forEach((x,i)=>x.forEach((l,j)=>rowOf.set(l,A.of[i][j])));A.rows.forEach((g,n)=>rowOf.set('name'+n,FT.clearest(g.names)))}
   for(const r of recs){const cargo=cargoFor(r);const used=new Set();
     discountOf(r,cargo,disc);
     // 1C87: a percentage ("BAF 12% of the ocean freight") comes in as what it comes to for this cargo
-    const est=QC()?QC().estimate(r,cargo):null;const pctAmt=new Map();if(est)for(const sec of est.sections)for(const row of sec.rows)if(String(row.line.uom||'').toUpperCase()==='%'&&row.counted)pctAmt.set(row.line,row.amount);
+    const pctAmt=pctOf(r,cargo);
     const whole=S.data.records.find(x=>x.id===r.id)||r;
     (r.lines||[]).forEach(l=>{if(l.cond||l.alt||!(l.rate>0))return;const i=lineAt(whole,l);const u=String(l.uom||'TRIP').toUpperCase();if(u==='%'&&!pctAmt.has(l))return;   // a discount (below 0): the supplier's discount
-      const fam=famOf(l.type);const key=(fam?'F:'+fam:'T:'+normTxt(l.type).toUpperCase())+'|'+(u==='SHPT'||u==='BL'?'SET':u)+(two?'|'+(QC().boxesOf(l).join('/')||QC().vehicleOf(l,'LORRY')):'');   // 1D21: "per B/L", "per shipment" and "per set" are one of each in the job: one row
+      const fam=famOf(l.type);const key=rowOf.has(l)?'R:'+rowOf.get(l):(fam?'F:'+fam:'T:'+normTxt(l.type).toUpperCase())+'|'+(u==='SHPT'||u==='BL'?'SET':u)+(two?'|'+(QC().boxesOf(l).join('/')||QC().vehicleOf(l,'LORRY')):'');   // 1D21: "per B/L", "per shipment" and "per set" are one of each in the job: one row
       // the same kind of fee of another supplier, not taken yet for this one; else a new row
-      let g=groups.find(x=>x.key===key&&!x.sups.has(r.id));if(!g){g={key,id:'W:'+groups.length,label:normTxt(l.type),section:normTxt(l.section)||'Charges',uom:u,fkind:QC()?QC().bucketOf(l,r):'',dqty:u==='%'?'1':jobQty(u,l,r),sups:new Set()};groups.push(g)}
+      let g=groups.find(x=>x.key===key&&!x.sups.has(r.id));if(!g){g={key,id:'W:'+groups.length,label:rowOf.get('name'+rowOf.get(l))||normTxt(l.type),section:normTxt(l.section)||'Charges',uom:u,fkind:QC()?QC().bucketOf(l,r):'',dqty:u==='%'?'1':jobQty(u,l,r),sups:new Set()};groups.push(g)}
       g.sups.add(r.id);used.add(g.id);
       const fx=l.currency&&l.currency!=='MYR'?(Number(l.fx)||0):1;if(!fx)return;
       const q=QC()?QC().qty(l,cargo,r):1;let rate=Math.round(l.rate*fx*100)/100,qty=q==null?1:q,uom=u==='SHPT'?'SET':u==='BL'?'SET':u;
