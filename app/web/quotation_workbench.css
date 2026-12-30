@@ -2301,3 +2301,30 @@ html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c
 .lb-no{margin:0;font-size:13px}
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .lb-no .lb-a{display:inline!important;width:auto!important;min-height:0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;color:#1f4fb5!important;font:inherit!important;font-weight:600!important;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .lb-no .lb-a{color:#9dbdff!important}
+/* 1D50 (asked) · Start a job on the whole screen: the title, the two tabs and the cross on one line, the form on two lines, so that the prices have the room */
+@media(min-width:901px){
+#qtDialog.qt-mask{padding:8px}
+body.embedded #qtDialog.qt-mask.embedded-visible-modal{padding:6px 8px}
+#qtDialog .qt-dialog,body.embedded #qtDialog.qt-mask.embedded-visible-modal .qt-dialog{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto auto minmax(0,1fr);width:min(1720px,100%);height:100%;max-height:none;border-radius:16px}
+#qtDialog .qt-head{display:contents}
+#qtDialog .qt-head>*,#qtDialog .qt-tabs{grid-row:1;margin:0;border:0;border-bottom:1px solid var(--wb-border,#2d4679);background:var(--wb-panel,#243859)}
+#qtDialog .qt-head>div{grid-column:1;display:flex;align-items:center;padding:0 10px 0 22px}
+#qtDialog .qt-head h2{margin:0;font-size:19px;white-space:nowrap}
+#qtDialog .qt-tabs{grid-column:2;align-items:flex-end;padding:7px 8px 0}
+#qtDialog .qt-tabs button{padding:8px 14px 10px}
+html body #qtDialog .qt-head .qt-x{grid-column:3;align-self:stretch;width:52px;height:auto;min-height:0;border-radius:0 15px 0 0;box-shadow:none}
+#qtDialog .qt-ask{grid-row:2;grid-column:1/-1}
+#qtDialog .qt-body{grid-row:3;grid-column:1/-1;padding:12px 22px 20px}
+#qtDialog .qs-wrap{gap:9px}
+#qtDialog .dir-pick{max-width:none;margin:0 0 2px}
+html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body #qtDialog .dir-pick button{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px;padding:8px 14px}
+#qtDialog .qt-foot{bottom:-20px;margin:0 -22px -20px;padding:10px 22px}
+#qtDialog .qt-pjq.is-lb{margin-top:4px;padding:11px 14px 10px}
+}
+@media(min-width:1101px){#qtDialog .qt-grid.qs-grid.qs-project{grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:8px 12px}#qtDialog .qt-grid.qs-grid.qs-project>label{grid-column:span 1!important}}
+/* 1D50 (asked) · ticked by the manager or the COO in Analysis */
+#quoteEditor #sectionList .fee-editor:has(.fee-ok){position:relative}
+#quoteEditor .fee-cell-inside .fee-ok{position:absolute;right:2px;top:50%;margin-top:-8px;display:grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#1f8a57;color:#fff;font-size:10px;font-weight:800;line-height:1;cursor:help}
+html body #quoteEditor #worksheetPanel #sectionList .continuous-sheet .quote-grid tbody tr td.sticky-fee .fee-editor:has(.fee-ok)::before,html body #quoteEditor #worksheetPanel #sectionList .continuous-sheet .quote-grid tbody tr td.sticky-fee .fee-editor:has(.fee-ok) textarea.fee-input{padding-right:22px!important}
+#quoteEditor .fee-cell-inside .fee-ok.chg{background:none;color:#b06a00;box-shadow:inset 0 0 0 1.5px #b06a00}html[data-theme="dark"] #quoteEditor .fee-cell-inside .fee-ok.chg{color:#f2bf6a;box-shadow:inset 0 0 0 1.5px #f2bf6a}
+@media print{#quoteEditor .fee-cell-inside .fee-ok{display:none!important}}

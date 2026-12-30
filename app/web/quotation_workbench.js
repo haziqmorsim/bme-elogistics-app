@@ -3051,7 +3051,7 @@ function qtDialog(){
  let m=$('#qtDialog');if(m)return m;
  m=document.createElement('div');m.id='qtDialog';m.className='qt-mask';m.hidden=true;
  m.innerHTML=`<section class="qt-dialog" role="dialog" aria-modal="true" aria-labelledby="qtTitle">
-  <header class="qt-head"><div><span class="qt-eyebrow">NEW JOB</span><h2 id="qtTitle">Start a job</h2><p>Pick the kind of job (or a blank worksheet) — the suppliers' quotations for the route come in as you type it.</p></div><button type="button" class="qt-x" data-qt-close aria-label="Close">✕</button></header>
+  <header class="qt-head"><div><h2 id="qtTitle">Start a job</h2></div><button type="button" class="qt-x" data-qt-close aria-label="Close">✕</button></header>
   <div class="qt-tabs" role="tablist"><button type="button" role="tab" data-qt-tab="blank" aria-selected="true">★ Standard scenario <small>or blank</small></button><button type="button" role="tab" data-qt-tab="workbook" aria-selected="false">⇪ Import Excel workbook <small>all sheets</small></button></div>
   <div class="qt-body" id="qtBody"></div>
  </section>`;
@@ -3062,7 +3062,9 @@ function qtDialog(){
  m.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();qtLeave();}else if(e.key==='Enter'&&e.target.closest?.('.qt-card')&&!e.target.closest('button')){e.preventDefault();QT.fromLibrary=false;qtPick(e.target.closest('.qt-card').dataset.tpl);}});
  return m;
 }
-function qtClose(){const m=$('#qtDialog');if(m){m.hidden=true;m.querySelector('.qt-ask')?.remove()}document.body.classList.remove('qt-open');}
+/** 1D50 (asked) · the window has the whole screen: the page around it moves up to it, and back when it is closed */
+function qtFull(on){try{const P=window.parent,f=window.frameElement;if(P===window||!f||!document.body.classList.contains('embedded'))return;if(on){QT.was=P.scrollY;P.scrollBy({top:f.getBoundingClientRect().top,behavior:'instant'})}else if(QT.was!=null){P.scrollTo({top:QT.was,behavior:'instant'});QT.was=null}}catch(_){}}
+function qtClose(){qtFull(false);const m=$('#qtDialog');if(m){m.hidden=true;m.querySelector('.qt-ask')?.remove()}document.body.classList.remove('qt-open');}
 /* 1D21: Esc, ✕ or a click beside the window threw away everything typed in it: with something typed, it asks first (on the page) */
 function qtTyped(){if(!$('#qtBProject'))return false;const v=id=>String($('#'+id)?.value||'').trim(),given=(t,pre)=>!t||qsNorm(t)===qsNorm(HOME_PLACE)||t===String(pre||'').trim();
  return ['qtBProject','qtBCustomer','qtBSite','qtBPickup','qtBDelivery','qtBTerm','qtBCbm','qtBWeight','qtBTrips'].some(v)||!given(v('qtBOrigin'),QS.pre?.o)||!given(v('qtBDestination'),QS.pre?.d)
@@ -3074,7 +3076,7 @@ function qtLeave(){const m=$('#qtDialog');if(!m||m.hidden)return;const old=m.que
  m.querySelector('.qt-head').after(a);a.querySelector('[data-qt-stay]').focus()}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-qt-open]');if(!b)return;e.preventDefault();qtClose();openById(b.dataset.qtOpen)});   // 1C65
 async function qtOpen(preselectId){
- const m=qtDialog();m.hidden=false;document.body.classList.add('qt-open');
+ const m=qtDialog();if(m.hidden)qtFull(true);m.hidden=false;document.body.classList.add('qt-open');
  QT.tab=preselectId?'reuse':'blank';QT.tpl=null;QT.src=null;QT.view=null;QT.eq.clear();QT.sup.clear();QT.q='';QT.fromLibrary=!!preselectId;   // 1C85: no "Reuse a past job" tab (an earlier job of the route can still be reused from the form)
  QT.index=null;QT.indexError='';
  const session={};QT.session=session;
@@ -3547,7 +3549,7 @@ function qtRenderBlank(){
    el.hidden=!hits.length;el.innerHTML=hits.length?`<b>${esc(window.BMProject?BMProject.shown(pin.value):pin.value.trim())} already has ${hits.length===1?'a job':hits.length+' jobs'}</b> ${hits.slice(0,4).map(x=>`<button type="button" class="qt-link" data-qt-open="${esc(x.id)}">${esc(x.quotationNumber||'')} · ${esc({'Finalized':'Approved & locked','Manager Approved':'Waiting for invoice','Manager Review':'Manager review','COO Review':'Manager review'}[x.status]||x.status||'Preparing')}${x.destination?' · '+esc(x.destination):''}</button>`).join(' ')} <span>${hits.length>4?`and ${hits.length-4} more. `:''}Open one, or carry on to make another.</span>`:''};
   // 1D41 (asked): the quotations kept under this number in Quote Data, and one click to take them
   const LP0=()=>window.BMJobLorryPick,showQ=()=>{const LP=window.BMJobLorryPick,v=pin.value.trim();if(!pin.isConnected||!$('#qtBDupe'))return;let el=$('#qtBQuotes');if(!LP||!LP.projectRecs)return;
-   if(!el){el=document.createElement('div');el.id='qtBQuotes';el.className='qt-dupe qt-pjq';el.setAttribute('role','status');$('#qtBDupe').after(el);
+   if(!el){el=document.createElement('div');el.id='qtBQuotes';el.className='qt-dupe qt-pjq';el.setAttribute('role','status');$('#qtBDupe').before(el);   // 1D50 (asked): the prices first, then the jobs there are
     window.BMJobLorryPick.bind(el);el.addEventListener('change',qbTick);el.addEventListener('click',e=>{if(qbClick(e))return;if(lbClick(e))return;const n=e.target.closest('[data-qs-near]');if(n){QS.nearOn=n.dataset.qsNear;showQ()}})}
    const j=pjqJob(),at=[QS.dir,qsNorm(j.origin),qsNorm(j.destination)].join('|');if(QS.nearOn&&QS.nearOn!==at)QS.nearOn='';let J=LP.jobRecs({...j,project:QS.old||(v.length>=3?v:'')});if(QS.nearOn)J={...J,same:[...J.same,...J.near],near:[]};
    const X=lbBuild(j,J);el.hidden=!X;el.classList.toggle('is-lb',!!X);if(X){el.innerHTML=lbHtml(X,j);lbTake(X);return}lbTake(null);if(qbShow(el,j,J))return;
@@ -5303,7 +5305,12 @@ async function qxFeeCheck(rowId,as,on){if(!doc)return null;
 function qxFeeCheckCounts(){const ids=new Set(flatRows().filter(({r})=>Object.values(r.bids||{}).some(b=>b&&!b.notApplicable&&String(b.rate??'').trim())).map(({r})=>r.id));
  const fc=doc&&doc.feeChecks||{};const n=k=>[...ids].filter(id=>fc[id]&&fc[id][k]).length;return {total:ids.size,manager:n('manager'),coo:n('coo')}}
 // 1C72: the ticks are optional — nothing ticked is a quiet line, not "0 / 14" waiting to be filled; approving never needs them
-function qxFeeCheckSummary(){const panel=$('#approvalPanel');if(!panel||!doc)return;let el=$('#qxFeeChecks');
+/** 1D50 (asked) · a fee the manager or the COO has ticked in Analysis has a tick beside its name here. Changed after the tick: an orange mark, it was not looked at as it is now */
+function qxFeeTickMarks(){if(!doc||!JA||!JA.ticksOf)return;const by=new Map(flatRows().map(({r})=>[r.id,r]));
+ for(const tr of document.querySelectorAll('#sectionList tr[data-fee-row]')){const box=tr.querySelector('.fee-cell-inside'),r=by.get(tr.dataset.feeRow);if(!box||!r)continue;const T=JA.ticksOf(r),ok=T.filter(t=>!t.changed),say=T.map(t=>`${t.who}: ${t.changed?'the fee was changed after the tick':'checked'}${t.by?', '+t.by:''}${t.at?', '+t.at:''}`).join('\n');let el=box.querySelector('.fee-ok');
+  if(!T.length){el&&el.remove();continue}if(!el){el=document.createElement('span');el.className='fee-ok';el.setAttribute('role','img');box.querySelector('.fee-editor').append(el)}
+  if(el.title!==say){el.title=say;el.setAttribute('aria-label',say)}const w=ok.length?'\u2713':'!';if(el.textContent!==w)el.textContent=w;el.classList.toggle('chg',!ok.length)}}
+function qxFeeCheckSummary(){try{qxFeeTickMarks()}catch(_){}const panel=$('#approvalPanel');if(!panel||!doc)return;let el=$('#qxFeeChecks');
  if(!el){el=document.createElement('div');el.id='qxFeeChecks';el.className='qx-feechecks';el.setAttribute('role','status');(panel.querySelector('.final-review-grid')||panel.lastElementChild)?.before(el)}
  const c=qxFeeCheckCounts();if(!c.total){el.hidden=true;return}el.hidden=false;const none=!c.manager&&!c.coo;el.classList.toggle('none',none);
  el.innerHTML=none?`<span class="qx-fc-t">Fee-by-fee ticks</span><span class="qx-fc-opt">Optional — the manager and the COO can tick the fees they have checked. Approving does not need them.</span><button type="button" class="qx-fc-open" data-fc-open>Open Analysis</button>`
@@ -5441,7 +5448,7 @@ async function qxArrange(auto){if(!doc||QX_ARR.busy)return;if(cantEdit()){if(!au
 // a supplier quote mapped into a job without sections (one list): its fees are arranged at once (Ctrl Z undoes it)
 {const _qa=qaApply;qaApply=function(){const before={sec:doc?doc.sections.filter(x=>x.rows.length).length:0,rows:doc?flatRows().length:0};const o=_qa.apply(this,arguments);
   try{const after=doc?flatRows().length:0;if(doc&&before.sec<=1&&after-before.rows>=3)setTimeout(()=>qxArrange(true),300)}catch(_){}return o}}
-{const _rs=renderSections;renderSections=function(){const o=_rs.apply(this,arguments);try{JA&&JA.refresh()}catch(_){}return o}}
+{const _rs=renderSections;renderSections=function(){const o=_rs.apply(this,arguments);try{JA&&JA.refresh();qxFeeTickMarks()}catch(_){}return o}}
 {const _sl=showLibrary;showLibrary=function(){try{JA&&JA.close()}catch(_){}return _sl.apply(this,arguments)}}
 {const _oe=openEditor;openEditor=function(){const o=_oe.apply(this,arguments);try{qxValidityCheck()}catch(_){}return o}}
 // two places written differently ("Port of X" / "X"): used by the start dialog's "earlier job on this route"

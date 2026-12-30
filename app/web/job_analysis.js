@@ -963,6 +963,8 @@ function onInput(e){const t=e.target;
 document.addEventListener('keydown',e=>{if(S.open&&e.key==='Escape'&&!document.getElementById('jaPage')?.contains(document.activeElement)){e.preventDefault();
   if(popOf()){closePop(document.querySelector('#jaPage .ja-plot[data-plot]'));return}   // 1C76: Esc closes the details first
   close()}});
-return {open,close,isOpen:()=>S.open,refresh:()=>{if(S.open){leftKeep();paintRight()}}}};
+/** 1D50: who ticked a fee, for the worksheet: [{who, by, at, changed: the fee was changed after the tick}] */
+const ticksOf=r=>['manager','coo'].flatMap(as=>{const t=checksOf(r)[as];return t?[{who:WHO[as],by:t.by||'',at:fmtWhen(t.at),changed:changedSince(t,r)}]:[]});
+return {open,close,ticksOf,isOpen:()=>S.open,refresh:()=>{if(S.open){leftKeep();paintRight()}}}};
 window.BMJobAnalysisInstall._test={fitLine,fitWords,axisNum};
 })();
