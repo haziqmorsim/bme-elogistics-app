@@ -76,7 +76,7 @@
   }
   const flat = v => String(v == null ? '' : v).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), tight = v => flat(v).replace(/[^a-z0-9]/g, '');
   function placeOk(P, w, kept) {
-    if (!P.words.length) return { n: 100 }; const k = w.r.id; if (kept.has(k)) return kept.get(k); const { x, r } = w, codes = [x.project, x.quoteRef, x.recordNo, x.supplier].map(tight).filter(Boolean);
+    if (!P.words.length) return { n: 100 }; const k = w.r.id; if (kept.has(k)) return kept.get(k); const { x, r } = w, codes = [x.project, ...(x.usedFor || []).map(u => u.project), x.quoteRef, x.recordNo, x.supplier].map(tight).filter(Boolean);
     const hay = flat([r.origin, r.destination, r.consignee, x.supplier, x.project, x.quoteRef, x.recordNo, x.contact].filter(Boolean).join(' ')).split(/[^a-z0-9]+/), all = codes.concat(hay);
     const left = P.words.filter(v => { const t = tight(v); return t && !(all.some(h => h.startsWith(t)) || /\d{2}/.test(t) && codes.some(c => c.includes(t))); });
     let hit = left.length ? null : { n: 100 };
@@ -94,7 +94,7 @@
   const title = (w, L) => {
     const all = L || [w], one = k => { const S = [...new Set(all.map(x => x[k]).filter(Boolean))]; return S.length === 1 ? S[0] : 0; }, std = !all.some(x => x.split) && C() && C().LORRY_SIZE && C().LORRY_SIZE[w.load];
     if (std) { const Q = C(), T = w.load.slice(6), f = one('f'); return f && Q.lorryClass && T !== '40ft' && Q.lorryClass(f, 0) !== T ? `${T} ${f}ft` : std; }
-    const v = /^LORRY (.+?) ?(low loader|lowbed|crane)?$/.exec(w.load || ''); if (!v) return ''; const KIND = { 'low loader': 'Low loader', lowbed: 'Lowbed', crane: 'Lorry crane' }, kind = KIND[v[1]] || KIND[v[2]], size = KIND[v[1]] ? '' : v[1]; if (!kind) return v[1];
+    const v = /^LORRY (.+?) ?(low loader|lowbed|crane)?$/.exec(w.load || ''); if (!v) return ''; const KIND = { 'low loader': 'Low loader', lowbed: 'Lowbed', crane: 'Lorry crane' }, low = [v[1], v[2]].includes('low loader') && all.every(x => C() && C().isBed && x.l && C().isBed(x.l) === true), kind = low ? 'Lowbed' : KIND[v[1]] || KIND[v[2]], size = KIND[v[1]] ? '' : v[1]; if (!kind) return v[1];
     const t = one('t'), f = one('f'); return [kind, / x /.test(size) ? size : [/T/.test(size) ? size : t ? t + 'T' : '', /ft/.test(size) ? size : f ? f + 'ft' : ''].filter(Boolean).join(' ')].filter(Boolean).join(' ');
   };
   /** the lorry in words, as the paper means it: "40 ft lorry, below 22T" is "40ft, below 22T" */
@@ -159,7 +159,7 @@
     const plain = v => words(v).toLowerCase().replace(/^(?:transportation|transport|lorry|lori|trucking|haulage)\b[\s,:-]*/, '').replace(/\blorry\b/g, '').replace(/feet|foot/g, 'ft').replace(/tonner|tonnes?|tons?/g, 't').replace(/[^a-z0-9]/g, ''), small = said && plain(said) && plain(said) !== plain(name) ? words(said.replace(/^(?:transportation|transport)\b[\s,:-]*(?=\S)/i, '').replace(/\s+,/g, ',')).replace(/^./, c => c.toUpperCase()) : '';
     return `<div class="ql-tr${off ? ' ql-off' : ''}${o.sub ? ' sub' : ''}" data-go data-locopen="${esc(x.id)}" data-load="${esc(w.raw)}"><span class="d">${o.sub ? '' : drawing(w)}</span><span class="z"><button type="button" class="ql-name" data-locopen="${esc(x.id)}" data-load="${esc(w.raw)}" title="Open the quotation">${esc(w.name || w.f || w.t || w.kind ? name : said || name)}</button>${small ? `<small class="b">${esc(small)}</small>` : ''}</span>
       <span class="p">${w.rate ? `<b>${rm(w.rate, cur)}</b>${w.low ? ' <em class="ql-lowest">Lowest</em>' : ''}${o.over > .004 ? ` <em class="ql-over">+${rm(o.over, cur)}</em>` : ''}${o.more}<small class="b">${UNIT[l.uom] || 'per trip'}${w.sst && !cur ? `, <span class="nb">${rm(w.rate * (1 + w.sst / 100))} with SST</span>` : ''}</small>` : '<span class="ql-off">To be advised</span>'}${w.plus.length ? `<small class="b plus">Also charged: ${w.plus.map(e => `${esc(words(e.type))} <span class="nb">${rm(num(e.rate), foreign(e))}</span>`).join(', ')}</small>` : ''}</span>
-      <span class="s"><b>${esc(H.short(x.supplier))}</b><small class="b">${esc([x.quoteRef || x.recordNo, one ? '' : H.pjName(x.project || '')].filter(Boolean).join(', '))}${doc ? ` ${doc}` : ''}</small>${o.from ? `<small class="b">from ${esc(o.from)}</small>` : ''}</span>
+      <span class="s"><b>${esc(H.short(x.supplier))}</b><small class="b">${esc([x.quoteRef || x.recordNo, one ? '' : H.pjName(x.project || ''), H.alsoFor && H.alsoFor(x).length ? 'also used for ' + H.alsoFor(x).slice(0, 3).join(', ') : ''].filter(Boolean).join(', '))}${doc ? ` ${doc}` : ''}</small>${o.from ? `<small class="b">from ${esc(o.from)}</small>` : ''}</span>
       <span class="v"><span class="ql-pill t-${{ valid: 'ok', soon: 'soon', future: 'later', expired: 'end' }[w.st] || 'none'}">${esc(H.stWords(x).replace(' \u00b7 ', ', '))}</span></span>
       <span class="g">${w.rate && !off && H.canJob ? `<button type="button" class="ql-btn sm" data-locjob="${esc(w.id)}" title="A job with this lorry and its price only">Start a job</button>` : ''}</span></div>`;
   }

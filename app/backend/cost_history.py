@@ -450,6 +450,16 @@ def _last_fee_scope(value):
     return _family(name), frozenset(fee_words(name))
 
 
+@functools.lru_cache(maxsize=100000)
+def _last_same_fee(a, b):
+    """1D48: one fee under two names ("BAF", "Bunker adjustment factor"), as in the history of the Analysis; before, only the same words counted"""
+    import fee_map
+    import same_price
+    if _last_fee_scope(a) == _last_fee_scope(b) and (fee_map.same_fee(a, b) or not (fee_map.classify(a).types and fee_map.classify(b).types)):
+        return True
+    return fee_map.same_fee(a, b) == 'same' and same_price.one_ride(a, b)          # LSS and LSF stay two charges
+
+
 def _last_route_pair(origin, destination):
     return _last_route(origin), _last_route(destination)
 
@@ -496,11 +506,10 @@ def last_quote_price(entries, *, fee, origin, destination, equipment, uom, suppl
     today = (today or job_numbers.today()).isoformat()
     if not fee_words(fee) or not _supplier_text(supplier):
         return {'count': 0, 'latest': [], 'median': None}
-    scope = _last_fee_scope(fee)
     route = _last_route_pair(origin, destination)
     unit = _last_billing_unit(uom)
     supplier_rows = [row for row in entries if supplier_history_matches(supplier, row.get('supplier'), row.get('supplierShort'))]
-    same_fee = [row for row in supplier_rows if row['basis']=='ACTUAL' and _last_fee_scope(row['fee'])==scope]
+    same_fee = [row for row in supplier_rows if row['basis']=='ACTUAL' and _last_same_fee(fee,row['fee'])]
     same_route = [row for row in same_fee if all(route) and _last_route_pair(row['origin'],row['dest'])==route]
     eligible = [row for row in same_route if _last_invoice_rate_eligible(row,today)]
     same_unit = [row for row in eligible if unit and _last_billing_unit(row['uom'])==unit]
@@ -512,7 +521,7 @@ def last_quote_price(entries, *, fee, origin, destination, equipment, uom, suppl
     rows.sort(key=lambda row: (row['date'], row['trusted'], row['ref']), reverse=True)
     if not rows:
         if not same_fee:
-            has_quote = any(row['basis']=='QUOTED' and _last_fee_scope(row['fee'])==scope
+            has_quote = any(row['basis']=='QUOTED' and _last_same_fee(fee,row['fee'])
                             and all(route) and _last_route_pair(row['origin'],row['dest'])==route
                             for row in supplier_rows)
             reason = 'quote_on_file' if has_quote else 'no_invoice_fee'

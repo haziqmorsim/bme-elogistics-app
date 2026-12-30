@@ -58,7 +58,7 @@ HOWTO = [
      'Copy a job', ('In **Jobs**, press **Duplicate** on the job\'s line (or open it → **More actions** → **Duplicate job**).',
                     'The copy has its own job number and starts at Preparing; the first one stays as it is.')),
     ('job_delete', 'quotation', (r'\b(delete|remove|cancel)\b.{0,16}\b(a |the |my |this )?(jobs?|quotations?)\b',),
-     'Delete a job', ('In **Jobs**, press **Delete** on the job\'s line and confirm.',
+     'Delete a job', ('In **Jobs**, press **Delete** on the job\'s line and confirm. You can delete only the jobs you created yourself; an administrator can delete any.',
                       'Its invoices and work orders are not deleted. The job number may be given to a later job.')),
     ('job_print', 'quotation', (r'\b(print|pdf|export|download)\b.{0,24}\b(jobs?|quotations?|comparison)\b', r'\b(jobs?|quotations?)\b.{0,20}\b(to|as|in|into)\b.{0,6}\b(pdf|excel)\b'),
      'Print or export a job', ('Open the job. **Print / PDF** gives the comparison sheet; choose "Save as PDF" in the print window for a file.',

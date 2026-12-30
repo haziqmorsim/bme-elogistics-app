@@ -100,7 +100,7 @@ TYPES = (
     ('DOCUMENTATION', 'Documentation', r'\bDOC(?:S|UMENT\w*)?\b'),
     ('FORWARDING', 'Forwarding', r'\bFORWARD\w*\b|\bFWDG\b|\bFWD\b'),
     ('AGENCY', 'Agency / shipping agent', r'\bAGENCY\b|\bSHIPPING\s+AGENT\b|\bAGENTS?\s+(?:FEES?|CHARG\w*)\b'),
-    ('LIFT_ON_OFF', 'Lift on / lift off', r'\bLIFT\s*-?\s*(?:ON|OFF)\b|\bLOLO\b|\bL\s*/\s*[OF]\b|\bLIFTING\b'),
+    ('LIFT_ON_OFF', 'Lift on / lift off', r'\bLIFT\s*-?\s*(?:ON|OFF)\b|\bLOLO\b|\bL\s*/\s*[OF]\b|\bLIFTING\b(?!\s+PERMIT)'),
     ('DEPOT_GATE', 'Depot gate', r'\bDEPO[TH]?\s+GATE\b|\bGATE\s+(?:IN|OUT|CHARG\w*)\b|\bDEPOT\s+(?:CHARG\w*|FEES?|HANDLING)\b|^DEPOT$'),
     # 1D24: a lorry's detention is its waiting time; a container's is the shipping line's charge
     ('WAITING', 'Waiting / standby', r'\b(?:LORRY|TRUCK|TRAILER|VEHICLE)\s+(?:DETENTION|DEMURRAGE|OVERNIGHT|WAITING|STANDBY)\b|\b(?:DETENTION|DEMURRAGE|OVERNIGHT|WAITING|STANDBY)\s+(?:OF\s+)?(?:THE\s+)?(?:LORRY|TRUCK|TRAILER|VEHICLE)\b'),
@@ -160,6 +160,7 @@ def set_custom(pairs):
     _CUSTOM = out
     classify.cache_clear()
 _RX = [(k, re.compile(p)) for k, _, p in TYPES]
+_TWICE = {'EMERGENCY_SURCHARGE', 'LOW_SULPHUR_FUEL', 'LOW_SULPHUR', 'BAF', 'FAF', 'CAF', 'TAF', 'GRI', 'PEAK_SEASON', 'WAR_RISK', 'IMBALANCE', 'ISPS', 'THC', 'CONTAINER_MAINTENANCE', 'VGM', 'EDI', 'AIR_WAYBILL', 'BILL_OF_LADING', 'DELIVERY_ORDER'}
 # a fee type that only qualifies another one when both are written ("OOG surcharge for DG")
 _SECONDARY = {'OOG', 'DG_SURCHARGE'}
 # extra words of a fee that never make it another fee
@@ -173,7 +174,7 @@ _SIDE = (('ORIGIN', r'\bORIGIN\b|\bEXPORT\b|\bPOL\b|\bLOADING\s+PORT\b'),
 
 class Fee(tuple):
     __slots__ = ()
-    _fields = ('types', 'side', 'dg', 'containers', 'vehicle', 'origin', 'destination', 'words')
+    _fields = ('types', 'side', 'dg', 'containers', 'vehicle', 'origin', 'destination', 'words', 'end')
 
     def __new__(cls, *values):
         return tuple.__new__(cls, values)
@@ -186,6 +187,7 @@ class Fee(tuple):
     origin = property(lambda s: s[5])
     destination = property(lambda s: s[6])
     words = property(lambda s: s[7])
+    end = property(lambda s: s[8] if len(s) > 8 else '')
 
     @property
     def primary(self):
@@ -363,7 +365,14 @@ def classify(text):
     if types[:1] == ['IMPORT_DUTY']:
         side = ''                      # 1D46: a duty is always the import's: "Duty" and "Import duty" are one fee
     words = tuple(w for w in re.findall(r'[A-Z]{3,}', taken) if w not in _NOISE)
-    return Fee(tuple(types), side, dg, frozenset(containers), tuple(vehicle), origin, destination, words)
+    return Fee(tuple(types), side, dg, frozenset(containers), tuple(vehicle), origin, destination, words, _which_end(s) if set(types) & {'LOADING_UNLOADING', 'LIFT_ON_OFF', 'STUFFING'} else '')
+
+
+def _which_end(s):
+    """'on' (loading, stuffing, lift on), 'off' (unloading, unstuffing, lift off), '' for both or neither"""
+    off = bool(re.search(r'\bUN-?\s?(?:LOAD|STUFF)|\bOFF\s*-?\s*LOAD|\bDEVANN|\bLIFT\s*-?\s*OFF\b', s))
+    on = bool(re.search(r'\bLOAD(?:ING)?\b(?!\s+(?:PORT|POINT))|\bSTUFF|\bVANNING|\bLIFT\s*-?\s*ON\b', re.sub(r'\bOFF\s*-?\s*LOAD\w*', ' ', s)))
+    return '' if on == off else 'on' if on else 'off'
 
 
 def _types(text):
@@ -388,8 +397,15 @@ def _types(text):
             continue
         if key == 'LOW_SULPHUR_ANY' and ('LOW_SULPHUR' in types or 'LOW_SULPHUR_FUEL' in types):
             continue
+        # 1D48: "Destination Terminal Handling Charges" is the THC, "AWB fuel surcharge" the fuel, "Courier of documents" the courier
+        if key == 'LOCAL_CHARGES' and types and not re.search(r'\bLOCAL\b', m.group()) or key == 'AIR_WAYBILL' and 'FAF' in types:
+            continue
+        if key == 'DOCUMENTATION' and re.search(r'\bCOURIER\s+(?:OF\s+|FOR\s+)?(?:THE\s+)?(?:\w+\s+)?DOC|\bDOC\w*\s+COURIER\b', taken) \
+                or key == 'DOCUMENTATION' and 'BILL_OF_LADING' in types and re.search(r'\b(?:B\s*[/-]?\s*L|BILL\s+OF\s+LADING)\s+DOC', text):
+            continue
         types.append(key)
-        taken = taken[:m.start()] + ' ' + taken[m.end():]
+        # a short name and the same name in full ("EBS / Emergency Bunker Surcharge") are said once
+        taken = rx.sub(' ', taken) if key in _TWICE else taken[:m.start()] + ' ' + taken[m.end():]
     # "Surrender B/L", "B/L telex release": the release of the B/L is the telex fee ("B/L / SMK / Telex" stays a bundle)
     if 'TELEX' in types and 'BILL_OF_LADING' in types and not re.search(r'[/+,&]\s*\S|\bAND\b', re.sub(r'\bB\s*/\s*L\b', 'BL', text)):
         types.remove('BILL_OF_LADING')
@@ -423,6 +439,8 @@ def same_fee(a, b):
         return ''
     if fa.side in ('ORIGIN', 'DESTINATION') and fb.side in ('ORIGIN', 'DESTINATION') and fa.side != fb.side:
         return ''
+    if fa.end and fb.end and fa.end != fb.end:
+        return ''                      # 1D48: loading and unloading, lift on and lift off are two charges (sameFee of web/fee_types.js)
     # 1C64c: a charge written as the destination one ("THC - destination") is not the same as one with no side
     # written (on a quotation from the loading port that is the origin charge): related, never compared as the same
     if (fa.side == 'DESTINATION') != (fb.side == 'DESTINATION'):

@@ -902,3 +902,6 @@ html body .qr-app .qr-form>div:empty{display:none}
 html body .qr-app .qr-f .bm-pjsay{opacity:1;margin-left:0}
 /* the file is saved already: nothing to fill in under it */
 html body .qr-app .qr-form.known>:is(.qr-steps,.qr-dacts){display:none}
+/* 1D48 · the jobs that took a price of this quotation */
+.qr-app .qr-used{margin:4px 0 0;font-size:13px;line-height:1.45;color:#46536b}
+html[data-theme="dark"] .qr-app .qr-used{color:#b3c0d6}

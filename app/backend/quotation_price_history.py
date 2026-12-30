@@ -95,7 +95,7 @@ def _same_ride(asked, had):
     """1D45: what is charged beside a trip (another stop, waiting, a permit …) is not the price of the trip, and a low loader or a crane is not a lorry"""
     import same_price
     import trip_requests
-    if same_price.trip_extra(asked) != same_price.trip_extra(had):
+    if not same_price.one_ride(asked, had):
         return False
     a, b = trip_requests.lorry(asked), trip_requests.lorry(had)
     x, y = ('lorry' if v['kind'] == 'container' else v['kind'] for v in (a, b))                      # the haulage of a 40 ft container: a 40 ft trailer drives it

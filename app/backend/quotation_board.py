@@ -795,6 +795,22 @@ def save_doc(doc,actor=None):
         presets = _merge_presets(conn, user_id, old if previous else {}, doc) if user_id else None
     return {'id':doc_id,'quotationNumber':doc['quotationNumber'],'saved':True,'updatedAt':now,'status':current_status(doc),'presets':presets}
 
+def is_mine(doc,actor):
+    """1D48: did this account create the job (an old job says only the name)"""
+    who=(doc or {}).get('createdByUserId')
+    if who not in (None,''):return str(who)==str((actor or {}).get('id'))
+    name=str((doc or {}).get('createdBy') or '').strip().lower()
+    return bool(name) and not name.startswith('legacy') and name==str((actor or {}).get('username') or '').strip().lower()
+
+def why_not_delete(doc,actor):
+    """'' when this account may delete the job, else why not. Asked (1D48): each person only the jobs he created himself; an administrator any"""
+    if (actor or {}).get('role')=='admin':return ''
+    if not is_mine(doc,actor):
+        by=str((doc or {}).get('createdBy') or '').strip()
+        return 'Only the person who created this job can delete it'+(': '+by if by and not by.lower().startswith('legacy') else '. Ask an administrator')
+    if current_status(doc)=='Finalized' and (actor or {}).get('role') not in ('manager','coo'):return 'This job is approved and locked. Ask an administrator to delete it'
+    return ''
+
 def delete_doc(doc_id,actor=None):
     """Explicit permanent deletion requested by operator; applies to finalized too.
 

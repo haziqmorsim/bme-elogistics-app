@@ -1683,9 +1683,11 @@ class Handler(SimpleHTTPRequestHandler):
             except packing_history.HistoryError as exc:return self.respond(400,{'error':str(exc)})
         m=re.fullmatch(r'/api/quotation-board/([a-fA-F0-9-]{36})',url)
         if not m:return self.respond(404,{'error':'Unknown route'})
-        if self._current_user()['role'] not in ('admin','coo','manager') or not access.allowed(self._current_user(),'quotation','edit'):return self.respond(403,{'error':'Manager, COO or Admin with Quotation Edit access required'})
+        if not access.allowed(self._current_user(),'quotation','edit'):return self.respond(403,{'error':'Your account can look at jobs but not change them'})
         try:
             before=quotation_board.get_doc(m.group(1),include_source=False)
+            no=quotation_board.why_not_delete(before,self._current_user())   # 1D48: each person only his own jobs
+            if no:return self.respond(403,{'error':no})
             out=quotation_board.delete_doc(m.group(1),actor=self._current_user())
             # 1C65: the request it was made for no longer points to it (to a revision of it when there is one)
             tid=str((before.get('meta') or {}).get('tripId') or '')
@@ -2335,6 +2337,11 @@ class Handler(SimpleHTTPRequestHandler):
             import quote_records, route_side
             rows=quote_records.listing()   # 1D20: and the country (in Malaysia the state) of each place, for the list of routes
             return self.respond(200,{'records':rows,'places':route_side.places(v for x in rows for v in (x.get('origin'),x.get('destination')))})
+        if url=='/api/quote-records/used':   # 1D48: the jobs that took a price of a quotation, and for which project: {quotation: [{project, job}]}
+            used={}
+            for e in cost_history_entries():
+                if e.get('source')=='quotation' and e.get('quoteId') and e.get('ref'):used.setdefault(e['quoteId'],{})[e['ref']]=str(e.get('project') or '')
+            return self.respond(200,{'used':{k:[{'job':str(job_numbers.display(n) or n),'project':p} for n,p in sorted(v.items(),reverse=True)][:12] for k,v in used.items()}})
         if url=='/api/quote-records/warm':   # 1D44: the readers loaded before the first quotation comes
             import ai_quote_read
             return self.respond(200,{'seconds':ai_quote_read.warm()})

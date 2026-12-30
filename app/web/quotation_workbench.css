@@ -2212,13 +2212,13 @@ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .qa-loads>
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .qa-loads>button[aria-pressed="true"] small{color:#fff!important}
 /* 1D47 · what the project number filled in */
 .qt-fill{margin:8px 0 0;font-size:13px;line-height:1.5;color:#1f6a45}
-.qt-fill .to{color:#46536b}
+.qt-fill .to{color:#46536b}.qt-fill button i{font-style:normal;font-weight:700;margin-left:4px}
 html[data-theme="dark"] .qt-fill{color:#7fd0a5}html[data-theme="dark"] .qt-fill .to{color:#b3c0d6}
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .qt-fill button{display:inline-block!important;margin:2px 0 2px 6px!important;padding:3px 10px!important;min-height:0!important;border:1px solid #b9cdf5!important;border-radius:8px!important;background:#fff!important;color:#24324d!important;box-shadow:none!important;font:inherit!important;font-weight:600!important;cursor:pointer}
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .qt-fill button[aria-pressed="true"]{background:#2457c5!important;border-color:#2457c5!important;color:#fff!important}
 html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .qt-fill button:not([aria-pressed="true"]){background:#1c2740!important;border-color:#3b5486!important;color:#dbe6fb!important}
 /* 1D47 · the lorry table: a line for each lorry, a column for each haulier */
-.qs-wrap.lb-on:not(.lb-other) :is(.qs-lorry,.qs-lq,.qs-which){display:none!important}
+.qs-wrap.lb-on:not(.lb-other) :is(.qs-lorry,.qs-lq,.qs-which,.qs-cards){display:none!important}
 .qt-pjq.is-lb{padding:14px 16px 12px}
 .lb-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin:0 0 8px}
 .lb-h>b{font-size:15px}.lb-h>span{font-size:12.5px;color:#5a6780}.lb-h>button{margin-left:auto!important}
@@ -2258,6 +2258,17 @@ html[data-theme="dark"] .lb-t td em{background:#1d4a35;color:#a5e6c4}
 html[data-theme="dark"] .lb .ql-truck{fill:#a9b6cd}html[data-theme="dark"] .lb .ql-truck .bx{fill:#18243d;stroke:#a9b6cd}html[data-theme="dark"] .lb .ql-truck .arm{stroke:#a9b6cd}
 html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .lb-n button{background:#1c2740!important;border-color:#3b5486!important;color:#dbe6fb!important}
 html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body :is(.lb,.lb-f) .lb-a,html[data-theme="dark"] .lb a{color:#9dbdff!important}
+/* 1D48 · the quotations of an export or import job, the same table */
+.qb .lb-ask.qb-ok{color:#17663f}.qb-in{display:inline-block;margin-top:4px;padding:0 7px;border-radius:6px;background:#e6ebf4;color:#5a6780;font-style:normal;font-size:11px;font-weight:600;line-height:1.6}.qb-in.yes{background:#dff3e8;color:#17663f}
+.qb-by{display:inline-flex;gap:6px;margin-left:auto}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .qb-by button{min-height:0!important;padding:3px 10px!important;border:1px solid #b9cdf5!important;border-radius:8px!important;background:#fff!important;color:#24324d!important;box-shadow:none!important;font-size:12px!important;font-weight:600!important;line-height:1.4!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .qb-by button[aria-pressed="true"]{background:#2457c5!important;border-color:#2457c5!important;color:#fff!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .lb.qb .lb-a.qb-more{display:block!important;margin-top:1px!important;font-size:11.5px!important;text-align:left!important}
+.qb .qb-bars{margin:0 0 8px;padding:0;border:0;background:none}
+.qb .lb-t ul{list-style:none;margin:3px 0 0;padding:0;font-size:11.5px;line-height:1.4;color:#46536b}.qb .lb-t li{display:flex;justify-content:space-between;gap:8px;padding:1px 0}.qb .lb-t li>span:first-child{min-width:0;overflow-wrap:anywhere}
+.qb .lqp-loads,.qb .lqp-fxbar{margin:0 0 8px}
+html[data-theme="dark"] .qb .lb-ask.qb-ok{color:#7fd0a5}html[data-theme="dark"] .qb-in{background:#26344f;color:#a9b6cd}html[data-theme="dark"] .qb-in.yes{background:#1d4a35;color:#a5e6c4}html[data-theme="dark"] .qb .lb-t ul{color:#b3c0d6}
+html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .qb-by button:not([aria-pressed="true"]){background:#1c2740!important;border-color:#3b5486!important;color:#dbe6fb!important}
 /* five to nine hauliers: narrower columns, the tick over the name, "Lowest" on a line of its own */
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .lb-dense .lb-t :is(th,td){padding:6px 6px!important}
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .lb-dense .lb-t thead th:first-child{width:150px}

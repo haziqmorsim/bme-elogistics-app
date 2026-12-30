@@ -77,10 +77,13 @@
 
   let warmed = false;   // 1D44: the server loads its readers while the file is still being chosen
   const warmUp = () => { if (warmed || !canEdit()) return; warmed = true; setTimeout(() => api('/api/quote-records/warm').catch(() => {}), 1500); };
+  /** 1D48 (asked): the jobs that took a price of a quotation, with their projects: a quotation of PB0958 used for PB0999 is found under both */
+  const useMark = () => { for (const x of S.list) x.usedFor = (S.used || {})[x.id] || []; };
+  const alsoFor = x => [...new Set((x.usedFor || []).filter(u => u.project && !(window.BMProject ? window.BMProject.same(u.project, x.project) : u.project === x.project)).map(u => pjName(u.project)))];
   async function refresh(quiet) {
     try {
       const a = await api('/api/quote-records'); warmUp();
-      S.places = a.places || {}; S.list = a.records || []; S.loaded = true; S.error = '';
+      S.places = a.places || {}; S.list = a.records || []; S.loaded = true; S.error = ''; useMark(); api('/api/quote-records/used').then(d => { S.used = d.used || {}; useMark(); if (!S.list.some(x => x.usedFor.length) || S.form) return; if (S.cur) render(); else if (S.page === 'loc') localAgain(); }).catch(() => {});
       if (S.lorryN === undefined) { S.lorryN = 0; api('/api/quotation-lorry-quotes').then(d => { S.lorryN = (d.quotes || []).length; if (S.lorryN && !S.form && !S.cur && S.page === 'list') render(); }).catch(() => {}); }
       if (S.cur) S.cur = S.list.find(x => x.id === S.cur.id) || null;
       if (S.want) { const w = S.want; S.want = null; if (!S.form && !S.cur) { showPage(w); return; } }   // 1D20: the page open before F5
@@ -92,7 +95,7 @@
   // 1C69: the search reads routes and dates like the Jobs page — "from subang to sibu", "jan to dec", "last 3 months" …
   const localDay = v => { const s = String(v || ''); if (!/T\d\d:/.test(s)) return s.slice(0, 10); const t = new Date(s); return isNaN(t) ? s.slice(0, 10) : `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };   // 1D21: the day here — the kept time is UTC, so before 8 am it was yesterday
   const recOf = x => ({ origin: x.origin || '', destination: x.destination || '', date: x.quoteDate || x.validFrom || localDay(x.createdAt),
-    text: [x.recordNo, ...(x.formerNumbers || []), x.supplier, x.origin, x.destination, x.project, x.quoteRef, x.mode, x.consignee, x.pol, x.pod, ...loads1(x).map(k => loadName(k, true)), ...(x.lines || []).map(l => l.type)] });
+    text: [x.recordNo, ...(x.formerNumbers || []), x.supplier, x.origin, x.destination, x.project, ...(x.usedFor || []).flatMap(u => [u.project, u.job]), x.quoteRef, x.mode, x.consignee, x.pol, x.pod, ...loads1(x).map(k => loadName(k, true)), ...(x.lines || []).map(l => l.type)] });
   let SSQ = { P: null, back: 0 };
 
   /* ── 1C84 · validity: how long each quote still holds — the tiles, the timeline, the cards and the record use it ── */
@@ -613,7 +616,7 @@
   /* 1D45 (asked) · Local Quotes: every lorry price on a line of its own, found by the project number or the place and the lorry (local_quotes.js) */
   const LQ = () => window.BMLocalQuotes;
   function localPage() {
-    return LQ().page(S, { esc, UI, rm, short, stKey, stWords, supKey, docLink, pjName, loadName: k => loadName(k), tripKey: x => { const p = String(x.project || '').trim(), k = routeKey(x); return p ? 'pj:' + pjKey(x) + '|' + k.slice(k.indexOf('>') + 1) : k; }, canJob: canJob(), scanBtn: scanBtn(), newBtn: canEdit() ? '<button type="button" class="ql-btn" data-qa="new">New quote record</button>' : '' });
+    return LQ().page(S, { esc, UI, rm, short, stKey, stWords, supKey, docLink, pjName, loadName: k => loadName(k), alsoFor, tripKey: x => { const p = String(x.project || '').trim(), k = routeKey(x), F = window.BMQuoteFind; return p ? 'pj:' + pjKey(x) + '|' + (F && F.ours && F.ours(x.origin) ? 'home' : k.slice(0, k.indexOf('>'))) + k.slice(k.indexOf('>')) : k; }, canJob: canJob(), scanBtn: scanBtn(), newBtn: canEdit() ? '<button type="button" class="ql-btn" data-qa="new">New quote record</button>' : '' });
   }
   function openLocal(q) { NAV.open({ p: 'loc' }); S.cur = null; S.ask = null; S.at = 0; if (q !== undefined) S.loc = { q: q || '', size: '', st: 'valid' }; put({ p: 'loc' }); render(); if (window.matchMedia && matchMedia('(pointer:fine)').matches) { const i = host.querySelector('[data-locq]'); if (i) i.focus({ preventScroll: true }); } if (window.BMQuoteFind && !window.BM_PLACES_DATA) window.BMQuoteFind.ready().then(ok => { if (ok && S.page === 'loc' && !S.cur && !S.form && S.loc.q) localAgain(); }); toTop(); }
   /** the list follows what is typed, the cursor stays */
@@ -1057,7 +1060,7 @@
     const fact = (t, v) => v ? `<div><dt>${t}</dt><dd>${v}</dd></div>` : '';
     const ports = x.pol || x.pod ? `${esc(x.pol || '—')} <i aria-hidden="true">→</i> ${esc(x.pod || '—')}` : '';
     const cg = x.cargo || {};
-    return `${back}<div class="qr-dhead"><div class="qr-dtitle"><span class="qr-no">${esc(x.recordNo)}</span><h3>${esc(x.supplier)}</h3><div class="qr-droute"><span>${esc(x.origin)}</span><i aria-hidden="true">→</i><span>${esc(x.destination)}</span>${x.project ? `<em>${esc(x.project)}</em>` : ''}</div></div>
+    return `${back}<div class="qr-dhead"><div class="qr-dtitle"><span class="qr-no">${esc(x.recordNo)}</span><h3>${esc(x.supplier)}</h3><div class="qr-droute"><span>${esc(x.origin)}</span><i aria-hidden="true">→</i><span>${esc(x.destination)}</span>${x.project ? `<em>${esc(x.project)}</em>` : ''}</div>${(x.usedFor || []).length ? `<p class="qr-used">Used in ${esc(x.usedFor.slice(0, 6).map(u => u.job + (u.project ? ` (${pjName(u.project)})` : '')).join(', '))}${x.usedFor.length > 6 ? ` and ${x.usedFor.length - 6} more` : ''}</p>` : ''}</div>
       <div class="qr-dside">${pill(x, true)}<span class="qr-dgo">${docHtml(x)}${canEdit() && askable(x) && window.BMQuoteData ? `<button type="button" class="qr-btn sm" data-qask="${esc(x.id)}" aria-expanded="${S.ask === x.id}">Ask for new rates</button>` : ''}${canJob() && x.state === 'Valid' ? `<button type="button" class="qr-btn sm" data-qjob="${esc(x.id)}" title="Jobs › Start a job, with this route filled in and its quotations to pick from">Start a job</button>` : ''}</span></div></div>
       ${twinHtml(x)}${S.ask === x.id ? askHtml(x) : ''}
       ${recTiles(x)}<div class="qr-dtop"><div id="qrHero">${heroHtml(v, cargo)}</div>${validityHtml(x)}</div>

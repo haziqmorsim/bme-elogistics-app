@@ -75,7 +75,7 @@ const TYPES=[
  ["DOCUMENTATION","Documentation","\\bDOC(?:S|UMENT\\w*)?\\b"],
  ["FORWARDING","Forwarding","\\bFORWARD\\w*\\b|\\bFWDG\\b|\\bFWD\\b"],
  ["AGENCY","Agency / shipping agent","\\bAGENCY\\b|\\bSHIPPING\\s+AGENT\\b|\\bAGENTS?\\s+(?:FEES?|CHARG\\w*)\\b"],
- ["LIFT_ON_OFF","Lift on / lift off","\\bLIFT\\s*-?\\s*(?:ON|OFF)\\b|\\bLOLO\\b|\\bL\\s*/\\s*[OF]\\b|\\bLIFTING\\b"],
+ ["LIFT_ON_OFF","Lift on / lift off","\\bLIFT\\s*-?\\s*(?:ON|OFF)\\b|\\bLOLO\\b|\\bL\\s*/\\s*[OF]\\b|\\bLIFTING\\b(?!\\s+PERMIT)"],
  ["DEPOT_GATE","Depot gate","\\bDEPO[TH]?\\s+GATE\\b|\\bGATE\\s+(?:IN|OUT|CHARG\\w*)\\b|\\bDEPOT\\s+(?:CHARG\\w*|FEES?|HANDLING)\\b|^DEPOT$"],
  ["WAITING","Waiting / standby","\\b(?:LORRY|TRUCK|TRAILER|VEHICLE)\\s+(?:DETENTION|DEMURRAGE|OVERNIGHT|WAITING|STANDBY)\\b|\\b(?:DETENTION|DEMURRAGE|OVERNIGHT|WAITING|STANDBY)\\s+(?:OF\\s+)?(?:THE\\s+)?(?:LORRY|TRUCK|TRAILER|VEHICLE)\\b"],
  ["DETENTION","Detention","\\bDETENTION\\b"],
@@ -109,6 +109,7 @@ const TYPES=[
  ["ADMIN","Administration fee","^\\s*ADMIN\\b\\s*(?:FEES?|CHARG\\w*|COSTS?)?(?=\\s*(?:$|[-:;(@*]|,\\s|/\\s*\\d|\\d|X\\s|PER\\s|SUBJECT\\s|FOR\\s|AT\\s|FROM\\s))"],
  ["OTHER","Other / service charges","^(?:OTHER|MISC\\w*\\.?|SUNDRY|SERVICE)\\s+(?:CHARG\\w*|FEES?|COSTS?|ITEMS?)(?=\\s*(?:$|[-:;(@*]|,\\s|/\\s*\\d|\\d|X\\s|PER\\s|SUBJECT\\s|FOR\\s|AT\\s|FROM\\s))|^\\s*(?:OTHERS|MISC\\.?)\\s*$|\\bMISCELLANEOUS\\b|\\bSUNDRIES\\b"]];
 const SECONDARY=new Set(["DG_SURCHARGE", "OOG"]),NOISE=new Set(["ADMIN", "ALL", "AND", "AT", "BY", "CHARGE", "CHARGER", "CHARGERS", "CHARGES", "CHG", "CHGS", "COST", "COSTS", "FEE", "FEES", "FOR", "IN", "INCLUDED", "MYR", "NOT", "OF", "ON", "ONE", "PER", "PROVIDE", "RM", "SERVICE", "SERVICES", "SUPPLY", "SURCHARGE", "SURCHARGES", "THE", "TRIP", "TRIPS", "USD", "WAY", "WITH"]),SUB=new Set(["ADDITIONAL", "AMEND", "AMENDMENT", "APPLICATION", "CANCELLATION", "CARPENTER", "CERTIFICATE", "CERTIFICATES", "CORRECTION", "COURIER", "DEMOBILIZATION", "EMPTY", "ENDORSEMENT", "EXPRESS", "EXTRA", "HOLIDAY", "MOBILISATION", "MOBILIZATION", "NIGHT", "OVERTIME", "PHARMACY", "REISSUE", "RETURN", "ROUND", "SPECIAL", "SUNDAY", "SURVEYOR", "SWITCH", "UNSTUFF", "UNSTUFFING", "URGENT", "WOODEN"]);
+const TWICE=new Set('EMERGENCY_SURCHARGE LOW_SULPHUR_FUEL LOW_SULPHUR BAF FAF CAF TAF GRI PEAK_SEASON WAR_RISK IMBALANCE ISPS THC CONTAINER_MAINTENANCE VGM EDI AIR_WAYBILL BILL_OF_LADING DELIVERY_ORDER'.split(' '));   // a short name and the same name in full are said once
 const RX=TYPES.map(([k,,p])=>[k,new RegExp(p)]),KEEP_PLACE=new Set(['PACKING','STORAGE','JETTY','CRANE','LIFT_ON_OFF','FORWARDING']);
 const SURCHARGE=new Set('OVERWEIGHT OVERLENGTH HAULAGE_RECOVERY COST_RECOVERY AGENCY_RECOVERY EMERGENCY_SURCHARGE LOW_SULPHUR LOW_SULPHUR_FUEL LOW_SULPHUR_ANY BAF FAF CAF TAF GRI PEAK_SEASON WAR_RISK CONGESTION ISPS IMBALANCE CANAL EMISSION REMOTE_AREA FREIGHT_RATE_SURCHARGE RATE_RESTORATION THC_RATE_INCREASE'.split(' '));
 const strip=(t,set)=>t.replace(new RegExp('^['+set+']+|['+set+']+$','g'),'');
@@ -141,7 +142,9 @@ function find(text){const types=[],has=k=>types.includes(k);let taken=text;
   if(k==='BILL_OF_LADING'&&has('SMK')&&!/BILL\s+OF\s+LADING|B\s*\/\s*L/.test(taken))continue;
   if(k==='CUSTOMS_CLEARANCE'&&has('CUSTOMS_DECLARATION'))continue;
   if(k==='LOW_SULPHUR_ANY'&&(has('LOW_SULPHUR')||has('LOW_SULPHUR_FUEL')))continue;
-  types.push(k);taken=taken.slice(0,m.index)+' '+taken.slice(m.index+m[0].length)}
+  if(k==='LOCAL_CHARGES'&&types.length&&!/\bLOCAL\b/.test(m[0])||k==='AIR_WAYBILL'&&has('FAF'))continue;   // 1D48: "Destination Terminal Handling Charges" is the THC
+  if(k==='DOCUMENTATION'&&/\bCOURIER\s+(?:OF\s+|FOR\s+)?(?:THE\s+)?(?:\w+\s+)?DOC|\bDOC\w*\s+COURIER\b/.test(taken)||k==='DOCUMENTATION'&&has('BILL_OF_LADING')&&/\b(?:B\s*[/-]?\s*L|BILL\s+OF\s+LADING)\s+DOC/.test(text))continue;
+  types.push(k);taken=TWICE.has(k)?taken.replace(new RegExp(rx.source,'g'),' '):taken.slice(0,m.index)+' '+taken.slice(m.index+m[0].length)}
  const drop=k=>{const i=types.indexOf(k);if(i>=0)types.splice(i,1)};
  if(has('TELEX')&&has('BILL_OF_LADING')&&!/[/+,&]\s*\S|\bAND\b/.test(text.replace(/\bB\s*\/\s*L\b/g,'BL')))drop('BILL_OF_LADING');
  if(has('OOG_INSPECTION')&&has('OOG'))drop('OOG');
@@ -180,7 +183,7 @@ function sameFee(a,b){let A=classify(a).types,B=classify(b).types;const fa=class
  if(A.length===1&&B.length===1&&A[0]!==B[0]&&A[0].startsWith('CUSTOMS_')&&B[0].startsWith('CUSTOMS_')&&!/EXAM/.test(A[0]+B[0])&&!(fa.side&&fb.side&&fa.side!==fb.side))return 'related';   // "K2 declaration" · "Customs clearance"
  if(!A.some(k=>B.includes(k)))return '';
  // the two ends of one work are two charges: stuffing and unstuffing, loading and unloading, lift on and lift off
- const pa=std(a),pb=std(b);for(const [x,y] of [[/\bUNSTUFF|\bDEVANN/,/(?<!UN)STUFF|(?<!DE)VANNING|\bLOADING\s+INTO\b/],[/\bUNLOADING\b/,/(?<!UN)\bLOADING\b(?!\s+(?:PORT|POINT))/],[/\bLIFT\s*-?\s*OFF\b/,/\bLIFT\s*-?\s*ON\b/]])
+ const pa=std(a),pb=std(b);for(const [x,y] of [[/\bUNSTUFF|\bDEVANN/,/(?<!UN)STUFF|(?<!DE)VANNING|\bLOADING\s+INTO\b/],[/\bUN-?\s?LOADING\b|\bOFF\s*-?\s*LOAD/,/(?<!UN|UN-|OFF|OFF-|OFF )\bLOADING\b(?!\s+(?:PORT|POINT))/],[/\bLIFT\s*-?\s*OFF\b/,/\bLIFT\s*-?\s*ON\b/]])
   if(x.test(pa)!==x.test(pb)&&y.test(pa)!==y.test(pb)&&x.test(pa)!==y.test(pa))return '';
  if(fa.side&&fb.side&&fa.side!=='BOTH'&&fb.side!=='BOTH'&&fa.side!==fb.side)return '';
  if(fa.dg!==fb.dg&&(A[0]!=='TRANSPORT'||[...A,...B].includes('DG_SURCHARGE')))return 'related';

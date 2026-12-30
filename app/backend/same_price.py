@@ -53,6 +53,20 @@ def _classify(text):
     return fee_map.classify(text)
 
 
+# what is charged beside a trip is told apart only among a haulier's charges: "Bunker adjustment factor" is the BAF, "Fuel surcharge" the FSC, "Demurrage" the "Demmurage"
+_HAULIER = {'', 'TRANSPORT', 'CRANE', 'FORKLIFT', 'WAITING', 'EXTRA_DROP', 'TOLL', 'ESCORT', 'PERMIT', 'LOADING_UNLOADING', 'LASHING', 'SHUNTING', 'ADDITIONAL_JOB', 'OTHER'}
+
+
+def _beside(name):
+    return trip_extra(name) if _classify(name).primary in _HAULIER else ''
+
+
+def one_ride(a, b):
+    """False when one of the two is charged beside a trip ("Extra pick up point") and the other is the trip, or another such charge"""
+    x, y = _classify(a).primary, _classify(b).primary
+    return x == y and x in _TOLD or _beside(a) == _beside(b)
+
+
 @functools.lru_cache(maxsize=60000)
 def _lorry(text):
     import trip_requests
@@ -62,6 +76,9 @@ def _lorry(text):
 @functools.lru_cache(maxsize=60000)
 def _words(text):
     return frozenset(cost_history.fee_words(text))
+
+
+_UNIT_WORD = re.compile(r"\d|CON|CNTR|CTNR|BOX|TEU|FEU|TRIP|TRUCK|LORR|VEH|LOAD|UNIT|\bUNS?\b|\bEA|\bNOS?\b|PCS?\b|PIECE|SETS?\b|LOT|LUMP|\bL\.?S\b|JOB|SHI?P|BILL|B\s*/?\s*L|HBL|MBL|BOL|AWB|DOC|DECL|ENTRY|CONSIGN|D\s*/?\s*O\b|POINT|DROP|CBM|M3|M\u00b3|W\s*/?\s*M|\bRT\b|FRT|REVENUE|KG|KILO|TON|\bMT\b|DAY|HOUR|\bHRS?\b|WEEK|\bWKS?\b|MONTH|NIGHT|SHIFT|PALLET|\bPLTS?\b|PKG|PACK|CARTON|CTNS?\b|CASE|CRATE|DRUM|ROLL|PERSON|\bPAX\b|\bMAN|WORKER|HEAD|SQ|FEET|\bFT\b|KM|LIT|METER|METRE|PERMIT|CERT|SEAL|PAGE|COPY|ITEM|TIME|EACH|PER\b|%|GP|HC|HQ|FR\b|OT\b")
 
 
 def _raw(uom):
@@ -87,7 +104,7 @@ class Ask:
         self.name = str(fee or lorry or '')
         self.lorry = _lorry(lorry) if str(lorry or '').strip() else None
         self.fee = _classify(self.name)
-        self.extra = trip_extra(self.name)
+        self.extra = trip_extra(self.name) if self.lorry else _beside(self.name)
         self.transport = bool(self.lorry) or self.fee.primary == 'TRANSPORT' or bool(self.extra)
         o, d = _named(str(fee or '')) if self.transport else ('', '')                 # "Haulage Subang to Port Klang" in a job by sea: the lorry's own trip
         self.origin, self.dest = o or str(origin or '').strip(), d or str(dest or '').strip()
@@ -96,6 +113,8 @@ class Ask:
         self.box = price_scope.asked_box(equipment, uom, self.name)
         self.equipment, self.band = str(equipment or ''), band
         self.uom = str(uom or '')
+        if _raw(self.uom) and not _UNIT_WORD.search(self.uom.upper()):
+            self.uom = ''                                      # 1D48: a place or a stray word typed as the unit says no unit
         self.unit = '' if not self.uom else trip_unit(uom, (self.lorry or {}).get('container') or self.box) if self.transport else price_scope.unit(uom, self.fee, self.box)
 
         if self.size and self.needs_size():
@@ -182,7 +201,20 @@ def _break(text):
 
 def _extra_of(e, text):
     # a row of the register is written as its route and its delivery orders: only its kind of lorry says that it was a pick up
-    return trip_extra('%s %s' % (e.get('lorryType') or '', text)) if e.get('source') == 'land' else trip_extra(e.get('fee') or text)
+    return trip_extra('%s %s' % (e.get('lorryType') or '', text)) if e.get('source') == 'land' else trip_extra(e.get('fee') or text) if _classify(e.get('fee') or text).primary in _HAULIER else ''
+
+
+# a fee whose kind already says what it is: "Off-loading" is the unloading, "Idling" the waiting, "Chocking" the lashing
+_TOLD = {'LOADING_UNLOADING', 'WAITING', 'LASHING', 'PERMIT', 'ESCORT', 'EXTRA_DROP', 'SHUNTING'}
+_CLEARING = {'CUSTOMS_CLEARANCE', 'CUSTOMS_DECLARATION', 'PERMIT'}
+
+
+def _no_side(f):
+    return fee_map.Fee(f.types, '', *f[2:])
+
+
+def _into_malaysia(ask):
+    return not ask.any_route and price_scope.domestic(ask.dest) is True and price_scope.domestic(ask.origin) is False
 
 
 def _fee(ask, e):
@@ -199,10 +231,13 @@ def _fee(ask, e):
         return 'related' if types - want or _extra_of(e, text) != ask.extra else 'same'
     if ask.fee.types and got.types:
         rel = fee_map.same_fee(ask.fee, got)
+        # 1D48: on the way into Malaysia "Customs clearance" is the import's, as "Import customs clearance" says
+        if rel == 'related' and set(ask.fee.types) == set(got.types) and set(got.types) <= _CLEARING and {ask.fee.side, got.side} == {'', 'DESTINATION'} and _into_malaysia(ask):
+            rel = fee_map.same_fee(_no_side(ask.fee), _no_side(got))
     else:
         a, b = _words(ask.name), _words(text)
         rel = 'same' if a and a == b else ''
-    if rel == 'same' and _extra_of(e, text) != ask.extra:
+    if rel == 'same' and got.primary not in _TOLD and _extra_of(e, text) != ask.extra:
         return 'related'
     return rel
 
@@ -212,6 +247,8 @@ def _named(text):
     """the trip a lorry's fee names itself: ('SUBANG', 'PORT KLANG') of "Haulage Subang to Port Klang", ('', 'Ipoh') of "Lorry 10T to Ipoh"."""
     import quote_loads
     got = _classify(text)
+    if got.origin and got.destination and quote_loads._NOWHERE.match(got.origin.upper()) and quote_loads._NOWHERE.match(got.destination.upper()):
+        return '', ''                                          # "Door to door delivery", "Factory to port": no place at all
     if got.origin and got.destination and not re.search(r'\d|\b(?:FT|FEET|TONS?|BELOW|UNDER|UP)\b', got.origin):
         return got.origin, got.destination
     a = quote_loads.away_of({'type': text, 'rate': 1})
