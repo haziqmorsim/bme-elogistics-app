@@ -357,7 +357,7 @@ html body:is(.bm-request-active,.bm-lorry-active) .rq-switch{border-radius:12px;
 html body:is(.bm-request-active,.bm-lorry-active) .rq-switch button{color:var(--c-ink2);font-weight:600;font-size:14.5px}
 html body:is(.bm-request-active,.bm-lorry-active) .rq-switch button[aria-selected="true"]{background:var(--c-plate);color:var(--c-cobalt);box-shadow:var(--c-sh1)}
 html[data-theme="dark"] body:is(.bm-request-active,.bm-lorry-active) .rq-switch button[aria-selected="true"]{background:var(--c-plate3)}
-@media(max-width:560px){html body:is(.bm-request-active,.bm-lorry-active) .rq-switch{display:flex;flex-wrap:nowrap}html body:is(.bm-request-active,.bm-lorry-active) .rq-switch button{flex:1 1 auto;min-width:0;padding:8px 6px;font-size:13.5px}}
+@media(max-width:560px){html body:is(.bm-request-active,.bm-lorry-active) .rq-switch{display:flex;flex-wrap:nowrap}html body:is(.bm-request-active,.bm-lorry-active) .rq-switch button{flex:1 1 auto;min-width:min-content;padding:8px 6px;font-size:13.5px}}
 :is(.ql,#q#q#q#q#q#q) .qr-rates-t tbody tr:not(.qr-sec) td{background:none!important}
 :is(.ql,#q#q#q#q#q#q) .qr-rates-t tbody tr:not(.qr-sec):hover td{background:var(--c-plate2)!important}
 :is(.ql,#q#q#q#q#q#q) .qr-btn:not(.primary):not(.danger){border:1px solid var(--c-line2);border-radius:var(--c-r2);background:var(--c-plate);color:var(--c-ink2);font-weight:600;opacity:1}

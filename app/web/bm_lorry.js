@@ -18,11 +18,15 @@ const MTR=/(?<![\d.])(\d{1,2}(?:\.\d)?)\s*(?:m|meter|metre|meters|metres)\b(?!\s
 const TN=/(?<![\w.])(\d{1,3}(?:\.\d)?)\s*(?:-\s*)?(?:t|ton|tons|tonne|tonnes|tonner|mt|tan)(?![a-z])/i;
 const CONT=/(?<![\d.])(20|40|45)\s*(?:['’′]|ft\b|feet\b)?\s*-?\s*(gp|dc|dv|hc|hq|rf|reefer|ot|open\s*top|fr|flat\s*rack|iso\s*tank|tank|container|ctnr|cntr|box)\b/i;
 const KINDS=[
- ['hiab',/\b(hiab|lorry\s*(?:with\s*)?crane|crane\s*lorry|boom\s*truck|truck\s*(?:mounted\s*)?crane|self[\s-]*loader)\b/i,'lorry crane (HIAB)'],
+ ['hiab',/\b(hiab|lorry\s*(?:with\s*)?crane|crane\s*lorry|boom\s*truck|truck\s*(?:mounted\s*)?crane|with\s*crane)\b/i,'lorry crane (HIAB)'],
  ['crane',/\b(mobile\s*crane|crawler\s*crane|rough\s*terrain\s*crane|all\s*terrain\s*crane|tower\s*crane|crane)\b/i,'crane'],
  ['forklift',/\bfork\s*-?\s*lift(?:er)?\b|\bforklift\b/i,'forklift'],
  ['lowloader',/\blow(?:er)?\s*-?\s*(?:loader|bed(?:d?er)?|boy)s?\b|\blo\s*-\s*(?:loader|bed)\b|\bl\s*\/\s*loader\b|\bLL\b|\bmulti[\s-]*axle\b|\bmodular\s*trailer\b/i,'low loader'],
  ['container',/\bcontainers?\b|\bctnrs?\b|\bcntrs?\b|\bskeletal\b|\bskele\b/i,'container'],
+ ['selfloader',/\bself\s*-?\s*loaders?\b|\btilt\s*-?\s*(?:tray|bed)s?\b|\bcar\s*carriers?\b/i,'self loader'],
+ ['sideloader',/\bside\s*-?\s*(?:loader|lifter)s?\b/i,'side loader'],
+ ['stepdeck',/\b(?:step|drop)\s*-?\s*decks?\b/i,'step deck trailer'],
+ ['tanker',/\btanker\s*(?:lorry|truck)\b|\btank\s*(?:lorry|truck)\b/i,'tanker lorry'],
  ['boxvan',/\bbox\s*-?\s*van\b|\bpanel\s*van\b|\bclosed\s*(?:van|lorry|truck|body)\b/i,'box van'],
  ['curtain',/\bcurtain\s*-?\s*sider?\b/i,'curtain sider'],
  ['tipper',/\btipper\b|\bdump\s*truck\b/i,'tipper'],

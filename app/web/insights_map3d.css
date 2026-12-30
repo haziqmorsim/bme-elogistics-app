@@ -262,7 +262,7 @@ html[data-theme="light"] .bmm-unit-kpi{color:#293751}
 html[data-theme="light"] .bmm-unit-kpi b{color:#a15c07}
 
 /* V164F — LAYERS panel folds away and opens again */
-.bmm-lyr-t{all:unset;display:flex!important;align-items:center;gap:6px;cursor:pointer;min-height:18px}
+.bmm-lyr-t{all:unset;display:flex!important;align-items:center;gap:6px;cursor:pointer;min-height:18px;white-space:nowrap}@media(max-width:560px){.bmm-lyr-t{gap:3px}}
 .bmm-lyr-t:focus-visible{outline:2px solid #c1d6fb;outline-offset:3px;border-radius:4px}
 .bmm-lyr-t em{font-style:normal;font-size:10.5px;color:#c1d6fb}
 .bmm-lyr-ch{margin-left:auto;font-style:normal;font-size:11px;color:#b5c9ef;transition:transform .18s}

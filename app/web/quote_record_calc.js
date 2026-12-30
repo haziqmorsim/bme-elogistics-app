@@ -407,12 +407,14 @@
   /** the classes of lorry that one paper prices with two bodies: Map class -> the body that stands for the plain lorry ("40ft": the trailer without a word, else the flatbed) */
   function softPairs(papers) {
     const out = new Map(); for (const L of papers) { const B = new Map(); for (const l of L || []) { if (!l || l.cond && l.cond !== 'tba' || !(n(l.rate) > 0 || l.cond === 'tba')) continue; const v = vehicleOf({ ...l, cond: '' }, 'LORRY'); if (!v || ODD.test(v) || / x /.test(v)) continue; const c = lorryOf(l.type) || lorryOf(l.section) || v; if (!B.has(c)) B.set(c, new Set()); B.get(c).add(softOf(l.type) || softOf(l.section)); }
-      for (const [c, S] of B) if (S.size > 1 && !out.has(c)) out.set(c, S.has('') ? '' : S.has('flatbed') ? 'flatbed' : [...S][0]); }
+      for (const [c, S] of B) if (S.size > 1 && (!out.has(c) || S.has(''))) out.set(c, S.has('') ? '' : S.has('flatbed') ? 'flatbed' : [...S][0]); }
     return out;
   }
   /** 1D53: a price whose words are a vehicle and no size ("Trailer", "Van", "Lorry") beside the price of another vehicle on the same paper: one to choose from, never added up with it.
    *  -> Map line -> 'trailer', 'lorry', 'van' ... */
   const PLAIN_WORD = /\b(?:lorr(?:y|ies)|lori|trucks?|trailers?|transport(?:ation)?|trucking|charges?|rates?|prices?|per|trips?|by|using|one\s*way|deliver(?:y|ies))\b/gi, BARE = /^LORRY (?:lorry|trailer)$/;
+  /** the words are the vehicle and nothing else: "Low loader", not "Low loader permit" */
+  const onlyCar = l => { const t = String(l.type || ''), h = [...HARD, ...SOFT].find(x => x[1].test(t)); return !(h ? t.replace(h[1], ' ') : t).replace(FEET, ' ').replace(TONS, ' ').replace(PLAIN_WORD, ' ').replace(/[\s\W]+/g, ''); };
   function bareIn(lines) {
     const out = new Map(), P = (lines || []).filter(l => l && (!l.cond || l.cond === 'tba') && (n(l.rate) > 0 || l.cond === 'tba')); if (P.length < 2 || P.some(l => /\bprime\s*-?\s*mover/i.test(String(l.type || '')))) return out;
     const cars = [], cand = []; for (const l of P) { if (vehicleOf({ ...l, cond: '' }, 'LORRY')) { cars.push(l); continue; } const t = String(l.type || ''), b = softOf(t), at = b && SOFT.find(x => x[0] === b), k = b || (/\btrailers?\b/i.test(t) ? 'trailer' : /\blorr(?:y|ies)\b|\blori\b|\btrucks?\b/i.test(t) ? 'lorry' : ''); if (k && !(at ? t.replace(at[1], ' ') : t).replace(PLAIN_WORD, ' ').replace(/[\s\W]+/g, '')) cand.push([l, k]); }
@@ -431,14 +433,16 @@
   function sizesIn(rec, lines) {
     const L = lines || (rec && rec.lines) || [], v = vehiclesIn({ lines: L }, 'LORRY'), b = vehiclesIn({ lines: L }, 'BARGE'), all = rec ? loads(rec) : [], out = new Map();
     for (const l of L) { const box = sizesOf(l, all).filter(isBoxLoad), said = `${l.type || ''} ${l.section || ''}`, road = ROAD.test(said) && !(hardOf(said) === 'side loader' && all.some(isBoxLoad)); out.set(l, box.length === 1 && !road ? box[0] : v.get(l) ? 'LORRY ' + v.get(l) : b.get(l) ? 'BARGE ' + b.get(l) : box.length === 1 ? box[0] : ''); }
-    return oneSize(out);
+    return oneSize(out, l => 0);
   }
   /** "Low loader" beside one "Low loader 45ft" is that one */
-  function oneSize(M) { for (const w of Object.keys(KIND_NAME)) { const S = [...new Set(M.values())].filter(k => k.startsWith('LORRY ') && k.endsWith(' ' + w) && k !== 'LORRY ' + w); if (S.length === 1) for (const [l, k] of M) if (k === 'LORRY ' + w) M.set(l, S[0]); } return M; }
+  function oneSize(M, of) { const says = l => !l.cond && n(l.rate) > 0 && onlyCar(l); for (const w of Object.keys(KIND_NAME)) { const S = [...new Set(M.values())].filter(k => k.startsWith('LORRY ') && k.endsWith(' ' + w) && k !== 'LORRY ' + w); if (S.length !== 1) continue; const own = new Set([...M].filter(([l, k]) => k === S[0] && says(l)).map(([l]) => of(l))); for (const [l, k] of M) if (k === 'LORRY ' + w && !(says(l) && own.has(of(l)))) M.set(l, S[0]); } return M; }
   const REST = 'other fees', rowName = (kind, size, split, X) => { const n = (BUCKETS.find(b => b[0] === kind) || ['', kind])[1]; return !split ? n : `${n}, ${size ? sizeName(size, X) : REST}`; };
   /** the rows of a job that has one for each kind of fee. L: [{rec, lines}] of its suppliers -> {of: Map line -> row id, rows: [{id, kind, size, split, label}], split, both: Sets of kinds}.
    *  A kind is one row, unless its fees are for two sizes: then a row for each size, and one for the fees that name none. both: one quotation has two sizes of it (the job needs
    *  both); else each supplier has its own lorry */
+  /** its words are a vehicle ("Lorry", "Curtain sider"): not the low loader another haulier names */
+  const named = l => { const t = String(l.type || ''); return !!(softOf(t) || hardOf(t)) || /\b(?:lorr(?:y|ies)|lori|trucks?|trailers?)\b/i.test(t); };
   const ride = l => { const F = root.BMFeeTypes; return !!(F && F.classify(l.type).types.join() === 'TRANSPORT' && !/\b(?:extra|additional|add(?:ed)?|toll|escort|waiting|detention|surcharge|return|empty)\b/i.test(String(l.type || ''))); };
   function kindRows(L) {
     const X0 = new Map(), pair = L.some(({ lines }) => lowPair(lines)), soft = softPairs(L.map(x => x.lines));
@@ -446,13 +450,13 @@
     for (const [n, { rec, lines }] of L.entries()) { const S = sizesIn(rec, lines); for (const l of lines) { let z = S.get(l); if (pair && /low loader$/.test(z) && isBed(l)) z = z.replace(/low loader$/, 'lowbed'); if (/^LORRY \S/.test(z)) z = 'LORRY ' + withBody(z.slice(6), l, soft); X0.set(l, factsOf([l.type, factsOf(l.type).f || factsOf(l.type).t ? '' : l.section].filter(Boolean).join(' '))); const k = bucketOf(l, rec); M.set(l, { n, k, s: z && (k === 'haul' || isBoxLoad(z) || k === 'freight' && /^BARGE/.test(z)) ? z : '' }); } }
     for (const k of new Set([...M.values()].map(x => x.k))) {
       const X = [...M].filter(([, x]) => x.k === k), sets = () => { const T = []; for (const [, x] of X) if (x.s) (T[x.n] = T[x.n] || new Set()).add(x.s); return T.filter(Boolean); };
-      const sized = oneSize(new Map(X.map(([l, x]) => [l, x.s]))); for (const [l, x] of X) x.s = sized.get(l);
+      const sized = oneSize(new Map(X.map(([l, x]) => [l, x.s])), l => M.get(l).n); for (const [l, x] of X) x.s = sized.get(l);
       // "THC 40'" of one paper is the "THC 40HC" of another, and the 40ft lorry the haulage of the 40HC, as long as no paper has a price for each
       const join = (a, b) => { const T = sets(); if (T.some(t => t.has(a)) && T.some(t => t.has(b)) && !T.some(t => t.has(a) && t.has(b))) for (const [, x] of X) if (x.s === a) x.s = b; };
       join('40FT', '40HC'); if (k === 'haul') { join('LORRY 40ft', '40HC'); join('LORRY 40ft', '40FT'); }
       { const I = X.filter(([, x]) => /^LORRY \S/.test(x.s)).map(([l, x]) => ({ l, n: x.n, k: x.s, x: X0.get(l) })), O = oneSet(I); for (const i of I) M.get(i.l).s = O.get(i); }
       // "Haulage to port" of a supplier that names no lorry stands with the only lorry (or container) the others name
-      if (k === 'haul') for (const n of new Set(X.map(([, x]) => x.n))) { const own = X.filter(([, x]) => x.n === n), all = [...new Set(X.map(([, x]) => x.s).filter(Boolean))], one = all.filter(s => !ODD.test(s) && !BARE.test(s)), box = all.filter(isBoxLoad), to = box.length === 1 ? box[0] : one.length === 1 ? one[0] : all.length === 1 ? all[0] : ''; if (to && !own.some(([, x]) => x.s === to)) for (const [l, x] of own) if (!x.s && ride(l) || BARE.test(x.s) && !BARE.test(to)) x.s = to; }
+      if (k === 'haul') for (const n of new Set(X.map(([, x]) => x.n))) { const own = X.filter(([, x]) => x.n === n), all = [...new Set(X.map(([, x]) => x.s).filter(Boolean))], one = all.filter(s => !ODD.test(s) && !BARE.test(s)), box = all.filter(isBoxLoad), to = box.length === 1 ? box[0] : one.length === 1 ? one[0] : all.length === 1 ? all[0] : ''; if (to && !own.some(([, x]) => x.s === to)) for (const [l, x] of own) if (!(ODD.test(to) && named(l)) && (!x.s && ride(l) || BARE.test(x.s) && !BARE.test(to))) x.s = to; }
       const T = sets(); if (new Set(T.flatMap(t => [...t])).size > 1) split.add(k); if (T.some(t => t.size > 1)) both.add(k);
     }
     for (const [l, { k, s }] of M) { const z = split.has(k) ? s : '', id = 'K:' + k + (split.has(k) ? '|' + z : ''); of.set(l, id); if (!rows.has(id)) rows.set(id, { id, kind: k, size: z, split: split.has(k), label: rowName(k, z, split.has(k), z && [...M].filter(([, y]) => y.k === k && y.s === z).map(([q]) => X0.get(q))) }); }
@@ -475,7 +479,7 @@
     const O = oneSet(I), of = new Map(I.map(i => [i.n + '|' + i.own, O.get(i)])), all = own.map((L, n) => [...new Set(L.map(k => { const to = of.get(n + '|' + k) || k; if (to !== k) keptFor(recs[n]).alias.set(to, k); return to; }))]);
     const sized = {}; for (const k of all.flat()) if (VEHICLE.test(k) && !noSize(k)) (sized[loadFam(k)] = sized[loadFam(k)] || new Set()).add(k);
     const only = f => { const S = [...(sized[f] || [])], P = S.filter(k => !ODD.test(k)); return P.length === 1 ? P[0] : S.length === 1 ? S[0] : f; };
-    return all.map((L, i) => L.map(k => { if (!noSize(k)) return k; const to = only(loadFam(k)); if (to === loadFam(k) || L.includes(to) || BARE.test(k) && ODD.test(to)) return k; if (BARE.test(k)) keptFor(recs[i]).alias.set(to, k); return to; }));
+    return all.map((L, i) => L.map(k => { if (!noSize(k)) return k; const to = only(loadFam(k)); if (to === loadFam(k) || L.includes(to) || BARE.test(k) && (ODD.test(to) || L.filter(x => BARE.test(x)).length > 1)) return k; if (BARE.test(k)) keptFor(recs[i]).alias.set(to, k); return to; }));
   }
   /** its own name for a load of the route ("LORRY 20ft" for "LORRY 40T", 20ft 40T); '' when it has no price for it */
   const ownLoad = (rec, k) => { if (!rec) return ''; const all = loads(rec); return all.includes(k) ? k : keptFor(rec).alias.get(k) || (all.length === 1 && noSize(all[0]) && loadFam(k) === loadFam(all[0]) ? all[0] : ''); };
@@ -619,6 +623,6 @@
   }
   /** the quotation whose From and To say the most: the name the trip goes by */
   const fullest = rows => rows.slice().sort((a, b) => !!b.destinationGeo + !!b.originGeo - !!a.destinationGeo - !!a.originGeo || /,/.test(b.destination) + /,/.test(b.origin) - /,/.test(a.destination) - /,/.test(a.origin) || String(b.origin + b.destination).length - String(a.origin + a.destination).length)[0];
-  root.BMQuoteCalc = { factsOf, lorryWords, hardOf, softOf, bodyOf, bareIn, BARE, HARD, SOFT, softPairs, withBody, KIND_NAME, ODD, LOWS, oneLorry, oneSet, sizeName, fitSize, ownLoad, sizesIn, kindRows, lackingRows, kindOfRow, rowName, LORRY_SIZE, isBed, lowPair, awayOf, trips, sameTrip, tripGroups, fullest, sstRate, airKg, noFx, forCargo, withFx, qty, perBox, amount, estimate, sections, unitWord, condWord, cargoOf, bucketOf, lorryClass, lorryOf, sameLorry, includedKinds, gaps, pctOn, BUCKETS, KINDS, UNIT_WORD, UNIT_HINT, COND_WORD, kindOf, LOADS, loads, forLoad, shippedLoads, quotedLoad, routeLoads, sameLoad, loadName, loadFam, loadOrder, isBoxLoad, boxes, boxesOf, vehicleOf, sameSize, feeName, unitOf, sizesOf, extras, together, linesFor };
+  root.BMQuoteCalc = { factsOf, lorryWords, hardOf, softOf, bodyOf, bareIn, BARE, named, onlyCar, HARD, SOFT, softPairs, withBody, KIND_NAME, ODD, LOWS, oneLorry, oneSet, sizeName, fitSize, ownLoad, sizesIn, kindRows, lackingRows, kindOfRow, rowName, LORRY_SIZE, isBed, lowPair, awayOf, trips, sameTrip, tripGroups, fullest, sstRate, airKg, noFx, forCargo, withFx, qty, perBox, amount, estimate, sections, unitWord, condWord, cargoOf, bucketOf, lorryClass, lorryOf, sameLorry, includedKinds, gaps, pctOn, BUCKETS, KINDS, UNIT_WORD, UNIT_HINT, COND_WORD, kindOf, LOADS, loads, forLoad, shippedLoads, quotedLoad, routeLoads, sameLoad, loadName, loadFam, loadOrder, isBoxLoad, boxes, boxesOf, vehicleOf, sameSize, feeName, unitOf, sizesOf, extras, together, linesFor };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.BMQuoteCalc;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -41,15 +41,20 @@
     // a haulier of this project (or this place) with a price for a lowbed and another for a low loader: they are two lorries there, for every haulier
     const pair = new Set(all.filter(w => Q.lowPair(w.r.lines)).map(job));
     if (pair.size) for (const w of all) if (w.kind === 'low' && pair.has(job(w)) && Q.isBed(w.l)) w.load = w.load.replace(/low loader$/, 'lowbed');
+    // one haulier has two prices for a class ("20T 40ft" and "40ft"): the others stand with the one written as theirs
+    for (const W of near.values()) { const two = new Set(W.filter(w => w.split).map(w => w.load)); if (two.size) for (const w of W) if (!w.split && w.load && !w.kind && !/ x /.test(w.load)) { const k = 'LORRY ' + [w.t ? w.t + 'T' : '', w.f ? w.f + 'ft' : '', w.bodied ? w.load.replace(/^.*(?:T|ft) /, '') : ''].filter(Boolean).join(' '); if (two.has(k) && !W.some(o => o !== w && o.r.id === w.r.id && o.load === k)) w.load = k; } }
     // 1D52 (asked): "20ft 40T" of one haulier and "20ft" of another are one lorry, one line; a price that names no lorry stands with the only lorry the others name
     if (Q.oneSet) { const G = new Map(); for (const w of all) { const k = job(w); if (!G.has(k)) G.set(k, []); G.get(k).push(w); }
       for (const W of G.values()) {
         const I = W.filter(w => w.load).map(w => ({ w, n: w.r.id, k: w.load, x: { f: w.f, t: w.t, kind: w.kind || (w.bodied ? w.load.replace(/^.*(?:T|ft) /, '') : ''), n: / x /.test(w.load) ? +w.load.slice(6, 7) || 1 : 1 } })), O = Q.oneSet(I); for (const i of I) i.w.load = O.get(i);
         const names = [...new Set(W.map(w => w.load).filter(Boolean))], plain = names.filter(k => !Q.ODD.test(k) && !Q.BARE.test(k)), to = plain.length === 1 ? plain[0] : names.length === 1 ? names[0] : '';
-        if (to) for (const w of W) if ((!w.load || Q.BARE.test(w.load) && !Q.ODD.test(to) && !Q.BARE.test(to)) && !W.some(o => o.r.id === w.r.id && o.load === to)) w.load = to;
+        if (to) for (const w of W) if ((!w.load && !(Q.ODD.test(to) && Q.named(w.l)) || Q.BARE.test(w.load) && !Q.ODD.test(to) && !Q.BARE.test(to)) && !W.some(o => o.r.id === w.r.id && o.load === to)) w.load = to;
       } }
     // a low loader whose length one haulier leaves out goes with the only length the others write
-    for (const k of ['low loader', 'lowbed']) { const low = new Set(all.filter(w => w.load.endsWith('ft ' + k)).map(w => w.load)); if (low.size === 1) for (const w of all) if (w.load === 'LORRY ' + k) w.load = [...low][0]; }
+    for (const k of ['low loader', 'lowbed']) { const low = new Set(all.filter(w => w.load.endsWith('ft ' + k)).map(w => w.load)); if (low.size === 1) for (const w of all) if (w.load === 'LORRY ' + k && !(Q.onlyCar(w.l) && all.some(o => o.r.id === w.r.id && o.load === [...low][0]))) w.load = [...low][0]; }
+    // 1D53: "3T 14ft" of a haulier with two prices for a 3T and the 3T of the others go by one name: one line, unless one haulier has a price in both
+    const jobs = new Map(); for (const w of all) if (w.load) { const k = job(w); if (!jobs.has(k)) jobs.set(k, new Map()); const m = jobs.get(k); if (!m.has(w.load)) m.set(w.load, []); m.get(w.load).push(w); }
+    for (const m of jobs.values()) { const T = new Map(); for (const [k, W] of m) { const t = title(W[0], W), o = T.get(t); if (!o) { T.set(t, [k, W]); continue; } if (W.some(w => o[1].some(x => x.r.id === w.r.id))) { for (const w of [...o[1], ...W]) w.split = true; continue; } const to = Q.LORRY_SIZE[k] ? k : o[0]; for (const w of [...o[1], ...W]) w.load = to; T.set(t, [to, [...o[1], ...W]]); } }
     return all;
   }
   /** the lorry the other lines or the cargo of the paper name, when it is one */
@@ -62,7 +67,7 @@
   function classed(L) {
     const Q = C(), n = new Map(); for (const w of L) { const c = w.load && !w.kind && !/ x /.test(w.load) && Q.lorryClass ? 'LORRY ' + Q.lorryClass(w.f, w.t) : w.load; w.cls = c === 'LORRY ' ? w.load : c; const k = w.r.id + '|' + w.cls; if (!n.has(k)) n.set(k, new Set()); n.get(k).add([w.f, w.t].join()); }
     for (const w of L) if (w.cls && n.get(w.r.id + '|' + w.cls).size > 1) w.split = true;
-    for (const w of L) w.load = !w.split ? w.cls : 'LORRY ' + [w.t ? w.t + 'T' : '', w.f ? w.f + 'ft' : ''].filter(Boolean).join(' '); return L;
+    for (const w of L) { const k = Q.ODD.exec(w.cls || ''); w.load = !w.split ? w.cls : 'LORRY ' + [/ x /.test(w.cls) ? w.cls.slice(6, 9).trim() : '', w.t ? w.t + 'T' : '', w.f ? w.f + 'ft' : '', k ? k[1] : ''].filter(Boolean).join(' '); } return L;
   }
 
   /* ── what is typed ── */

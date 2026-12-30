@@ -1089,8 +1089,8 @@
       <div class="qr-hside">${e.noFx.length ? `<span class="qr-hck bad">${canEdit() ? 'Click Edit and type the exchange rate:' : 'Not typed yet:'} ${esc(BMCur.ask(e.noFx[0]))}</span>` : ck}</div></div>`;
   }
   /** the size a fee of a quotation is for, in words: "20ft, 40HC"; "Lorry 10T" when the quotation is by road; '' when it says none */
-  const sizeWord = (l, x) => { const c = C(); if (!c || !c.boxesOf) return ''; const b = c.boxesOf(l); if (b.length) return b.map(k => loadName(k === '40' || k === '40GP' ? '40FT' : k)).join(', ');
-    const f = famOf(loads1(x)[0]), v = isVehicle(f) && (f === 'LORRY' && c.lorryOf ? c.lorryOf(l.type) || c.lorryOf(l.section) : c.vehicleOf(l, f)); return v ? loadName(f + ' ' + v) : ''; };
+  const sizeWord = (l, x) => { const c = C(); if (!c || !c.boxesOf) return ''; const f = famOf(loads1(x)[0]), v = isVehicle(f) && (f === 'LORRY' && c.lorryOf ? c.lorryOf(l.type) || c.lorryOf(l.section) : c.vehicleOf(l, f)); if (v) return loadName(f + ' ' + v);      // 1D53: "40ft side loader" of a haulier is a lorry, not a 40ft container
+    return c.boxesOf(l).map(k => loadName(k === '40' || k === '40GP' ? '40FT' : k)).join(', '); };
   /** 1D19 · the message that asks the supplier for new rates: written from the quotation, changed as you like, sent from
    *  WhatsApp or your own mail program (nothing is sent from here) */
   function askWords(x) {

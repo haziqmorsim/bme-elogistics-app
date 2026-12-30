@@ -32,6 +32,13 @@ eq(Q.loads(rec('A', L('Van', 300), L('Lorry 10T', 800))).length, 2, 'a van witho
 { const f = { ...rec('A', L('Haulage 40HC', 700), L('Side loader 40HC', 900, { alt: true })), mode: 'FCL', lines: [L('Ocean freight 40HC', 2000, { uom: 'CONT' }), L('Haulage 40HC', 700), L('Side loader 40HC', 900, { alt: true })] }; eq(Q.loads(f), ['40HC'], 'a side loader of a container stays with the container'); }
 eq(LQ.title(LQ.rows([rec('A', L('Lorry 10T 24ft', 1), L('10T lorry', 2))], () => 'valid')[0]).split('10T').length, 2, 'the size is written once');
 
+// ── one haulier with two prices for a class, words without a size ──
+const lq = (...R) => { const m = new Map(); for (const w of LQ.rows(R, () => 'valid')) { if (!m.has(w.load)) m.set(w.load, []); m.get(w.load).push(w); } return [...m.values()].map(L => LQ.title(L[0], L) + ': ' + L.map(w => w.x.supplier + ' ' + w.l.type).join(', ')).sort(); };
+eq(lq(rec('A', L('Low loader 40ft', 1), L('Low loader 30T 40ft', 2), L('40ft trailer', 3))), ['20T 40ft: A 40ft trailer', 'Low loader 30T 40ft: A Low loader 30T 40ft', 'Low loader 40ft: A Low loader 40ft'], 'two low loaders of one paper stay low loaders');
+eq(lq(rec('A', L('Curtain sider', 1)), rec('B', L('Tipper 20ft', 2))).length, 2, 'a curtain sider without a size is not the tipper of another haulier');
+eq(lq(rec('A', L('20T 40ft lorry', 1), L('40ft van', 2)), rec('B', L('Lorry 20T 40ft', 3))).filter(x => /A 20T 40ft lorry, B Lorry 20T 40ft/.test(x)).length, 1, 'the one written the same way');
+eq(rowsOf(rec('A', L('Low loader', 3000), L('Low loader 45ft', 3500))).length, 2, 'a low loader with and one without a size on one paper: two prices'); eq(rowsOf(rec('A', L('Low loader 45ft', 3500), L('Low loader escort', 200))), ['D: 3500+200'], 'its permit goes with it');
+
 // ── the words it is found by ──
 ok(/20T 40ft/.test(Q.lorryWords(L('Lorry 40 ft, below 22T', 1))), '40 ft, below 22T is a 20T'); ok(/lowbed/.test(Q.lorryWords(L('Low boy 45ft', 1))), 'a low boy is a lowbed'); eq(Q.lorryWords(L('Additional drop, lorry below 10T', 1, { cond: 'if' })), '', 'an extra is not looked for');
 { const P = LQ.read('PB0958 side loader 40ft'); eq([P.kind, P.f, P.words], ['side loader', 40, ['pb0958']], 'typed'); const R = LQ.rows([rec('A', L('Side loader 40ft', 9), L('40ft trailer', 8))], () => 'valid'); eq(LQ.find(R, 'PB0958 side loader').rows.map(w => w.rate), [9], 'found'); eq(LQ.read('kulim lowbed').kind, 'low', 'lowbed'); }

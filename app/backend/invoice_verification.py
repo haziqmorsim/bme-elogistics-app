@@ -192,6 +192,10 @@ def _match_score(a,b):
     # is the telex fee, not the B/L fee; "Haulage recovery" is a surcharge, not the haulage; LSS and LSF are two
     # charges); two names of one fee always can ("Billing of landing fee" = "BL fee", "Delivery charges" = "Haulage",
     # "Overlength" = "Over length surcharge"); a separately billed part of a fee ("B/L amendment") is only a candidate.
+    one=lorry_score(a,b)
+    if one is not None:
+        if not one:return 0
+        if not re.search(r'\b(?:TO|FROM|KE|DARI)\b|\u2192|->|[A-Z]{3}\s+-\s+[A-Z]{3}',a+' | '+b,re.I) and canonical_fee(a)!=canonical_fee(b):return one
     import fee_map
     try:
         ma,mb=fee_map.classify(a),fee_map.classify(b)
@@ -459,6 +463,25 @@ def amount_match_allowed(line,q):
     return True
 
 
+_NOT_THE_LORRY=re.compile(r'\b(?:EXTRA|ADDITIONAL|WAITING|OVER\s*-?NIGHT|DETENTION|DEMURRAGE|TOLL|RETURN|SURCHARGE|EMPTY|FUEL|PERMIT|ESCORT|(?:UN)?LOADING|LABOU?R|DROP|PICK|STAND\s*-?BY|CANCEL\w*|CONTAINERS?|HIRE|RENTAL|HAULAGE|FREIGHT|FORK\s*-?LIFT)\b|(?:20|40|45)\s*[\'\u2019]?\s*(?:GP|HC|HQ|DC|DV|OT|FR|RF)\b',re.I)
+
+@functools.lru_cache(maxsize=20000)
+def _lorry(text):
+    """1D53 (asked): the lorry a fee is, when the lorry is all it names: (feet, tonnes, its kind, how many), its body; None for any other fee."""
+    import quote_loads
+    if _NOT_THE_LORRY.search(text) or not quote_loads.vehicle_of({'type':text,'uom':'TRIP'}):return None
+    return quote_loads.facts_of(text),quote_loads.soft_of(text)
+
+def lorry_score(a,b):
+    """Two fees that are a lorry each: 0 when they are two lorries ("Tipper 10T", "Lorry 10T"), high when it is one lorry in other words ("40 ft lorry, below 22T", "Lorry 20T
+    40ft"; "Low boy 45ft", "Low loader 45ft"); None when one of them is another fee."""
+    import quote_loads
+    x,y=_lorry(str(a or '')),_lorry(str(b or ''))
+    if not x or not y:return None
+    f,g=x[0],y[0]
+    if not quote_loads.one_lorry(f,g) or not f[2] and not (f[0] and g[0] or f[1] and g[1]):return 0     # only tonnes against only feet: nothing on the invoice says it
+    return .98 if x[1]==y[1] else .86 if not x[1] or not y[1] else .8
+
 def equipment_spec(value):
     """Distinguish rated tonnage, foot length and container equipment; never conflate T and FT."""
     return list(_equipment_spec(str(value or '')))
@@ -474,6 +497,8 @@ def _sizes(value):
 def equipment_conflict(a,b):
     """Two texts name another lorry or container. What only one of them says is no contradiction: "20 ton trailer" is the
     quoted "20T 40ft"; "Haulage 40'" may be the quoted 40HC — but 20' is never 40', 10T never 20T, a 40GP never a 40HC."""
+    same=lorry_score(a,b)
+    if same is not None:return not same
     a,b=_sizes(str(a or '')),_sizes(str(b or ''))
     both=[(x,y) for x,y in zip(a,b) if x and y]
     return any(x!=y for x,y in both) or not both and any(a) and any(b)     # "20T" against "40ft": nothing says they are the same

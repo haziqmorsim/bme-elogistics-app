@@ -73,5 +73,19 @@ for x, (lines, loads) in zip(P, J):
     check('same vehicle: ' + name, [[QL.vehicle_of(l), K.kind(l, x), QL.hard_of(l['type']), QL.soft_of(l['type'])] for l in x['lines']] == lines, lines)
     mine = sorted('+'.join(l['type'] for l in QL.for_load(x, k)['lines']) for k in QL.loads(x))
     check('same loads: ' + name, mine == loads, (mine, loads))
+# an invoice against the job, and the earlier prices of a fee: the same lorry in other words is found, another lorry never is
+import itertools  # noqa: E402
+import invoice_verification as V  # noqa: E402
+import same_price as SP  # noqa: E402
+
+G = {'10T': ['Lorry 10T 24ft', '10T lorry', '24 ft lorry, below 10T'], '40ft': ['Lorry 20T 40ft', '40ft trailer', '40 ft lorry, below 22T'], 'low 45': ['Low loader 45ft', 'Low boy 45ft', 'Lowbed 45ft', 'L/loader 45ft', 'Lo-loader 45ft'],
+     'low 40': ['Low loader 40ft', 'Low boy 40ft'], 'tipper': ['Tipper 10T', '10 ton tipper', 'Dump truck 10T'], 'side': ['Side loader 40ft', '40ft sideloader'], 'self': ['Self loader 10T', 'Self-loader lorry 10T'],
+     'crane': ['HIAB 10T', 'Lorry 10T with crane', 'Lorry crane 10T'], '1T': ['Lorry 1T 10ft', '1 ton lorry'], 'step': ['Step deck 40ft']}
+for (g, X), (h, Y) in itertools.product(G.items(), G.items()):
+    for a, b in itertools.product(X, Y):
+        check(f'invoice: {a} / {b}', (V.match_score(a, b) >= .7) == (g == h), V.match_score(a, b))
+        old = dict(id=1, source='journey', fee=b, feeText=b, origin='Boilermech, Subang', dest='Taiping, Perak', uom='TRIP', qty=1, unitRate=100, net=100, supplier='X', date='2026-11-10', equipment=[])
+        check(f'earlier price: {a} / {b}', (SP.why_not(SP.Ask(a, 'Boilermech, Subang', 'Taiping, Perak', '', 'TRIP'), old) == '') == (g == h))
+check('a fee that only names a lorry is no lorry', V.lorry_score('Waiting time, lorry 10T', 'Lorry 10T') is None and V.lorry_score('Haulage 40HC', 'Lorry 20T 40ft') is None)
 print(f'test_v1d53: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

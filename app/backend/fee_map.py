@@ -130,8 +130,8 @@ TYPES = (
      r'|(?<!ROAD )(?<!LAND )(?<!INLAND )(?<!AIR )\bFREIGHT\b(?!\s+(?:COLLECT|PREPAID|FORWARD|RATE\s+(?:SURCHARGE|INCREASE|RESTORATION)))|\bFAK\b|\bDIRECT\s+LOADING(?:\s+TO\s+VESSEL)?\b|\bSHIPPING\s+CHARG\w*\b'
      r'|\bPORT\s+TO\s+PORT\b|\bDOOR\s+TO\s+PORT\b|\bLINER\s+TERMS?\b|\bCY\s*/\s*CY\b|^\s*BARGE(?:\s+(?:CHARTER|HIRE|CHARG\w*|FEES?))?\s*$|\b(?:BARGE|VESSEL|LANDING\s+CRAFT|LCT)\b.*\b(?:CHARTER|HIRE)\b|^\s*BARGE\s+\d{2,3}\s*(?:FT|FEET|\')\s*$'),
     ('TRANSPORT', 'Land transport / haulage',
-     r'\bTRANSPORT\w*\b|\bH(?:AU|UA)L(?:AGE|IER|ING)\b|\bTRUCK\w*\b|\bLORR(?:Y|IES)\b|\bTRAILERS?\b|\bLOW\s*-?\s*(?:LOADER|BED)S?\b'
-     r'|\bPRIME\s+MOVER\b|\bFLATBED\w*\b|\bSELF\s+LOADER\b|\bSIDE\s*-?\s*(?:LOADER|LIFTER)\b|\bCURTAIN\s*-?\s*SIDERS?\b|\bLAST\s+MILE\b|\bDELIVER(?:Y|IES|ED)\b|\bPICK\s*-?\s*UP\b|\bCOLLECTION\b|\bCARTAGE\b|\bDRAYAGE\b|\bINLAND\b|\bDOUBLE\s+AXLE\b'
+     r'\bTRANSPORT\w*\b|\bH(?:AU|UA)L(?:AGE|IER|ING)\b|\bTRUCK\w*\b|\bLORR(?:Y|IES)\b|\bTRAILERS?\b|\bLOW(?:ER)?\s*-?\s*(?:LOADER|BED(?:D?ER)?|BOY)S?\b|\bLO\s*-\s*(?:LOADER|BED)\b|\bL\s*/\s*LOADER\b'
+     r'|\bPRIME\s+MOVER\b|\bFLAT\s*-?\s*BED\w*\b|\bSELF\s*-?\s*LOADERS?\b|\bTILT\s*-?\s*(?:TRAY|BED)S?\b|\bTIPPERS?\b|\bHIAB\s+\d+\s*-?\s*T(?:ON(?:NE)?S?)?\b|\b\d+\s*-?\s*T(?:ON(?:NE)?S?)?\s+HIAB\b|\bMULTI\s*-?\s*AXLES?\b|\b(?:STEP|DROP)\s*-?\s*DECKS?\b|\b\d+\s*-?\s*T(?:ON(?:NE)?S?)?\s+VANS?\b|\bVANS?\s+\d|\bSIDE\s*-?\s*(?:LOADER|LIFTER)\b|\bCURTAIN\s*-?\s*SIDERS?\b|\bLAST\s+MILE\b|\bDELIVER(?:Y|IES|ED)\b|\bPICK\s*-?\s*UP\b|\bCOLLECTION\b|\bCARTAGE\b|\bDRAYAGE\b|\bINLAND\b|\bDOUBLE\s+AXLE\b'
      r'|\bROAD\s+FREIGHT\b|\bINLAND\s+FREIGHT\b|\bLINE\s*-?\s*HAUL\b|\bLAND\s+(?:FREIGHT|TRANSPORT)\b'
      r'|\bLAND\s+TO\s+LAND\b|\bPORT\s+TO\s+(?:SITE|DOOR|FACTORY|WAREHOUSE)\b|\b(?:FACTORY|SITE|DOOR|WAREHOUSE)\s+TO\s+(?:PORT|JETTY|SITE|DOOR|WAREHOUSE)\b'),
     ('SHUNTING', 'Shunting / yard transfer', r'\bSHUNT\w*\b|\bTRANSFER\s+TO\s+(?:THE\s+)?YARD\b|\bYARD\s+TRANSFER\b'),
@@ -304,7 +304,8 @@ def classify(text):
             else:
                 containers.add(k)
     vehicle = []
-    for name, rx in (('LOW_LOADER', r'\bLOW\s*-?\s*(?:LOADER|BED)|·\s*LL\s*/'), ('FLATBED', r'\bFLATBED'), ('SELF_LOADER', r'\bSELF\s+LOADER'),
+    for name, rx in (('LOW_LOADER', r'\bLOW(?:ER)?\s*-?\s*(?:LOADER|BED|BOY)|\bLO\s*-\s*(?:LOADER|BED)|\bL\s*/\s*LOADER|·\s*LL\s*/'), ('SELF_LOADER', r'\bSELF\s*-?\s*LOADER|\bTILT\s*-?\s*(?:TRAY|BED)'),
+                     ('SIDE_LOADER', r'\bSIDE\s*-?\s*(?:LOADER|LIFTER)' if not containers else r'(?!)'), ('TIPPER', r'\bTIPPER|\bDUMP\s+TRUCK'), ('FLATBED', r'\bFLAT\s*-?\s*BED'),
                      ('TRAILER', r'\bTRAILER|\bPLATFORM\b'), ('PRIME_MOVER', r'\bPRIME\s+MOVER'),
                      ('DOUBLE_AXLE', r'\bDOUBLE\s+AXLE'), ('LORRY_CRANE', r'\bLORRY\s+CRANE'), ('LORRY', r'\bLORR(?:Y|IES)\b|\bTRUCK\b')):
         if re.search(rx, s):

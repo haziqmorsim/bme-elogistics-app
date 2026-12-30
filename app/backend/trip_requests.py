@@ -49,11 +49,15 @@ _MTR = re.compile(r'(?<![\d.])(\d{1,2}(?:\.\d)?)\s*(?:m|meter|metre|meters|metre
 _T = re.compile(r'(?<![\w.])(\d{1,3}(?:\.\d)?)\s*(?:-\s*)?(?:t|ton|tons|tonne|tonnes|tonner|mt|tan)(?![a-z])', re.I)
 _CONT = re.compile(r"(?<![\d.])(20|40|45)\s*(?:['’′]|ft\b|feet\b)?\s*-?\s*(gp|dc|dv|hc|hq|rf|reefer|ot|open\s*top|fr|flat\s*rack|iso\s*tank|tank|container|ctnr|cntr|box)\b", re.I)
 _KINDS = [
-    ('hiab', r'\b(hiab|lorry\s*(?:with\s*)?crane|crane\s*lorry|boom\s*truck|truck\s*(?:mounted\s*)?crane|self[\s-]*loader)\b', 'lorry crane (HIAB)'),
+    ('hiab', r'\b(hiab|lorry\s*(?:with\s*)?crane|crane\s*lorry|boom\s*truck|truck\s*(?:mounted\s*)?crane|with\s*crane)\b', 'lorry crane (HIAB)'),
     ('crane', r'\b(mobile\s*crane|crawler\s*crane|rough\s*terrain\s*crane|all\s*terrain\s*crane|tower\s*crane|crane)\b', 'crane'),
     ('forklift', r'\bfork\s*-?\s*lift(?:er)?\b|\bforklift\b', 'forklift'),
     ('lowloader', r'\blow(?:er)?\s*-?\s*(?:loader|bed(?:d?er)?|boy)s?\b|\blo\s*-\s*(?:loader|bed)\b|\bl\s*/\s*loader\b|\bLL\b|\bmulti[\s-]*axle\b|\bmodular\s*trailer\b', 'low loader'),
     ('container', r'\bcontainers?\b|\bctnrs?\b|\bcntrs?\b|\bskeletal\b|\bskele\b', 'container'),
+    ('selfloader', r'\bself\s*-?\s*loaders?\b|\btilt\s*-?\s*(?:tray|bed)s?\b|\bcar\s*carriers?\b', 'self loader'),
+    ('sideloader', r'\bside\s*-?\s*(?:loader|lifter)s?\b', 'side loader'),
+    ('stepdeck', r'\b(?:step|drop)\s*-?\s*decks?\b', 'step deck trailer'),
+    ('tanker', r'\btanker\s*(?:lorry|truck)\b|\btank\s*(?:lorry|truck)\b', 'tanker lorry'),
     ('boxvan', r'\bbox\s*-?\s*van\b|\bpanel\s*van\b|\bclosed\s*(?:van|lorry|truck|body)\b', 'box van'),
     ('curtain', r'\bcurtain\s*-?\s*sider?\b', 'curtain sider'),
     ('tipper', r'\btipper\b|\bdump\s*truck\b', 'tipper'),

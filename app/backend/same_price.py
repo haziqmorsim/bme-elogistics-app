@@ -17,6 +17,7 @@ import re
 
 import cost_history
 import fee_map
+import quote_loads
 import price_scope
 
 # what is charged beside the trip — the same words in web/quotation_workbench.js (tripExtra), tests/python/test_v1d45.py compares them
@@ -151,7 +152,7 @@ def lorry_of(e):
     return _lorry('%s %s' % (e.get('fee') or '', cost_history.equipment_label(e.get('equipment') or ()).replace('·', ' ')))
 
 
-_ROAD_WORD = re.compile(r'LORR|TRUCK\b|TRUCKS\b|TRAILER|TONN?ER|LOW\s*-?\s*(?:LOADER|BED)|FLAT|MOVER|HIAB|CRANE|WHEEL|CURTAIN|\bVAN\b|\d\s*T\b', re.I)
+_ROAD_WORD = re.compile(r'LORR|TRUCK\b|TRUCKS\b|TRAILER|TONN?ER|LOADER\b|LOW\s*-?\s*(?:BED|BOY)|LOWER\s*BED|LO\s*-\s*BED|FLAT|MOVER|HIAB|CRANE|WHEEL|CURTAIN|TIPPER|TILT|(?:STEP|DROP)\s*-?\s*DECK|AXLE|TANKER|\bVANS?\b|\d\s*T\b', re.I)
 
 
 def _as_box(v, text):
@@ -243,6 +244,9 @@ def _fee(ask, e):
         return 'related' if types - want or _extra_of(e, text) != ask.extra else 'same'
     if ask.fee.types and got.types:
         rel = fee_map.same_fee(ask.fee, got)
+        # 1D53: "HIAB 10T", "Lorry 10T with crane" and "Lorry crane 10T" are one lorry
+        if rel != 'same' and set(ask.fee.types) | set(got.types) <= {'CRANE', 'TRANSPORT'} and quote_loads.hard_of(ask.name) == 'crane' == quote_loads.hard_of(text) and quote_loads.vehicle_of({'type': ask.name}) and quote_loads.vehicle_of({'type': text}):
+            rel = 'same'
         # 1D48: on the way into Malaysia "Customs clearance" is the import's, as "Import customs clearance" says
         if rel == 'related' and set(ask.fee.types) == set(got.types) and set(got.types) <= _CLEARING and {ask.fee.side, got.side} == {'', 'DESTINATION'} and _into_malaysia(ask):
             rel = fee_map.same_fee(_no_side(ask.fee), _no_side(got))
