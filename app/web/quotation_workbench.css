@@ -2330,3 +2330,4 @@ html[data-theme="dark"] .fq ul{border-color:#2c3f66;background:#111b30}html[data
 html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .fq button.fq-b{border-color:#3d5488!important;background:#17233b!important;color:#a9c4ff!important}
 html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .fq button.lb-a{color:#9dbdff!important}
 .qt-pjq.fq.slim{padding:0;border:0;background:none;box-shadow:none}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .lb .lb-a.lb-put{margin-left:8px!important}

@@ -541,7 +541,7 @@
   }
   /* ── 1D55, 1D65 (asked) · the quotations deleted lately stand under the list for two days: put back, or deleted for good now. After the two days each is gone by itself ── */
   const goneAt = x => Date.parse(x.until || '') || 0;
-  const goneIn = x => { const h = (goneAt(x) - Date.now()) / 36e5; return h <= 1 ? 'in less than an hour' : h < 24 ? `in ${Math.floor(h)} hour${h < 2 ? '' : 's'}` : h < 47 ? 'in 1 day' : 'in 2 days'; };
+  const goneIn = x => { const t = goneAt(x), h = (t - Date.now()) / 36e5; return h <= 1 ? 'in less than an hour' : h < 24 ? `in ${Math.floor(h)} hour${h < 2 ? '' : 's'}` : `on ${day(localDay(x.until))}`; };
   const goneList = pj => (S.gone || []).filter(x => (areaOf(x) === 'loc') === inLoc() && (!pj || pjKey(x) === pj) && (!x.until || goneAt(x) > Date.now()) && !S.list.some(y => y.id === x.id));
   function goneHtml(pj) {
     if (!S.loaded || S.error || !canEdit()) return ''; const L = goneList(pj); if (!L.length) return '';

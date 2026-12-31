@@ -544,7 +544,7 @@ html[data-theme="dark"] .wo-sheet{--warn:#f5b84b;--good:#3ddc97;--bad:#ff6b6b;--
 
 /* ───────── 1C70 · the items: one row each, the Excel form's columns, the headings once ───────── */
 .wo-items.grid{container-type:inline-size;container-name:woitems;display:flex;flex-direction:column;gap:0;border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden}
-.wo-items.grid{--wo-cols:30px 92px minmax(200px,1fr) 66px 70px 88px 66px 62px 96px 100px 28px}
+.wo-items.grid{--wo-cols:30px 92px minmax(200px,1fr) 66px 70px 88px 74px 62px 96px 100px 28px}
 .wo-items.grid>.wo-ihead,.wo-items.grid>.wo-item{display:grid!important;grid-template-columns:var(--wo-cols)!important;gap:6px;align-items:start}
 .wo-items.grid>.wo-ihead{padding:7px 8px;background:color-mix(in srgb,var(--c-indigo) 8%,var(--panel2));font-size:10.5px;font-weight:750;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .wo-items.grid>.wo-ihead .r{text-align:right}
@@ -577,7 +577,7 @@ html body #workOrderView:not(#w1):not(#w2) .wo-items.grid .wo-item textarea{min-
 }
 @media print{.wo-items.grid .c-tools{display:none}}
 /* the line tools two by two (a row stays one line high), shown when the row is pointed at */
-.wo-items.grid{--wo-cols:30px 92px minmax(200px,1fr) 66px 70px 88px 66px 62px 96px 100px 50px}
+.wo-items.grid{--wo-cols:30px 92px minmax(200px,1fr) 66px 70px 88px 74px 62px 96px 100px 50px}
 .wo-items.grid .wo-line-tools.c-tools{display:grid!important;grid-template-columns:repeat(2,23px);gap:2px;align-self:center;padding:0}
 .wo-items.grid .wo-line-tools button{width:23px!important;height:18px!important;border-radius:6px}
 .wo-items.grid .wo-line-tools button svg{width:12px;height:12px}
