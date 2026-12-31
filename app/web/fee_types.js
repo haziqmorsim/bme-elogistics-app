@@ -221,7 +221,8 @@ const justSize=t=>{const s=String(t||'').trim(),Q=root.BMQuoteCalc;return BARE.t
 /** 0: not one fee; from 45: may stand in one row; 70 and more: one fee */
 // 1D62: "Transport Rawang to a jetty here" and "Delivery from the port there to the site" are two hauls: both name both ends, and no end is the same
 const VAGUE=/^(?:(?:THE|YOUR|OUR|A|AN)\s+)?(?:SHIPPER|CONSIGNEE|CUSTOMER|SUPPLIER|VENDOR|FACTORY|WAREHOUSE|SITE|JOB|PORT|YARD|DOOR|PREMISES|JETTY|DEPOT|CFS)\b(?:['\u2019]?S)?(?:\s+(?:PREMISES|WAREHOUSE|SITE|FACTORY|YARD|DOOR|PLACE|ONLY))*$/;
-function otherHaul(a,b){const Q=root.BMQuoteCalc,x=classify(a).ends,y=classify(b).ends;if(!Q||!Q.sameEnd||![...x,...y].every(e=>e&&!VAGUE.test(e)))return false;return !Q.sameEnd(x[0],y[0],null,null,'','')&&!Q.sameEnd(x[1],y[1],null,null,'','')}
+function otherHaul(a,b){const Q=root.BMQuoteCalc,x=classify(a).ends,y=classify(b).ends;if(!Q||!Q.sameEnd||![x[1],y[1]].every(e=>e&&!VAGUE.test(e))||Q.sameEnd(x[1],y[1],null,null,'',''))return false;
+ const f=[x[0],y[0]].filter(e=>e&&!VAGUE.test(e));return f.length===2?!Q.sameEnd(f[0],f[1],null,null,'',''):f.length===1&&!!(x[0]&&y[0])&&!Q.sameEnd(f[0],'BOILERMECH SUBANG',null,null,'','')}   // "shipper's premises" is our end
 // a normal lorry is never the low loader, the lorry with a crane or the side loader of another supplier
 const plainTruck=t=>/\bNORMAL\s+(?:LORR(?:Y|IES)|TRUCKS?)\b/.test(std(t)),special=t=>{const Q=root.BMQuoteCalc;return !!(Q&&Q.hardOf&&Q.hardOf(t))};
 function rank(a,b){if(plain(a)&&plain(a)===plain(b))return 100;if(classify(a).types[0]==='TRANSPORT'&&classify(b).types[0]==='TRANSPORT'&&(plainTruck(a)&&special(b)||plainTruck(b)&&special(a)||otherHaul(a,b)))return 0;const x=boxOf(a),y=boxOf(b),r=sameFee(a,b),s=alike(a,b)*9,haul=classify(a).types[0]==='TRANSPORT';if(!oneBox(x,y,haul)||/\bLCL\b/.test(plain(a))&&y.length||/\bLCL\b/.test(plain(b))&&x.length)return 0;
@@ -241,10 +242,10 @@ function soft(a,b){const A=classify(a),B=classify(b);if(!A.types.length||!B.type
  const sa=A.words.filter(w=>SUB.has(w)),sb=B.words.filter(w=>SUB.has(w));if([...sa.filter(w=>!sb.includes(w)),...sb.filter(w=>!sa.includes(w))].some(w=>!PLAIN_SUB.has(w)))return false;
  const g=t=>SOFT.findIndex(G=>G.includes(t)),x=A.types.map(g);return r==='extra'&&A.types.join()===B.types.join()||x[0]>=0&&x.every(v=>v===x[0])&&B.types.every(t=>g(t)===x[0])}
 /** lists: for each supplier its lines [{name, unit, size}] → {of: for each supplier the row of each line, rows: [{names, units}]}; a supplier has one line in a row */
-function align(lists){const rows=[],of=[],F=root.BMQuoteCalc&&root.BMQuoteCalc.factsOf,full=L=>F?L.filter(l=>{const x=F(l.name);return x.f&&x.t}).length:0;
+function align(lists){const low=lists.some(L=>L.some(l=>classify(l.name).types[0]==='LOW_SULPHUR')),rows=[],of=[],F=root.BMQuoteCalc&&root.BMQuoteCalc.factsOf,full=L=>F?L.filter(l=>{const x=F(l.name);return x.f&&x.t}).length:0;
  // 1D52: first the supplier who writes its lorries in full ("20ft 40T"): the short names of the others find their row
  lists.map((L,i)=>[full(L),i]).sort((a,b)=>b[0]-a[0]||a[1]-b[1]).forEach(([,li])=>{const L=lists[li];of[li]=(()=>{const at=new Array(L.length).fill(-1),P=[],n0=rows.length;
-  L.forEach((l,i)=>{for(let g=0;g<n0;g++){const G=rows[g];if((G.size||'')!==(l.size||'')||G.units.some(u=>!oneUnit(u,l.unit||'')))continue;let r=G.names.map(n=>rank(n,l.name));if(r.some(v=>!v)){if(!oneRide(G.names,l.name,!!G.size&&G.size===l.size))continue;r=r.map(v=>v||82)}const v=Math.max(...r);if(v>=45)P.push([v+(G.units.includes(l.unit||'')?5:0),g,i])}});
+  L.forEach((l,i)=>{for(let g=0;g<n0;g++){const G=rows[g];if((G.size||'')!==(l.size||'')||G.units.some(u=>!oneUnit(u,l.unit||'')))continue;let r=G.names.map(n=>rank(n,l.name));if(low&&r.includes(71))continue;if(r.some(v=>!v)){if(!oneRide(G.names,l.name,!!G.size&&G.size===l.size))continue;r=r.map(v=>v||82)}const v=Math.max(...r);if(v>=45)P.push([v+(G.units.includes(l.unit||'')?5:0),g,i])}});
   const took=new Set();for(const [,g,i] of P.sort((a,b)=>b[0]-a[0]||a[1]-b[1]||a[2]-b[2])){if(at[i]>=0||took.has(g))continue;at[i]=g;took.add(g)}
   L.forEach((l,i)=>{if(at[i]<0){at[i]=rows.length;rows.push({names:[l.name],units:[l.unit||''],size:l.size||''})}else{rows[at[i]].names.push(l.name);rows[at[i]].units.push(l.unit||'')}});return at})()});
  /* 1D52 (asked): what is left over. One supplier writes "Forwarding fee" and another "Customs clearance", "Documentation" and "B/L fee", "Permit" and "Permit application": one row, unless
