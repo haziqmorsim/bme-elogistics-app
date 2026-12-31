@@ -38,6 +38,7 @@ _EXTRAS = (
 )
 _EXTRAS = tuple((k, re.compile(p)) for k, p in _EXTRAS)
 _TRIP_UNIT = {'TRIP', 'TRIPS', 'TRUCK', 'LORRY', 'VEHICLE', 'LOAD', 'UNIT', 'UNITS', 'UN', 'EA', 'EACH', 'NO', 'NOS', 'PCS', 'PC', 'SET', 'LOT', 'LS', 'LUMPSUM', 'JOB', 'SHIPMENT', 'SHIP', 'SHP', 'SHPT', 'PERTRIP', 'DO', 'POINT', 'POINTS'}
+_PICKED = re.compile(r'^(?:Pick up|Drop off): (from|to) (.{2,160}?) \([^()]+\)$', re.I)
 SAME = 0.8                                     # cost_history.place_score: the same town or the same company, not only the same state
 WHY = {'fee': 'another fee, or one with more in it', 'route': 'another route', 'way': 'the other way round', 'size': 'another lorry, container or weight', 'unit': 'another unit',
        'open': 'an invoice not approved yet', 'trip': 'a register row that does not name one lorry', 'date': 'no date'}
@@ -262,6 +263,9 @@ def _fee(ask, e):
 def _named(text):
     """the trip a lorry's fee names itself: ('SUBANG', 'PORT KLANG') of "Haulage Subang to Port Klang", ('', 'Ipoh') of "Lorry 10T to Ipoh"."""
     import quote_loads
+    m = _PICKED.match(str(text or '').strip())                 # 1D60: "Pick up: from Alpha Works, Kapar (Low loader 45ft)", a lorry of another route in a Local job
+    if m:
+        return (m.group(2), '') if m.group(1).lower() == 'from' else ('', m.group(2))
     got = _classify(text)
     if got.origin and got.destination and quote_loads._NOWHERE.match(got.origin.upper()) and quote_loads._NOWHERE.match(got.destination.upper()):
         return '', ''                                          # "Door to door delivery", "Factory to port": no place at all

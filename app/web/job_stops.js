@@ -30,8 +30,8 @@
     const M = L.filter(x => x.a && x.b); if (M.length) main = (M.find(x => x.i === job.at) || M[0]).i;
     return L.map(x => x.i === main ? { ...x, is: 'main' } : x.a && x.b ? { ...x, is: 'same' } : x.b && x.origin ? { ...x, is: 'stop', place: x.origin, kind: 'pick' } : x.a && x.destination ? { ...x, is: 'stop', place: x.destination, kind: 'drop' } : { ...x, is: 'other' }).filter(x => x.is !== 'same');
   }
-  /** what the row of its lorry says behind the lorry: " from Alpha Works, Kapar", " to Ipoh, Perak" */
-  const tail = (w, kind) => kind === w.kind ? w.kind === 'pick' ? ' from ' + w.origin : ' to ' + w.destination : kind === 'drop' ? ', drop off at ' + w.place : ', pick up at ' + w.place;
+  /** 1D60 (asked): its row in the worksheet, in a section of its own: "Pick up: from Alpha Works, Kapar (Low loader 45ft)", "Drop off: to Ipoh, Perak (Lorry 10T 24ft)" */
+  const SECTION = 'Pick up / Drop off', title = (w, kind, lorry) => `${kind === 'drop' ? 'Drop off' : 'Pick up'}: ${w.kind === 'pick' ? 'from ' + w.origin : 'to ' + w.destination} (${lorry})`;
   /** the list: c.routes(), c.job(), c.same, c.title(), c.page: the page of a job (its route stays as it is) */
   function state(c) {
     const V = Array.isArray(c.get()) ? c.get() : [], job = c.job ? c.job() : {}, all = ways(c.routes ? c.routes() : [], job, c.same || ((a, b) => keyOf(a) === keyOf(b))), W = c.page ? all.filter(x => x.is !== 'other') : all, used = new Set();
@@ -73,6 +73,6 @@
     for (const [L, tag] of S || []) for (const v of L || []) { const k = key(v); if (!/[A-Z]{2}/.test(k) || no.has(k) || seen.has(k)) continue; seen.set(k, { v: tidy(v), tag }); }
     return [...seen].filter(([k]) => T.every(t => k.split(' ').some(w => w.startsWith(t)) || k.includes(t) && t.length > 2)).map(([, x]) => x).slice(0, max || 12);
   }
-  root.BMJobStops = { choices, NAME, WORD, ALSO, clean, count, kinds, fee, way, ways, tail, state, html, edit };
+  root.BMJobStops = { choices, NAME, WORD, ALSO, clean, count, kinds, fee, way, ways, SECTION, title, state, html, edit };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.BMJobStops;
 })(typeof window !== 'undefined' ? window : globalThis);

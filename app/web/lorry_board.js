@@ -28,12 +28,12 @@
     }
     B.sups = [...sups.values()].filter(s => s.papers.length).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name)); B.extra = B.sups.filter(s => extra.has(s.key)).map(s => ({ s, L: [...extra.get(s.key).values()] })); return B;
   }
-  /** 1D59 (asked) . the routes of a job in one: parts[0] is the job's own ({id: '', B}), the others are ticked beside it ({id, B, at: ' from Alpha Works, Kapar', way}). Each keeps
+  /** 1D59 (asked) . the routes of a job in one: parts[0] is the job's own ({id: '', B}), the others are ticked beside it ({id, B, title(lorry): the name of its row, way}). Each keeps
       its own lorries with its own prices from its start to its end; a haulier is one column in all of them. H.rt says which route the table shows, the total is of all */
   function join(parts) {
     const J = { rows: [], sups: [], extra: [], joined: true }, S = new Map();
     for (const p of parts) {
-      for (const r of p.B.rows) J.rows.push({ ...r, k: p.id ? p.id + '|' + r.k : r.k, lk: r.k, rt: p.id, base: r.name, at0: p.at || '', way: p.way || '', name: r.name + (p.at || '') });
+      for (const r of p.B.rows) J.rows.push({ ...r, k: p.id ? p.id + '|' + r.k : r.k, lk: r.k, rt: p.id, base: r.name, title: p.title, way: p.way || '', name: p.title ? p.title(lorryName({ ...r, base: r.name })) : r.name });
       for (const s of p.B.sups) { const h = S.get(s.key) || { ...s, papers: [], n: 0, side: !!p.id }; h.n += s.n; h.papers.push(...s.papers.map(x => ({ ...x, rt: p.id }))); S.set(s.key, h); }
       if (!p.id) J.extra.push(...p.B.extra);
     }
@@ -80,21 +80,22 @@
      ${plus.length ? `<p class="lb-x"><b>Always charged</b> ${esc(plus.join('; '))}</p>` : ''}${!rt && B.extra.length ? `<p class="lb-x"><b>Only if needed</b> ${B.extra.map(({ s, L }) => `${esc(s.name)}: ${L.map(e => `${esc(words(e.type))} RM ${money(num(e.rate) * ringgit(e))}`).join(', ')}`).join('; ')}</p>` : ''}</div>`;
   }
   /** what the job is made of. ctx: {trips, max, today, uom(l): the unit of the job, quote(c): where the price came from} */
+  const SEC = () => (VS() && VS().SECTION) || 'Pick up / Drop off';
   const lorryName = r => { const v = r.base || r.name, k = r.lk || r.k; return k === 'LORRY' ? 'Lorry' : /^\d/.test(v) ? 'Lorry ' + v : v; };
   function chosen(B, on, ctx) {
-    const T = taking(B, on), S = using(B, on, ctx.max), types = T.map(r => ({ key: 'LB:' + r.k, label: lorryName(r) + (r.at0 || ''), short: lorryName(r), rt: r.rt || '', lk: r.lk || r.k, way: r.way || '', kind: 'lorry', n: on.lorries.get(r.k) || 1, section: 'Lorry transport' })); for (const t of types) t.name = t.label;
+    const T = taking(B, on), S = using(B, on, ctx.max), types = T.map(r => ({ key: 'LB:' + r.k, label: r.title ? r.title(lorryName(r)) : lorryName(r), short: lorryName(r), rt: r.rt || '', lk: r.lk || r.k, way: r.way || '', kind: 'lorry', n: on.lorries.get(r.k) || 1, section: r.rt ? SEC() : 'Lorry transport' })); for (const t of types) t.name = t.label;
     const more = new Map(), sups = S.map(s => {
       const cells = [], q = c => ({ src: 'qr', id: ctx.paper(c.r.id), ref: c.r.recordNo || 'Quote record', where: 'Quote records', validUntil: c.r.validUntil || '', state: c.r.state === 'Expired' ? 'expired' : 'valid', route: `${words(c.r.origin)} \u2192 ${words(c.r.destination)}`, at: ctx.today }); let sst = 0;
       for (const r of T) { const c = r.cells[s.key], n = on.lorries.get(r.k) || 1; if (!c || !(c.rate > 0)) continue; const u = String(c.l.uom || 'TRIP').toUpperCase(), qty = qtyOf(c, n, ctx.trips), fx = foreign(c.l); sst += c.rate * qty * (c.sst || 0) / 100;
         cells.push({ typeKey: 'LB:' + r.k, rate: c.rate, qty, uom: u === 'SHPT' ? 'SET' : u, quote: { ...q(c), lineId: String(ctx.lineAt(c.r, c.l)), vehicle: c.said, rate: c.rate, per: u, lorries: n, sst: num(c.sst), ...(fx ? { currency: fx, fx: num(c.l.fx), quoted: `${fx} ${num(c.l.rate).toFixed(2)}` } : {}) } }); }
-      for (const { l, c, r } of always(B, on, s.key)) { const name = words(l.type) + (r.at0 || ''), k = 'LX:' + (r.rt ? r.rt + '|' : '') + (root.BMFeeTypes && root.BMFeeTypes.classify(name).types.join('+') || name.toLowerCase()), rate = cent(num(l.rate) * ringgit(l)); if (!more.has(k)) more.set(k, { key: k, label: name, name, kind: 'quote', fkind: 'haul', extra: true, rt: r.rt || '', way: r.way || '', n: 1, section: 'Lorry transport', dqty: String(ctx.trips), duom: 'TRIP', explain: 'always charged beside the lorry' });
+      for (const { l, c, r } of always(B, on, s.key)) { const name = r.title ? r.title(words(l.type)) : words(l.type), k = 'LX:' + (r.rt ? r.rt + '|' : '') + (root.BMFeeTypes && root.BMFeeTypes.classify(name).types.join('+') || name.toLowerCase()), rate = cent(num(l.rate) * ringgit(l)); if (!more.has(k)) more.set(k, { key: k, label: name, name, kind: 'quote', fkind: 'haul', extra: true, rt: r.rt || '', short: words(l.type), way: r.way || '', n: 1, section: r.rt ? SEC() : 'Lorry transport', dqty: String(ctx.trips), duom: 'TRIP', explain: 'always charged beside the lorry' });
         const u = String(l.uom || 'TRIP').toUpperCase(); sst += l.sst ? rate * ctx.trips * num(c.r.sstPercent) / 100 : 0; cells.push({ typeKey: k, rate, qty: ctx.trips, uom: u === 'SHPT' ? 'SET' : u, quote: { ...q(c), lineId: String(ctx.lineAt(c.r, l)), vehicle: words(l.type), rate, per: u, lorries: 1, sst: l.sst ? num(c.r.sstPercent) : 0 } }); }
       const openKeys = [];
       for (const [k, n] of viaOf(on)) { const f = stop(B, on, s.key, k), key = 'VIA:' + k; if (!f) { openKeys.push(key); continue; } const rate = cent(num(f.l.rate) * ringgit(f.l)), qty = n * (ctx.trips || 1), fx = foreign(f.l); sst += f.l.sst ? rate * qty * num(f.c.r.sstPercent) / 100 : 0;
         cells.push({ typeKey: key, rate, qty, uom: 'TRIP', quote: { ...q(f.c), lineId: String(ctx.lineAt(f.c.r, f.l)), vehicle: words(f.l.type), rate, per: 'TRIP', lorries: n, sst: f.l.sst ? num(f.c.r.sstPercent) : 0, ...(fx ? { currency: fx, fx: num(f.l.fx), quoted: `${fx} ${num(f.l.rate).toFixed(2)}` } : {}) } }); }
       return { name: s.name, cells, openKeys, sst: Math.round(sst * 1e6) / 1e6 };
     });
-    const via = viaOf(on).map(([k, n]) => ({ key: 'VIA:' + k, label: VS().NAME[k], name: VS().NAME[k], kind: 'quote', fkind: 'haul', stop: k, n, section: 'Lorry transport', dqty: String(n * (ctx.trips || 1)), duom: 'TRIP', explain: `${n} stop${n === 1 ? '' : 's'} on the way` }));
+    const via = viaOf(on).map(([k, n]) => ({ key: 'VIA:' + k, label: VS().NAME[k], name: VS().NAME[k], kind: 'quote', fkind: 'haul', stop: k, n, section: SEC(), dqty: String(n * (ctx.trips || 1)), duom: 'TRIP', explain: `${n} stop${n === 1 ? '' : 's'} on the way` }));
     return { types: [...types, ...more.values(), ...(T.length ? via : [])], suppliers: sups, papers: [...new Set(S.flatMap(s => T.map(r => r.cells[s.key]).filter(c => c && c.rate > 0).map(c => c.r.recordNo)))] };
   }
   root.BMLorryBoard = { build, join, taking, html, total, chosen, using, going };

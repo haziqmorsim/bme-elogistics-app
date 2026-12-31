@@ -30,7 +30,7 @@ HOWTO = [
      'Add a fee line to a job', (
         'Open the job, step 02.',
         'Press **+ Add fee** and pick it from the fee list, or type your own. **+ Add section** makes a new group.',
-        '**↕ Reorder fees** and **Arrange fees** change the order; the ⋯ at a line removes or duplicates it.')),
+        '**↕ Move fees** and **Arrange fees** change the order; the ⋯ at a line removes or duplicates it. One fee on two rows: click **↕ Move fees**, then the price, then the row it belongs to.')),
     ('job_send', 'quotation', (r'\b(send|submit|forward)\b.{0,30}\b(manager|approv\w+|review)\b', r'\bget\b.{0,20}\bapproved\b', r'\bask for approval\b'),
      'Send a job for approval', (
         'Open the job and go to step 04, **Approval**.',

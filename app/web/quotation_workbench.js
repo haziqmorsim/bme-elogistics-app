@@ -1945,9 +1945,10 @@ function holdPaint(){const el=$('#qxHold');if(!el)return;const w=holdWhy(),H=(do
 window.bmQuoteHold=()=>{if(!doc)return;renderSections();try{qxServicesRender()}catch(_){}refreshManagementStatus()};
 function setReorderMode(enabled){
  reorderMode=!!enabled && !!doc && !cantEdit();
+ PMV.pick=null;PMV.undo=[];setTimeout(pmvMark,0);
  const toggle=$('#reorderFees'),guide=$('#reorderGuide');
  toggle.setAttribute('aria-pressed',String(reorderMode));
- toggle.textContent=reorderMode?'✓ Done arranging':'↕ Reorder fees';
+ toggle.textContent=reorderMode?'✓ Done arranging':'↕ Move fees';
  toggle.disabled=!doc||cantEdit();
  guide.hidden=!reorderMode;
  feeList.classList.toggle('reorder-mode',reorderMode);
@@ -1955,6 +1956,20 @@ function setReorderMode(enabled){
 }
 $('#reorderFees').addEventListener('click',()=>setReorderMode(!reorderMode));
 $('#reorderDone').addEventListener('click',()=>setReorderMode(false));
+/* 1D60 (asked) · one fee on two rows: in this mode the price of a supplier is clicked, then the row it belongs to. A price that stands there already changes places with it; a row
+   left without any price goes */
+const PMV={pick:null,undo:[]};
+const pmvMark=()=>{feeList.querySelectorAll('.pmv-p').forEach(x=>x.classList.remove('pmv-p'));$('#mvUndo').disabled=!PMV.undo.length;if(PMV.pick)feeList.querySelectorAll(`[data-fee-row="${CSS.escape(PMV.pick.row)}"] td`).forEach(td=>{if(pmvSid(td)===PMV.pick.sid)td.classList.add('pmv-p')})};
+const pmvSid=td=>td&&(td.querySelector('[data-sid]')?.dataset.sid||(td.querySelector('[data-computed]')?.dataset.computed||'').split(':')[1])||'';
+const pmvHas=b=>!!b&&!b.notApplicable&&String(b.rate??'').trim()!=='';
+function pmvClick(e){if(!reorderMode||!doc||cantEdit())return;const tr=e.target.closest?.('[data-fee-row]');if(!tr)return;const f=findFee(tr.dataset.feeRow);if(!f)return;const P=PMV.pick;
+ if(!P){const sid=pmvSid(e.target.closest('td'));if(!sid||!pmvHas(f.row.bids?.[sid]))return;PMV.pick={row:f.row.id,sid};pmvMark();toast('Now click the row it belongs to');return}
+ PMV.pick=null;const a=findFee(P.row);if(!a||a.row===f.row){pmvMark();return}
+ PMV.undo.push(JSON.stringify(doc.sections));if(PMV.undo.length>20)PMV.undo.shift();const x=a.row.bids[P.sid],y=f.row.bids?.[P.sid],swap=pmvHas(y);f.row.bids[P.sid]=x;a.row.bids[P.sid]=swap?y:{rate:'',qty:'',uom:'',fx:'1',notApplicable:true};
+ const gone=!Object.values(a.row.bids).some(pmvHas);if(gone)a.sec.rows=a.sec.rows.filter(r=>r!==a.row);if(window.BMJobStops)pickTidy(doc);
+ renderSections();renderTotals();changed();pmvMark();toast(swap?'The two prices changed places':gone?`Moved. The empty row \u201c${String(a.row.name||'').split('\n')[0]}\u201d is gone`:'Moved')}
+feeList.addEventListener('click',pmvClick);
+$('#mvUndo').addEventListener('click',()=>{const s=PMV.undo.pop();if(!s||!doc||cantEdit())return;doc.sections=JSON.parse(s);PMV.pick=null;renderSections();renderTotals();changed();pmvMark()});
 function moveFeeToTarget(sourceRowId,sectionId,targetRowId,before=true){
  if(!reorderMode||!doc||cantEdit())return false;
  const found=findFee(sourceRowId),destination=doc.sections.find(sec=>sec.id===sectionId);
@@ -3329,14 +3344,14 @@ function lbBuild(j,J){const LP=window.BMJobLorryPick,LB=window.BMLorryBoard;if(Q
  const first=own.length?own:same,rest=own.length?[...same,...near]:near;if(!first.length)return null;const L=(st.more?[...first,...rest]:first).map(x=>({r:x.r,say:first===own&&own.includes(x)?(j.project&&window.BMProject&&!BMProject.same(x.r.project,j.project)&&pjqNo(x.r)?`quoted for ${pjqNo(x.r)}`:''):[pjqNo(x.r)&&!(own.length&&own.includes(x))?`quoted for ${pjqNo(x.r)}`:'',x.k==='trip'?'':x.say||'',oneEnd(j.origin,x.r.origin)?'':'from '+x.r.origin].filter(Boolean).join(', ')}));
  const M=LB.build(L,{normSup:LP.normSup});if(!M.rows.length)return null;const R=lbSides(),B=R.length?LB.join([{id:'',B:M},...R]):M;   // 1D59: the other routes of the project, each with its own prices
  const gone=B.sups.filter(s=>s.papers.every(p=>qsEnded(p.r))),k=[window.BMProject?BMProject.key(j.project):qsNorm(j.project),qsNorm(j.destination),own.length?'own':'same',QS.old||''].join('|');
- if(st.k!==k){st.k=k;st.lorries=new Map();st.off=new Set(gone.map(s=>s.key));st.asked=false;const W=st.want||LP.wantNow(),hit=W.load&&M.rows.find(r=>r.k===W.load||Object.values(r.cells).some(c=>[c,...c.more].some(x=>x.w.raw===W.load)));if(hit){st.want=W;st.lorries.set(hit.k,1);if(W.ids.length){const on=new Set(B.sups.filter(s=>s.papers.some(p=>W.ids.includes(p.r.id)||W.ids.includes(LP.paperId(p.r.id)))).map(s=>s.key));if(on.size)for(const s of B.sups)if(!on.has(s.key))st.off.add(s.key)}}else if(M.rows.length===1)st.lorries.set(M.rows[0].k,1)}
+ if(st.k!==k){st.k=k;mvReset();st.lorries=new Map();st.off=new Set(gone.map(s=>s.key));st.asked=false;const W=st.want||LP.wantNow(),hit=W.load&&M.rows.find(r=>r.k===W.load||Object.values(r.cells).some(c=>[c,...c.more].some(x=>x.w.raw===W.load)));if(hit){st.want=W;st.lorries.set(hit.k,1);if(W.ids.length){const on=new Set(B.sups.filter(s=>s.papers.some(p=>W.ids.includes(p.r.id)||W.ids.includes(LP.paperId(p.r.id)))).map(s=>s.key));if(on.size)for(const s of B.sups)if(!on.has(s.key))st.off.add(s.key)}}else if(M.rows.length===1)st.lorries.set(M.rows[0].k,1)}
  const live1=new Set(R.filter(p=>p.on).map(p=>p.id));for(const x of [...st.lorries.keys()])if(!B.rows.some(r=>r.k===x&&(!r.rt||live1.has(r.rt))))st.lorries.delete(x);if(!R.some(p=>p.id===st.rt))st.rt='';st.via=window.BMJobStops?BMJobStops.count(QS.via):null;st.B=B;return {B,st,rest:rest.length,own:own.length>0,gone,side:R.find(p=>p.id===st.rt)||null,many:R.length>0}}
 /* 1D59 (asked) · another route of the project ticked beside the job's own one: its lorry has the price of that route, from its start to its end, and a row of its own. The table shows one
    route at a time (the one clicked in the list), so it does not get longer */
 const sideKept=new WeakMap();
 function sideBoard(ids,no){const LP=window.BMJobLorryPick,LB=window.BMLorryBoard,all=LP&&LP.records?LP.records():[];if(!LB||!window.BMLocalQuotes||!ids||!ids.length||!all.length)return null;const had=sideKept.get(ids);if(had&&had.all===all)return had.B;
  const on=new Set(ids),B=LB.build(all.filter(r=>on.has(r.id)&&(r.mode==='Land'||!r.mode)).map(r=>({r,say:''})),{normSup:LP.normSup,beside:LP.projectTrips(((all.find(r=>on.has(r.id))||{}).project)||'').map(x=>x.r).filter(r=>r.mode==='Land'||!r.mode)});sideKept.set(ids,{all,B});return B}
-const sidePart=(w,V)=>{const B=sideBoard(w.ids);return B&&B.rows.length?{id:w.id,B,at:BMJobStops.tail(w,w.v>=0?V[w.v].kind:w.kind),way:`${w.origin} \u2192 ${w.destination}`,on:w.v>=0,w}:null};
+const sidePart=(w,V)=>{const B=sideBoard(w.ids);return B&&B.rows.length?{id:w.id,B,title:l=>BMJobStops.title(w,w.v>=0?V[w.v].kind:w.kind,l),way:`${w.origin} \u2192 ${w.destination}`,on:w.v>=0,w}:null};
 function lbSides(){if(!viaCfg||!window.BMJobStops)return [];const S=BMJobStops.state(viaCfg);return S.W.filter(w=>w.is==='stop').map(w=>sidePart(w,S.V)).filter(Boolean)}
 const sideFrom=B=>{const P=B?B.rows.flatMap(r=>Object.values(r.cells).map(c=>c.rate)).filter(v=>v>0):[];return P.length?`${P.length>1?'from ':''}RM ${MONEY(Math.min(...P))}, ${B.sups.length} supplier${B.sups.length===1?'':'s'}`:''};
 const lbTrips=()=>{const n=parseInt(String($('#qtBTrips')?.value||'').replace(/[^\d]/g,''),10);return n>0?Math.min(n,999):1},lbDoc=r=>(r.files||[]).length?`<a href="/api/quote-records/files/record/${esc(window.BMJobLorryPick.paperId(r.id))}/${r.files[0].sha}" target="_blank" rel="noopener" title="${esc(r.files[0].name)}">View document</a>`:'',lbWhen=r=>qsEnded(r)?r.validUntil?`ended ${fmtDay(r.validUntil)}`:'ended':r.validUntil?`valid until ${fmtDay(r.validUntil)}`:'valid, no end date';
@@ -3349,6 +3364,21 @@ function lbHtml(X,j){if(X.side)return BMLorryBoard.html(X.B,X.st,{esc,money:MONE
 function lbTake(X){const LP=window.BMJobLorryPick;document.querySelector('.qs-wrap')?.classList.toggle('lb-on',!!X);document.querySelector('.qs-wrap')?.classList.toggle('lb-other',!!(X&&X.st.other));if(!X){if(QS.lbOn){QS.lbOn=false;LP.setBoard(null)}return}
  const was=QS.lbOn;QS.lbOn=true;LP.setBoard({chosen:()=>BMLorryBoard.chosen(X.B,X.st,{trips:lbTrips(),max:LP.MAX,today:qtToday(),paper:LP.paperId,lineAt:LP.lineAt}),off:k=>{if(!X.st.off.has(k)){lbDrop(X.st,k);setTimeout(()=>qsShowQ&&qsShowQ(),0)}}},was&&QS.lbSay===(QS.lbSay=[X.st.k,[...X.st.lorries].join(),[...X.st.off].join(),lbTrips(),X.st.more,JSON.stringify(X.st.via||'')].join('|')))}
 let qsShowQ=null;
+/* 1D60 (asked) · a fee on two rows: the user puts it on one, in the table of Start a job (export, import, local alike). fee_moves.js */
+function mvNow(by){const M=QS.mv||(QS.mv=window.BMFeeMoves?BMFeeMoves.fresh():null);if(M&&M.by!==by){M.by=by;M.pick=null}return M}
+function mvReset(){QS.mv=null;window.BMJobLorryPick?.setMoves?.([])}
+/** the worksheet of a Local job as it will be: every lorry ticked, of every route, under one another */
+function sheetShow(){let el=$('#qsSheet');const LP=window.BMJobLorryPick,q=$('#qtBQuotes');if(!q||!window.BMFeeMoves)return;if(!el){el=document.createElement('div');el.id='qsSheet';el.className='qt-dupe qt-pjq is-lb';q.after(el)}
+ const lp=QS.dir==='Local'&&QS.lbOn&&QS.lb&&QS.lb.lorries.size?LP.chosen():null,html=lp?BMFeeMoves.sheet(lp,mvNow('lorry'),{esc,money:MONEY}):'';el.hidden=!html;if(el._h!==html){el._h=html;el.innerHTML=html}}
+function mvGo(say,at){const M=QS.mv;if(!M)return;window.BMJobLorryPick.setMoves(M.moves);qsShowQ&&qsShowQ();qsFootText();if(say)toast(say);if(at)document.querySelector('.qs-wrap '+at)?.focus({preventScroll:true})}
+{const inTable=e=>QS.mv&&QS.mv.on&&e.target.closest?.('.qs-wrap .mv-on [data-mv-row]'),spot=e=>{const tr=inTable(e);if(!tr)return null;const c=e.target.closest('[data-mv]'),n=e.target.closest('[data-mv-name]');return {row:tr.dataset.mvRow,id:c?c.dataset.mv:'',name:!!n,said:c?`${tr.querySelector('th b')?.textContent||''}, ${c.querySelector('.lb-who')?.textContent||''} ${c.querySelector('b')?.textContent||''}`:''}};
+ const go=(e,s)=>{e.preventDefault();e.stopPropagation();mvGo(BMFeeMoves.click(QS.mv,s),s.id?`[data-mv="${CSS.escape(s.id)}"]`:'')};
+ document.addEventListener('click',e=>{const b=e.target.closest?.('.qs-wrap [data-mv-do]');if(b&&QS.mv){BMFeeMoves.act(QS.mv,b.dataset.mvDo);mvGo('','[data-mv-do]');return}if(e.target.closest?.('button,a,input,label'))return;const s=spot(e);if(s)go(e,s)});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&QS.mv&&QS.mv.pick&&document.querySelector('.qs-wrap .mv-on')){e.preventDefault();e.stopPropagation();BMFeeMoves.act(QS.mv,'drop');mvGo('');return}if(e.key!=='Enter'&&e.key!==' '||!e.target.matches?.('[data-mv],[data-mv-name]'))return;const s=spot(e);if(s)go(e,s)},true);
+ document.addEventListener('dragstart',e=>{const s=spot(e);if(!s||!s.id)return;QS.mv.pick=null;BMFeeMoves.click(QS.mv,s);e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',s.said)});
+ document.addEventListener('dragover',e=>{const tr=inTable(e);if(!tr||!QS.mv.pick)return;e.preventDefault();document.querySelectorAll('.mv-over').forEach(x=>x!==tr&&x.classList.remove('mv-over'));tr.classList.add('mv-over')});
+ document.addEventListener('drop',e=>{const s=spot(e);if(!s||!QS.mv.pick)return;go(e,s)});
+ document.addEventListener('dragend',()=>{if(QS.mv&&QS.mv.on&&QS.mv.pick){QS.mv.pick=null;mvGo('')}})}
 /* 1D48 (asked) · an export or an import job: the quotations of its project as one table (quote_board.js), what is ticked is in the job. Those of the project are ticked to begin
    with (more than a job can have: the lowest); quotations of another project to the same place are there to tick */
 function qbShow(el,j,J){const LP=window.BMJobLorryPick,QB=window.BMQuoteBoard,wrap=document.querySelector('.qs-wrap'),stop=()=>{if(QS.qb&&QS.qb.on){const drop=QS.qb.ids;QS.qb=null;wrap?.classList.remove('lb-on','lb-other');LP.setWhole([],drop)}el.classList.remove('is-lb');return false};
@@ -3361,13 +3391,14 @@ function qbShow(el,j,J){const LP=window.BMJobLorryPick,QB=window.BMQuoteBoard,wr
  // the project's own; without one, those of the project most suppliers quoted. The other suppliers wait behind "Show 5 more suppliers"
  const lead=to[0]?pk(to[0]):'',mine=one([...had,...(own?[...now,...over]:to.filter(x=>QS.nearOn||pk(x)===lead))]),others=to.filter(x=>!mine.some(y=>sup(y)===sup(x))),L=(QS.qb&&QS.qb.more?[...mine,...others]:mine).slice(0,12);if(!L.length)return stop();
  const k=[window.BMProject?BMProject.key(j.project):qsNorm(j.project),qsNorm(j.destination),QS.dir,own?'own':'same',QS.old||''].join('|'),fresh=!QS.qb||QS.qb.k!==k,was=QS.qb?QS.qb.ids:[];
+ if(fresh)mvReset();
  if(fresh)QS.qb={k,open:new Set(),other:!!(QS.qb&&QS.qb.other),more:false,asked:false,ids:[]};const st=QS.qb;st.busy=true;
  try{LP.update({project:j.project,origin:j.origin,destination:j.destination,customer:j.customer,site:j.site});const ids=L.map(x=>x.r.id);LP.fitLoad(ids);let P=LP.preview(ids);if(!P||!P.W.length){st.busy=false;return stop()}
   // another load chosen (LCL, not 40HC): those that have a price for it
   if(!fresh&&st.load!==P.load&&(own||had.length)){LP.setWhole(P.W.filter(w=>!w.off&&(!qsEnded(w.r)||LP.taken(w.r.id))).map(w=>w.r.id),ids);P=LP.preview(ids)}
   if(fresh&&!had.length){const best=P.W.filter(w=>!w.off&&!qsEnded(w.r)).sort((a,b)=>a.off-b.off||(a.gap||[]).length-(b.gap||[]).length||(a.e.total||1e12)-(b.e.total||1e12)).slice(0,LP.MAX).map(w=>w.r.id);LP.setWhole(own?best:[],was);P=LP.preview(ids)}
   st.load=P.load;st.ids=P.W.map(w=>w.r.id);st.on=true;const no=pjqNo({project:j.project}),near=new Map(L.map(x=>[x.r.id,x.k&&x.k!=='trip'&&x.k!=='project'&&x.say||''])),C=window.BMQuoteCalc;
-  el.hidden=false;el.classList.add('is-lb');el.innerHTML=QB.html(P,{esc,money:MONEY,on:id=>LP.taken(id),max:LP.MAX,title:own&&QS.old?`Quotations of ${QS.old}${no?', for '+no:''}`:own?`Quotations for ${no}`:`Quotations ${pjqTo(j,J.same)}`,ended:qsEnded,note:endedNote(P.W.every(w=>qsEnded(w.r)),P.W.filter(w=>qsEnded(w.r)&&LP.taken(w.r.id)).map(w=>w.r)),sub:own||!no?'':`None of them is for ${no} itself.`,bars:P.bars+(P.measured?'<p class="lqp-warn">Type the CBM and the weight above: these prices are by the CBM or the weight.</p>':''),by:LP.rowsBy(),open:st.open,load:P.load,what:P.load&&P.load!=='OTHER'&&C?(P.many&&P.many.what==='conts'&&!P.load.includes('+')?`${P.many.n} x ${C.loadName(P.load)}`:[C.loadName(P.load,true),P.words].filter(Boolean).join(', ')):P.words,doc:lbDoc,when:lbWhen,say:r=>[j.project&&window.BMProject&&BMProject.same(r.project,j.project)?'':pjqNo(r)?`quoted for ${pjqNo(r)}`:'',near.get(r.id)].filter(Boolean).join(', ')})
+  el.hidden=false;el.classList.add('is-lb');el.innerHTML=QB.html(P,{esc,money:MONEY,on:id=>LP.taken(id),mv:mvNow(LP.rowsBy()),max:LP.MAX,title:own&&QS.old?`Quotations of ${QS.old}${no?', for '+no:''}`:own?`Quotations for ${no}`:`Quotations ${pjqTo(j,J.same)}`,ended:qsEnded,note:endedNote(P.W.every(w=>qsEnded(w.r)),P.W.filter(w=>qsEnded(w.r)&&LP.taken(w.r.id)).map(w=>w.r)),sub:own||!no?'':`None of them is for ${no} itself.`,bars:P.bars+(P.measured?'<p class="lqp-warn">Type the CBM and the weight above: these prices are by the CBM or the weight.</p>':''),by:LP.rowsBy(),open:st.open,load:P.load,what:P.load&&P.load!=='OTHER'&&C?(P.many&&P.many.what==='conts'&&!P.load.includes('+')?`${P.many.n} x ${C.loadName(P.load)}`:[C.loadName(P.load,true),P.words].filter(Boolean).join(', ')):P.words,doc:lbDoc,when:lbWhen,say:r=>[j.project&&window.BMProject&&BMProject.same(r.project,j.project)?'':pjqNo(r)?`quoted for ${pjqNo(r)}`:'',near.get(r.id)].filter(Boolean).join(', ')})
    +`<div class="lb-f">${st.ids.length>1?`<button type="button" class="lb-a" data-qb-all="${st.ids.some(i=>LP.taken(i))?0:1}">${st.ids.some(i=>LP.taken(i))?'Untick all':'Tick all'}</button>`:''}${others.length?`<button type="button" class="lb-a" data-qb-wide>${st.more?'Hide the other suppliers':`Show ${others.length} more supplier${others.length===1?'':'s'} to the same place`}</button>`:''}<button type="button" class="lb-a" data-qb-other aria-expanded="${!!st.other}">${st.other?'Hide the other ways':'Another quotation, or other fees'}</button></div>`;
   wrap?.classList.add('lb-on');wrap?.classList.toggle('lb-other',!!st.other);return true}finally{st.busy=false}}
 function qbTick(e){const c=e.target.closest('[data-qb-on]');if(!c||!QS.qb)return;const LP=window.BMJobLorryPick,id=c.dataset.qbOn,n=QS.qb.ids.filter(i=>LP.taken(i)).length;if(c.checked&&n>=LP.MAX){c.checked=false;return toast(`A job compares up to ${LP.MAX} suppliers. Untick one of them first.`)}
@@ -3642,7 +3673,7 @@ function qtRenderBlank(){
    if(!el){el=document.createElement('div');el.id='qtBQuotes';el.className='qt-dupe qt-pjq';el.setAttribute('role','status');$('#qtBDupe').before(el);   // 1D50 (asked): the prices first, then the jobs there are
     window.BMJobLorryPick.bind(el);el.addEventListener('change',qbTick);el.addEventListener('click',e=>{if(qbClick(e))return;if(lbClick(e))return;const n=e.target.closest('[data-qs-near]');if(n){QS.nearOn=n.dataset.qsNear;showQ()}})}
    const j=pjqJob(),at=[QS.dir,qsNorm(j.origin),qsNorm(j.destination)].join('|');if(QS.nearOn&&QS.nearOn!==at)QS.nearOn='';let J=LP.jobRecs({...j,project:QS.old||(v.length>=3?v:'')});if(QS.nearOn)J={...J,same:[...J.same,...J.near],near:[]};
-   const X=lbBuild(j,J);el.hidden=!X;el.classList.toggle('is-lb',!!X);if(X){el.innerHTML=lbHtml(X,j);lbTake(X);viaDraw();return}lbTake(null);viaDraw();if(qbShow(el,j,J))return;
+   const X=lbBuild(j,J);el.hidden=!X;el.classList.toggle('is-lb',!!X);if(X){el.innerHTML=lbHtml(X,j);lbTake(X);viaDraw();sheetShow();return}lbTake(null);viaDraw();sheetShow();if(qbShow(el,j,J))return;
    // 1D49: no table: only what is close by is left to show
    const near=[...J.same,...J.near].filter(x=>x.st==='valid'&&(LP.jobWay(x.r)||QS.dir)===QS.dir),to=pjqTo(j,[]);el.hidden=!near.length||QS.nearOn===at;el.innerHTML=el.hidden?'':`<p class="lb-no"><b>No quotation ${esc(to)} yet.</b> <button type="button" class="lb-a" data-qs-near="${esc(at)}">Show ${near.length===1?'one':near.length} close by or from another place</button></p>`;
    if(J.own.length)try{LP.update({project:v})}catch(_){}};qsShowQ=showQ;
@@ -4028,7 +4059,7 @@ async function qtCreateBlank(btn){
   if(lp&&lp.types.length){const route=[lp.route.from,lp.route.to].filter(Boolean).join(' → ');const byDay=lp.basis==='Day',base=byDay?(lp.days||1):lp.trips;
    const NOUN={lorry:['lorry','lorries'],vessel:['vessel','vessels'],container:['container','containers']};
    const secs=new Map();
-   for(const t of lp.types){const veh=t.kind==='lorry'||t.kind==='vessel';const r=rowFactory(t.name);if(t.stop)r.stop=t.stop;if(t.rt){r.route=t.rt;if(!t.extra)r.routeLorry=t.lk}const noun=NOUN[t.kind];
+   for(const t of lp.types){const veh=t.kind==='lorry'||t.kind==='vessel';const r=rowFactory(t.name);if(t.stop)r.stop=t.stop;if(t.rt){r.route=t.rt;r.routeName=t.short;if(!t.extra)r.routeLorry=t.lk}const noun=NOUN[t.kind];
     const way1=t.way||route;r.explanation=t.explain?`${way1?way1+' · ':''}${t.explain}`:`${way1?way1+' · ':''}`+(veh?`${base} ${byDay?'day':'trip'}${base===1?'':'s'} × ${t.n} ${noun[t.n===1?0:1]}`:t.kind==='container'?`${t.n} ${noun[t.n===1?0:1]}`:t.kind==='lcl'?`${d.meta.cbm||'?'} CBM`:t.kind==='air'?`${d.meta.weight||'?'} kg`:`× ${t.n}`)+(lp.suppliers.length?' — rates from the quotes of the route':'');
     const dflt=t.kind==='quote'?{qty:t.dqty||'',uom:t.duom||''}:veh?{qty:String(base*t.n),uom:byDay?'DAY':'TRIP'}:t.kind==='container'?{qty:String(t.n),uom:'CONT'}:t.kind==='lcl'?{qty:String(d.meta.cbm||''),uom:'CBM'}:t.kind==='air'?{qty:String(d.meta.weight||''),uom:'KG'}:{qty:String(t.n),uom:''};
     for(const sp of d.suppliers){const q=lp.suppliers.find(x=>qsNorm(x.name)===qsNorm(sp.name));const c=q&&q.cells.find(x=>x.typeKey===t.key&&x.rate!=null);
@@ -4041,7 +4072,8 @@ async function qtCreateBlank(btn){
    // 1C85: the SST of a whole quotation's fees (on the fees it marks) — the supplier's SST amount
    // 1C87: its discount — taken off the supplier's total (the job has no fee below zero)
    for(const sp of d.suppliers){const q=lp.suppliers.find(x=>qsNorm(x.name)===qsNorm(sp.name));if(q&&(q.sst>0||q.sst===0&&QS.dir==='Local'))sp.sstAmount=String(Math.round(q.sst*100+1e-6)/100);
-    if(q&&q.discount>0)sp.discount=String(Math.round(q.discount*100)/100)}
+    if(q&&q.discount>0)sp.discount=String(Math.round(q.discount*100)/100);
+    if(q&&q.cells.some(c=>c.rate!=null)&&q.cells.every(c=>c.rate==null||(lp.types.find(t=>t.key===c.typeKey)||{}).rt))sp.forRoute=true}   // 1D59: it is here only for another route
    const veh=lp.types.filter(t=>t.kind==='lorry'),ves=lp.types.filter(t=>t.kind==='vessel');
    if(veh.length||ves.length)d.meta.lorry=[...new Set([...veh,...ves].map(t=>(t.short||t.label)+(t.n>1?' × '+t.n:'')))].join(', ');
    if(ves.length)d.meta.vessel=ves.map(t=>t.label+(t.n>1?' × '+t.n:'')).join(', ');
@@ -4074,14 +4106,17 @@ function viaPrice(d,sid,kind){const LP=window.BMJobLorryPick,LQ=window.BMLocalQu
   const W=LQ.rows([rec]),named=W.filter(w=>String(w.l.type||'').replace(/\s+/g,' ').trim()===String(q.vehicle||''));   // by its words: a price replaced since moved the places
   for(const w of named.length?named:W)if(named.length||String(LP.lineAt(rec,w.l))===String(q.lineId)){const l=V.fee(w.extra,kind);if(l&&(!l.currency||l.currency==='MYR')&&(!best||Number(l.rate)>best.rate))best={rate:Number(l.rate),sst:l.sst?Number(rec.sstPercent)||0:0,quote:{src:'qr',id:q.id,ref:q.ref,where:q.where,validUntil:q.validUntil,state:q.state,route:q.route,at:q.at,lineId:String(LP.lineAt(rec,l)),vehicle:String(l.type||''),rate:Number(l.rate),per:'TRIP'}}}}
  return best}
-/** 1D59: a route with a lorry of its own is no stop of the other lorry; after an Excel import only the name of its row says so ("Platform 45ft from Alpha Works, Kapar") */
-function ownVia(d){const key=v=>' '+String(v||'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim()+' ',N=d.sections.flatMap(s=>s.rows.filter(r=>!r.stop).map(r=>key(String(r.name||'').split('\n')[0])));return (d.meta.via||[]).map(x=>x.own||key(x.place).trim()&&N.some(n=>/ (?:FROM|TO|AT) /.test(n)&&[' FROM',' TO',' AT'].some(w=>n.endsWith(w+key(x.place))))?{...x,own:true}:x)}
+/** 1D59: a route with a lorry of its own is no stop of the other lorry; after an Excel import only the name of its row says so ("Pick up: from Alpha Works, Kapar (Platform 45ft)") */
+function ownVia(d){const key=v=>' '+String(v||'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim()+' ',N=d.sections.flatMap(s=>s.rows.filter(r=>!r.stop).map(r=>key(String(r.name||'').split('\n')[0])));return (d.meta.via||[]).map(x=>x.own||key(x.place).trim()&&N.some(n=>[' FROM',' TO'].some(w=>n.endsWith(w+key(x.place))||/^ (?:PICK UP|DROP OFF) /.test(n)&&n.includes(w+key(x.place))))?{...x,own:true}:x)}
+/** 1D60 (asked): what is picked up or dropped off somewhere else has a section of its own, under the lorries */
+function pickSection(d){const V=window.BMJobStops;let s=d.sections.find(x=>x.name===V.SECTION);if(s)return s;s=sectionFactory(V.SECTION);const i=d.sections.findIndex(x=>/lorry|transport|haulage/i.test(x.name));d.sections.splice(i<0?d.sections.length:i+1,0,s);return s}
+const pickTidy=d=>{const V=window.BMJobStops;d.sections=d.sections.filter(s=>s.name!==V.SECTION||s.rows.length)};
 function viaSync(d,sid){const V=window.BMJobStops;if(!V||!d)return 0;const tax=(sp,b,more)=>{const pct=b.quote&&Number(b.quote.sst)||0;if(pct&&more&&String(sp.sstAmount||'').trim())sp.sstAmount=String(Math.max(0,Math.round((Number(sp.sstAmount)+more*pct/100)*100)/100))};   // its SST is an amount: what the stop adds is added
  const C=V.count(jobDir(d.meta)==='Local'?ownVia(d):[]),trips=Math.max(1,parseInt(String(d.meta.trips||'').replace(/[^\d]/g,''),10)||1);let k=0;
  for(const kind of ['pick','drop']){const n=C[kind];let at=null;for(const s of d.sections)for(const r of s.rows)if(r.stop===kind)at={s,r};
-  if(!n){if(at){at.s.rows=at.s.rows.filter(x=>x!==at.r);k++;for(const sp of d.suppliers){const b=at.r.bids?.[sp.id];if(b&&!b.notApplicable)tax(sp,b,-(Number(b.rate)||0)*(Number(b.qty)||0))}}continue}
-  if(!at)for(const s of d.sections)for(const r of s.rows)if(!at&&V.kinds(String(r.name||'').split('\n')[0]).includes(kind)){at={s,r};r.stop=kind}   // typed by hand before: that one is the row
-  if(!at){let s=d.sections.find(x=>x.rows.some(r=>Object.values(r.bids||{}).some(b=>b&&b.quote&&b.quote.src==='qr')))||d.sections.find(x=>/transport|haulage|lorry/i.test(x.name))||null;if(!s){s=sectionFactory('Lorry transport');d.sections.push(s)}const r=rowFactory(V.NAME[kind]);r.stop=kind;s.rows.push(r);at={s,r};k++}
+  if(!n){if(at){at.s.rows=at.s.rows.filter(x=>x!==at.r);pickTidy(d);k++;for(const sp of d.suppliers){const b=at.r.bids?.[sp.id];if(b&&!b.notApplicable)tax(sp,b,-(Number(b.rate)||0)*(Number(b.qty)||0))}}continue}
+  if(!at)for(const s of d.sections)for(const r of s.rows)if(!at&&!r.route&&V.kinds(String(r.name||'').split('\n')[0]).includes(kind)){at={s,r};r.stop=kind}   // typed by hand before: that one is the row
+  if(!at){const s=pickSection(d);const r=rowFactory(V.NAME[kind]);r.stop=kind;s.rows.push(r);at={s,r};k++}
   const words=`${n} stop${n===1?'':'s'} on the way`;if(!at.r.explanation||/ on the way$/.test(at.r.explanation))at.r.explanation=words;
   for(const sp of d.suppliers){const b=at.r.bids[sp.id]||(at.r.bids[sp.id]={rate:'',qty:'',uom:'TRIP',fx:'1'}),was=(Number(b.rate)||0)*(Number(b.qty)||0);if(b.notApplicable)continue;
    const hand=at.r.stopQty!==undefined&&sid!==sp.id&&String(b.qty??'').trim()&&String(b.qty)!==String(at.r.stopQty)&&String(b.qty)!==String(n*trips);   // 1D58: two lorries stop there, QTY 2 typed by hand: it stays
@@ -4092,7 +4127,7 @@ function viaSync(d,sid){const V=window.BMJobStops;if(!V||!d)return 0;const tax=(
 function viaPaint(){const box=$('#jobVia');if(!box||!window.BMJobStops||!doc)return;const local=jobDir(doc.meta)==='Local',L=Array.isArray(doc.meta.via)?doc.meta.via:[];box.hidden=!local||!L.length&&cantEdit();if(box.hidden)return;
  const LP0=window.BMJobLorryPick;if(LP0&&LP0.load&&LP0.age&&LP0.age()===0&&!viaPaint.asked){viaPaint.asked=true;LP0.load().then(()=>{if(doc&&!$('#jobVia')?.contains(document.activeElement))viaPaint()}).catch(()=>{})}
  BMJobStops.edit(box,{esc,same:endSame,page:true,...jobSideCfg,ro:()=>cantEdit()||window.BM_QUOTATION_CAN_EDIT===false,title:()=>doc.meta.project,routes:jobWaysKept,job:()=>({origin:doc.meta.origin,destination:doc.meta.destination,at:-1}),wire:i=>wireStop(i,()=>({project:doc.meta.project,origin:doc.meta.origin,destination:doc.meta.destination,via:doc.meta.via})),get:()=>doc.meta.via||[],set:(L,done)=>{if(cantEdit())return;const S0=BMJobStops.state(jobViaCfg());doc.meta.via=L;if(!done){changed();return}
-  {const S1=BMJobStops.state(jobViaCfg());let k=0;for(const w of S1.W){const o=S0.W.find(x=>x.id===w.id);if(w.is!=='stop'||w.v<0||!o||o.v===undefined||o.v<0||S0.V[o.v].kind===S1.V[w.v].kind)continue;const a=BMJobStops.tail(w,S0.V[o.v].kind),b=BMJobStops.tail(w,S1.V[w.v].kind);for(const {r} of sideRows(w.id))if(String(r.name||'').endsWith(a)){r.name=r.name.slice(0,-a.length)+b;if(r.description)r.description=r.name;k++}}if(k)renderSections()}
+  {const S1=BMJobStops.state(jobViaCfg());let k=0;for(const w of S1.W){const o=S0.W.find(x=>x.id===w.id);if(w.is!=='stop'||w.v<0||!o||o.v===undefined||o.v<0||S0.V[o.v].kind===S1.V[w.v].kind)continue;for(const {r} of sideRows(w.id))if(r.routeName&&r.name===BMJobStops.title(w,S0.V[o.v].kind,r.routeName)){r.name=BMJobStops.title(w,S1.V[w.v].kind,r.routeName);if(r.description)r.description=r.name;k++}}if(k)renderSections()}
   const go=()=>{if(!doc||cantEdit())return;const n=viaSync(doc);if(n){renderSections();renderTotals()}changed()},LP=window.BMJobLorryPick;LP&&LP.load?LP.load().then(go,go):go()}})}
 /** the routes of the project of this job, as Quote Data has them now */
 function jobWays(d){const LP=window.BMJobLorryPick,C=window.BMQuoteCalc,v=String(d.meta.project||'').trim();if(!LP||!LP.projectTrips||!C||!C.tripGroups||v.length<3)return [];const L=LP.projectTrips(v).map(x=>x.r).filter(r=>(r.origin||r.destination)&&(!LP.jobWay(r)||LP.jobWay(r)==='Local'));return C.tripGroups(L).map(g=>{const b=C.fullest(g);return {origin:b.origin||'',destination:b.destination||'',ids:g.map(r=>r.id)}})}
@@ -4110,8 +4145,8 @@ const jobSideCfg={priced:w=>!!(sideBoard(w.ids)||{rows:[]}).rows.length,shown:()
 function sideDone(){renderSupplierBar();renderSections();renderTotals();scheduleSupplierFit();changed()}
 const sideTax=(sp,b,sign)=>{const pct=b&&b.quote&&Number(b.quote.sst)||0,sum=(Number(b&&b.rate)||0)*(Number(b&&b.qty)||0)*pct/100;if(sum&&String(sp.sstAmount??'').trim())sp.sstAmount=String(Math.max(0,Math.round((Number(sp.sstAmount)+sign*sum)*100)/100))};
 /** a row goes: its SST too, and a supplier that came only for this route */
-function sideDrop(row){for(const s of doc.sections)s.rows=s.rows.filter(r=>r!==row);for(const sp of doc.suppliers)sideTax(sp,row.bids?.[sp.id],-1);
- if(row.routeLorry){const base=String(row.name||'').split(/ from | to |, (?:drop off|pick up) at /)[0],L=String(doc.meta.lorry||'').split(',').map(x=>x.trim()).filter(Boolean);if(L.includes(base)&&!flatRows().some(({r})=>String(r.name||'').startsWith(base))){doc.meta.lorry=L.filter(x=>x!==base).join(', ');syncProjectInputs(doc.meta)}}
+function sideDrop(row){for(const s of doc.sections)s.rows=s.rows.filter(r=>r!==row);pickTidy(doc);for(const sp of doc.suppliers)sideTax(sp,row.bids?.[sp.id],-1);
+ if(row.routeLorry){const base=String(row.routeName||''),L=String(doc.meta.lorry||'').split(',').map(x=>x.trim()).filter(Boolean);if(L.includes(base)&&!flatRows().some(({r})=>r.routeName===base||String(r.name||'').startsWith(base))){doc.meta.lorry=L.filter(x=>x!==base).join(', ');syncProjectInputs(doc.meta)}}
  if(row.routeLorry&&!sideRows(row.route).some(x=>x.r.routeLorry))for(const {r} of sideRows(row.route))sideDrop(r);
  for(const sp of [...doc.suppliers])if(sp.forRoute&&doc.suppliers.length>2&&!flatRows().some(({r})=>String(r.bids?.[sp.id]?.rate??'').trim())){doc.suppliers=doc.suppliers.filter(x=>x!==sp);for(const {r} of flatRows())delete r.bids[sp.id]}}
 /** the lorry of a route comes in: a row, each supplier's price of that route, a supplier that is not in the job yet gets a column */
@@ -4120,8 +4155,8 @@ function sidePut(p,k,n){const LB=window.BMLorryBoard,LP=window.BMJobLorryPick,tr
  const col=new Map();for(const x of ch.suppliers){if(!x.cells.some(c=>c.rate>0))continue;const key=LP.normSup(x.name);let sp=doc.suppliers.find(s=>s.name&&LP.normSup(s.name)===key);
   if(!sp){sp=doc.suppliers.find(s=>!String(s.name||'').trim()&&!priced(s));if(sp)sp.name=x.name;else if(doc.suppliers.length<MAX_SUPPLIERS){sp={id:uuid(),name:x.name,discount:'0',...newSst(jobDir(doc.meta)),equipmentPlan:[]};doc.suppliers.push(sp)}else{left.push(x.name);continue}sp.forRoute=true;sp.sstAmount='0'}
   else if(!String(sp.sstAmount??'').trim()&&!priced(sp))sp.sstAmount='0';col.set(sp.id,x)}
- let sec=doc.sections.find(s=>s.rows.some(r=>r.route===p.id))||doc.sections.find(s=>s.rows.some(r=>Object.values(r.bids||{}).some(b=>b&&b.quote&&b.quote.src==='qr')))||doc.sections.find(s=>/transport|haulage|lorry/i.test(s.name));if(!sec){sec=sectionFactory('Lorry transport');doc.sections.push(sec)}
- for(const t of ch.types){if(t.extra&&sideRows(p.id).some(x=>x.r.name===t.name))continue;const r=rowFactory(t.name);r.route=p.id;if(!t.extra){r.routeLorry=t.lk;const L=String(doc.meta.lorry||'').split(',').map(x=>x.trim()).filter(Boolean);if(!L.includes(t.short)){doc.meta.lorry=[...L,t.short].join(', ').slice(0,300);syncProjectInputs(doc.meta)}}r.explanation=`${p.way} · ${trips} trip${trips===1?'':'s'} × ${n} lorr${n===1?'y':'ies'}`;
+ const sec=doc.sections.find(s=>s.rows.some(r=>r.route===p.id))||pickSection(doc);
+ for(const t of ch.types){if(t.extra&&sideRows(p.id).some(x=>x.r.name===t.name))continue;const r=rowFactory(t.name);r.route=p.id;r.routeName=t.short;if(!t.extra){r.routeLorry=t.lk;const L=String(doc.meta.lorry||'').split(',').map(x=>x.trim()).filter(Boolean);if(!L.includes(t.short)){doc.meta.lorry=[...L,t.short].join(', ').slice(0,300);syncProjectInputs(doc.meta)}}r.explanation=`${p.way} · ${trips} trip${trips===1?'':'s'} × ${n} lorr${n===1?'y':'ies'}`;
   for(const sp of doc.suppliers){const c=col.get(sp.id)?.cells.find(c=>c.typeKey===t.key);r.bids[sp.id]=c?{rate:String(c.rate),qty:String(c.qty),uom:c.uom,fx:'1',quote:c.quote}:{rate:'',qty:String(trips*n),uom:'TRIP',fx:'1'};if(c)sideTax(sp,r.bids[sp.id],1)}
   const last=sec.rows.reduce((m,x,i)=>x.stop?m:i,-1);sec.rows.splice(last+1,0,r)}
  if(left.length)toast(`Up to ${MAX_SUPPLIERS} suppliers per job. Not added: ${left.join(', ')}`)}

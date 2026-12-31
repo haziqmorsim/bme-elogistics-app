@@ -1,0 +1,24 @@
+/* 1D60 (asked): one fee on two rows is put on one by the user, before the job is made and in the worksheet; what is picked up elsewhere has a section of its own */
+'use strict';
+global.window = global; const fs = require('fs'), path = require('path'), W = path.join(__dirname, '../../web/'), read = f => fs.readFileSync(W + f, 'utf8'); require(W + 'fee_moves.js'); require(W + 'job_stops.js');
+let n = 0; const ok = (v, m) => { n++; if (!v) { console.error('FAIL', n, m || ''); process.exit(1); } }, eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m || ''} ${JSON.stringify(a)} <> ${JSON.stringify(b)}`);
+const F = BMFeeMoves, types = [['1', 'Ocean freight'], ['2', 'Paperwork'], ['3', 'Export papers']].map(([key, label]) => ({ key, label, name: label })), price = (s, k, rate, line) => ({ s, c: { typeKey: k, rate, qty: 1, quote: { id: 'q' + s, lineId: line, vehicle: 'said ' + line } } });
+const list = () => [price('A', '1', 4000, '0'), price('A', '2', 90, '1'), price('B', '1', 4200, '0'), price('B', '3', 300, '1')], rows = (T, L) => T.map(t => t.label + ': ' + L.filter(x => x.c.typeKey === t.key).map(x => x.s + x.c.rate).join(' '));
+let L = list(), T = F.arrange(types, L, []); eq(rows(T, L), ['Ocean freight: A4000 B4200', 'Paperwork: A90', 'Export papers: B300']); const id = i => L[i].c.mid; ok(new Set(L.map(x => x.c.mid)).size === 4);
+const go = mv => { L = list(); T = F.arrange(types, L, mv); return rows(T, L); }, idA2 = id(1), idB3 = id(3), idA1 = id(0), idB1 = id(2);
+eq(go([{ ids: [idB3], to: [idA2], label: 'Paperwork' }]), ['Ocean freight: A4000 B4200', 'Paperwork: A90 B300'], 'the empty row goes'); eq(L.reduce((s, x) => s + x.c.rate, 0), 8590, 'no money comes or goes');
+eq(go([{ ids: [idB3], to: [idA1, idB1], label: 'Ocean freight' }]), ['Ocean freight: A4000 B300', 'Paperwork: A90', 'Export papers: B4200'], 'two prices of one supplier change places');
+eq(go([{ ids: [idB1], own: 'x', label: 'Barge' }]), ['Ocean freight: A4000', 'Barge: B4200', 'Paperwork: A90', 'Export papers: B300']);
+eq(go([{ ids: ['gone'], to: [idA2], label: 'Paperwork' }]), ['Ocean freight: A4000 B4200', 'Paperwork: A90', 'Export papers: B300'], 'a quotation that is not ticked any more');
+eq(go([{ ids: [idB3], to: ['gone'], label: 'Paperwork' }]), ['Ocean freight: A4000 B4200', 'Paperwork: A90 B300'], 'by the name of the row');
+eq(go([{ ids: [idB3], to: [idA2], label: 'Paperwork' }, { ids: [idA2, idB3], to: [idA1, idB1], label: 'Ocean freight' }]), ['Ocean freight: A4000 B4200', 'Paperwork: A90 B300'], 'a whole row never lands on prices that are there');
+// the moving, by clicks
+const M = F.fresh(); M.by = 'fee'; const draw = () => { L = list(); T = F.arrange(types, L, M.moves); M.rows = new Map(); T.forEach(t => F.row(M, t.key, t.label, ['A', 'B'].map(s => (L.find(x => x.s === s && x.c.typeKey === t.key) || {}).c))); return rows(T, L); };
+draw(); ok(/Same fee on two rows/.test(F.bar(M))); F.act(M, 'on'); eq(F.click(M, { row: '2', id: '' }), ''); ok(!M.pick, 'an empty cell is nothing to move'); F.click(M, { row: '3', id: idB3, said: 'Export papers, B RM 300' }); ok(M.pick && /Now click the row/.test(F.bar(M))); F.click(M, { row: '3' }); ok(!M.pick, 'the same row again: put back');
+F.click(M, { row: '3', name: true }); F.click(M, { row: '2' }); eq(draw(), ['Ocean freight: A4000 B4200', 'Paperwork: A90 B300']); F.act(M, 'undo'); eq(draw().length, 3);
+F.click(M, { row: '1', name: true }); ok(F.click(M, { row: '1' }) === '' && !M.moves.length); F.click(M, { row: '1', id: idA1 }); F.act(M, 'own'); eq(draw()[1], 'said 0: A4000'); F.act(M, 'off'); ok(!M.on && /Undo the last move/.test(F.bar(M)));
+// the worksheet of a Local job
+const H = { esc: F.esc, money: v => Number(v).toFixed(2) }, lp = { types: [{ key: 'a', label: 'Low loader', section: 'Lorry transport' }, { key: 'b', label: 'Pick up: from X & Y (Lorry 10T)', section: BMJobStops.SECTION }], suppliers: [{ name: 'A', sst: 60, cells: [{ typeKey: 'a', rate: 1000, qty: 1, quote: { id: '1', lineId: '0' } }] }, { name: 'B', sst: 0, cells: [{ typeKey: 'a', rate: 1100, qty: 2 }, { typeKey: 'b', rate: 500, qty: 1 }] }] };
+const h = F.sheet(lp, F.fresh(), H); ok(/Pick up \/ Drop off<\/th>/.test(h) && /X &amp; Y/.test(h) && /1060\.00/.test(h) && /2700\.00/.test(h) && /1 row without a price/.test(h) && /2 x RM 1100\.00/.test(h)); eq(F.sheet({ types: [], suppliers: [] }, F.fresh(), H), '');
+const wb = read('quotation_workbench.js'), html = read('quotation_workbench.html'); ok(/fee_moves\.js/.test(html) && html.indexOf('fee_moves.js') < html.indexOf('quotation_workbench.js?') && /id="mvUndo"/.test(html)); ok(/function pmvClick\(/.test(wb) && /function sheetShow\(/.test(wb) && /function pickSection\(/.test(wb)); ok(!/[\u3400-\u9fff]/.test(read('fee_moves.js')));
+console.log('V1D60 TESTS: ' + n + ' passed');
