@@ -152,7 +152,7 @@ function lineMarkup(f,i,j){return `<article class="iw-fee" data-line="${i}:${j}"
  <div class="iw-fee-tools"><button type="button" class="iw-small" data-resuggest="${i}:${j}">↻ Re-suggest Service Code</button><button type="button" class="iw-small iw-approve-btn ${f.confirmed?'is-approved':''}" data-approve="${i}:${j}" aria-pressed="${f.confirmed?'true':'false'}" ${!isHeaderConfirmed(scan.invoices[i])?'disabled':''}>${f.confirmed?'✓ Approved · Undo':'Review & approve fee'}</button></div>
  ${f.amountReviewSuggestion?.net&&f.netRM==null?`<div class="iw-warning"><b>Possible NET: RM ${esc(f.amountReviewSuggestion.net)}${f.amountReviewSuggestion.sst!=null?` · Tax: RM ${esc(f.amountReviewSuggestion.sst)}`:""}${f.amountReviewSuggestion.gross!=null?` · Gross: RM ${esc(f.amountReviewSuggestion.gross)}`:""}</b> · read from the columns, not proved. Open PDF page ${esc(f.page)}, compare, and type the right NET amount.</div>`:''}
  ${feeCheckMarkup(f)}
- <div class="iw-raw"><b>As read from the PDF:</b> ${esc(f.rawText||'Manual entry')}<br><b>Service code:</b> ${esc(f.reason||'Requires verification')} ${f.code?' · '+esc(f.code):' · Not yet assigned'}</div>
+ <div class="iw-raw"><b>As read from the PDF:</b> ${esc(f.rawText||'Manual entry')}${f.less?`<br><b>Discount:</b> ${esc(f.less)}`:''}<br><b>Service code:</b> ${esc(f.reason||'Requires verification')} ${f.code?' · '+esc(f.code):' · Not yet assigned'}</div>
  </article>`;}
 /* V1C·21: users only see a note when something on the fee really needs them (amount unreadable, totals not
    proved, duplicate). The OCR's technical notes stay in the exported review JSON. */
@@ -333,7 +333,13 @@ function navigateToImported(view){
  location.reload();
 }
 
-function initFromResult(result){scan=result;lastImport=null;scan.invoices.forEach(doc=>{
+/* 1D69: a discount (a rebate, rounding) is not a fee: it is taken off the largest fee, so the fees add up to what the invoice asks for */
+const REDUCES=/\b(?:discount|disc|diskaun|rebate|rounding|round(?:ed)?\s+(?:off|down|adj\w*)|waive[dr]?|less|deduct\w*|credit|adjustment|pelarasan)\b/i;
+function foldDiscounts(doc){if(doc.documentType==='CREDIT_NOTE')return;const cut=(doc.fees||[]).filter(f=>Number(f.netRM)<0&&REDUCES.test(f.description||''));if(!cut.length)return;
+ let less=-cut.reduce((t,f)=>t+Number(f.netRM),0);const keep=doc.fees.filter(f=>!cut.includes(f));if(keep.some(f=>f.netRM==null||Number(f.netRM)<0)||keep.reduce((t,f)=>t+Number(f.netRM),0)<less)return;
+ for(const f of [...keep].sort((a,b)=>Number(b.netRM)-Number(a.netRM))){if(less<.005)break;const was=Number(f.netRM),p=Math.min(less,was),rm=v=>'RM '+v.toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});if(!p)continue;f.netRM=Math.round((was-p)*100)/100;f.grossRM=null;if(f.sstRM)f.sstRM=null;f.less=`${rm(p)} is taken off this fee, as printed on the invoice: ${rm(was)} becomes ${rm(f.netRM)}.`;less-=p}
+ doc.fees=keep}
+function initFromResult(result){scan=result;lastImport=null;scan.invoices.forEach(foldDiscounts);scan.invoices.forEach(doc=>{
  doc.basis=$('iwBasis').value||'ACTUAL';doc.allowExisting=false;doc.acceptMismatch=false;doc.headerConfirmed=false;doc.headerApprovalSignature='';
  const existing=alreadyThere(doc.invoiceRef);
  const uniform=k=>{const filled=[...new Set(existing.map(x=>String(x[k]||'').trim()).filter(Boolean))];return filled.length===1?filled[0]:''};

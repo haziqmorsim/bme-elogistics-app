@@ -490,6 +490,33 @@ def _in_columns(lines):
     return out
 
 
+# 1D69: "Balance b/f 12,824.86", "Total carried forward to page 2": the sum of a page, printed again on the next one — never a fee
+_FORWARD = re.compile(r'\W*(?:(?:sub[\s-]*total|total|balance|amount|jumlah|baki|sum)\b\W*)?(?:b\s?/\s?f(?:wd)?|c\s?/\s?f(?:wd)?|(?:brought|carried)\s+(?:fwd|forward|down|over)|dibawa\s+ke\s+(?:hadapan|muka\s+surat(?:\s+sebelah)?))\b'
+                      r'\W*(?:(?:to|from|ke|dari)\s+(?:next\s+|previous\s+)?page\W*\d{0,2}\W*)?(?:RM|MYR)?\W*(?:\d[\d,]*(?:\.\d\d)?)?\W*', _F)
+
+
+# 1D69: "Deposit 50% 1,250.00 / Balance 1,250.00", "Final payment 30% upon delivery": how the total is paid — never a fee
+_PAID_SO = re.compile(r'\W*(?:(?:balance|baki|remaining)(?:\s+(?:payment|due|amount|payable|of\s+payment|balance))?|(?:final|first|second|third|1st|2nd|3rd|progress|down|advance|initial)\s+payment)\b'
+                      r'\W*(?:\d{1,3}\s*%\W*)?(?:(?:is\s+)?(?:payable\s+|due\s+)?(?:up)?on\s+(?:delivery|completion|arrival|collection|confirmation|loading|order)\W*)?(?:\d{1,3}\s*%\W*)?(?:RM|MYR)?\W*(?:\d[\d,]*(?:\.\d\d)?)?\W*', _F)
+# 1D69: "Less 5% discount | (280.00)", "Less: Special Discount | 280.00": the per cent only says how the figure was come by
+_OFF_ROW = re.compile(r'\W*(?:less\b\W*)?(?P<n>(?:(?:special|volume|trade|loyalty|further|additional|project|early\s+payment)\s+)*(?:discount|disc|diskaun|rebate)?)\W*(?:\(?\s*\d{1,2}(?:\.\d{1,2})?\s*%\s*\)?)?\W*(?P<m>(?:(?:special|volume|trade)\s+)?(?:discount|disc|diskaun|rebate)?)\W*', _F)
+_ONLY_SUM = re.compile(r'\s*(?:RM|MYR)?\s*[-(–]?\s*(?:RM|MYR)?\s*\d[\d,]*\.\d\d\s*\)?\s*', _F)
+
+
+def _discount_named(r):
+    if not 2 <= len(r.cells) <= 3 or not _ONLY_SUM.fullmatch(r.cells[-1]['t']):
+        return r
+    t = ' '.join(c['t'] for c in r.cells[:-1])
+    m = _OFF_ROW.fullmatch(t)
+    if not m or not ('%' in t or re.match(r'\W*less\b', t, _F)) or not (m.group('n') or m.group('m') or re.match(r'\W*less\b', t, _F)):
+        return r
+    name = (m.group('n') or m.group('m') or 'Discount').strip()
+    name = 'Discount' if re.search(r'volume|trade|project', name, _F) or not re.search(r'disc|disk|rebate', name, _F) else name[:1].upper() + name[1:]
+    c = r.cells[0]
+    wide = min(30.0, max(1.0, c['x1'] - c['x0']))      # (a name under the table: never the figure of the column above it)
+    return Row([dict(c, t=name, x1=c['x0'] + wide), r.cells[-1]], page=r.page, y=r.y, ocr=r.ocr, src=r.src)
+
+
 def rows_of(doc, plain=False):
     """Every printed line of the document in reading order: the e-mail's latest message first, then its pages and the
     pages of its attachments. OCR lines a few points apart (a skewed scan) are put back on one row. plain (1D45): as they stand on the page, before
@@ -515,7 +542,8 @@ def rows_of(doc, plain=False):
     for pi, p in enumerate(pages, 1):
         lines = [Row([c for c in l.get('cells') or [] if not re.fullmatch(r'[\s|\[\]{}\\/_~`^]*', str(c.get('t') or ''))],
                      page=pi, y=l.get('y') or 0, ocr=bool(p.get('ocr')), src=p.get('_src') or '') for l in (p.get(doc.get('_ruled') or '') or p.get('lines')) or []]
-        lines = [r for r in lines if r.cells and not _PRINTED_BY.match(r.text)]
+        lines = [r for r in lines if r.cells and not _PRINTED_BY.match(r.text) and not _FORWARD.fullmatch(r.text) and not _PAID_SO.fullmatch(r.text)]
+        lines = [_discount_named(r) for r in lines]
         if p.get('ocr'):
             lines = _close_gaps(_merge_ocr(lines))
         rows += lines if plain else _join_wrapped(_join_paragraphs(lines))

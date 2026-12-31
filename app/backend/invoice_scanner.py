@@ -1373,17 +1373,43 @@ def _tick_qty(fee,toks,stop):
 
 
 _SST_SUMMARY=re.compile(r'^\W*[S58][S5]T[-\s.]?(?:SV|NA|S[VY])\s*[0-9]',re.I)
-def drop_tax_summary_rows(rows):
+def drop_tax_summary_rows(rows,doc=None):
  """1C23: the SST summary box ("SST-SV 6.00 % 10,051.95 603.08") is not a fee."""
  rows=[r for r in rows if not (_SST_SUMMARY.match(str(r.get('description') or '')) or _SST_SUMMARY.match(str(r.get('rawText') or '')))]
  # a garbled "TOTAL AMOUNT DUE" line read as one more fee: its amount is exactly the sum of all the other rows
+ # 1D69: only the last row can be that line, and never on a page whose rows add up to its printed total: a customs clearance of 380.00
+ # between a fumigation of 320.00 and an EDI fee of 60.00 was taken for the total and left out without a word
+ proved=next((p for p in ((doc or {}).get('layoutProof'),(doc or {}).get('tableCheck')) if p and p.get('total') is not None and p.get('validated',True)),None)
  nets=[r.get('netRM') for r in rows]
+ if proved and all(isinstance(v,(int,float)) for v in nets) and abs(sum(nets)-proved['total'])<=.011:return rows
  if len(rows)>=3 and all(isinstance(v,(int,float)) for v in nets):
-  for i,r in enumerate(rows):
-   rest=round(sum(nets)-nets[i],2)
-   if nets[i]>0 and abs(rest-nets[i])<=.02 and not re.search(r'FREIGHT|CHARGE|FEE|HAULAGE|TRANSPORT|DUTY|SURCHARGE',str(r.get('description') or ''),re.I):
-    return rows[:i]+rows[i+1:]
+  i,r=len(rows)-1,rows[-1]
+  rest=round(sum(nets)-nets[i],2)
+  if nets[i]>0 and abs(rest-nets[i])<=.02 and not re.search(r'FREIGHT|CHARGE|FEE|HAULAGE|TRANSPORT|DUTY|SURCHARGE|CLEARANCE|STORAGE|FUMIGATION|LORRY|TRAILER|TRUCK|CRANE|FORKLIFT|PERMIT|SEAL|INSURANCE|HANDLING|\\bTHC\\b|\\bEDI\\b|LASHING|CONTAINER|\\bTRIP|WAITING|OVERTIME|DEPOT|PORT\\b|DOCUMENT|INSPECTION',str(r.get('description') or ''),re.I) and not (r.get('unitPrice') and (r.get('quantity') or 0)>1 and abs(float(r['quantity'])*float(r['unitPrice'])-nets[i])<=.02):
+   return rows[:i]
  return rows
+
+
+def discount_row(doc):
+ """1D69: a discount printed under the charges is a row of its own, like a discount printed between them: the rows then add up to
+ what the supplier really asks for. Before, only a sentence said so, and the cost went into Journey without the discount."""
+ s=doc.get('summary') or {};disc=s.get('discountRM');fees=doc.get('fees') or []
+ nets=[f.get('netRM') for f in fees]
+ if not isinstance(disc,(int,float)) or disc<=0 or not fees or not all(isinstance(v,(int,float)) for v in nets) or min(nets)<0:return False
+ total=round(sum(nets),2)
+ if s.get('netRM') is None or abs(total-s['netRM'])>.011 or disc>=total:return False
+ last=fees[-1]
+ fees.append({'lineNumber':len(fees)+1,'description':'Discount','rawText':f'Discount {disc:,.2f}','page':last.get('page'),'quantity':1.0,'uom':'LOT','code':'','stage':'','service':'',
+  'netRM':round(-disc,2),'sstRM':None,'grossRM':None,'serviceDate':'','warnings':['The discount printed under the charges'],'confidence':'review','confirmed':False,'originalOcrDescription':'Discount'})
+ doc['fees']=fees;s['netRM']=round(total-disc,2);s.pop('discountRM');s['discountTaken']=round(disc,2);doc['summary']=s
+ if isinstance(s.get('evidence'),dict) and s['evidence'].get('netRM'):s['evidence']={**s['evidence'],'netRM':f"{s['evidence']['netRM']}, less the discount RM {disc:,.2f}"}
+ for k in ('layoutProof','tableCheck'):
+  p=doc.get(k)
+  if p and p.get('total') is not None and abs(p['total']-total)<=.011:p['total']=s['netRM'];p['rows']=len(fees)
+ for k in ('warnings','ocrWarnings'):
+  if doc.get(k):doc[k]=[w for w in doc[k] if not str(w).startswith('Discount printed on this invoice')]
+ doc['sumDetectedNetRM']=s['netRM'];doc['pricedLines']=len(fees)
+ return True
 
 
 def reconcile_unit_price(fee):
@@ -1560,7 +1586,7 @@ _ROUTE_STOP = re.compile(r'\s(?:POL|POD|ETA|ETD|ET[AD0O]\s*(?:/\s*ET[AD])?|ETADE
                          r'VOLUME|PROJECT|BOOKING|VESSEL|VOYAGE|CONTENTS|COMMODITY|CONTAINER|DATE|INVOICE|TERMS?|SHIPPER|CONSIGNEE|NOTIFY|'
                          r'PAGE|JOB|REF\w*|TEL|FAX|ATTN)\b.*$', re.I)
 # 1D68: "Origin: Boilermech, Subang   Destination: Jakarta, Indonesia" on one line: the place ends where the next label starts
-_NEXT_LABEL = re.compile(r'\s(?:(?:FINAL|PLACE\s+OF|PORT\s+OF)\s+)?(?:(?:DESTINATION|ORIGIN)\b|(?:DISCHARGE|LOADING|DELIVERY|RECEIPT|EQUIPMENT|CUSTOMER|CARGO|MODE|SERVICE|DUE|FROM|TO|SHIP\s+TO|BILL\s+TO|P\.?O\.?\s*(?:NO\.?)?|QUOTATION(?:\s+NO\.?)?|CURRENCY|PAYMENT)\s*[:;]).*$', re.I)
+_NEXT_LABEL = re.compile(r'\s(?:(?:FINAL|PLACE\s+OF|(?:AIR)?PORT\s+OF)\s+)?(?:(?:DESTINATION|ORIGIN)\b|(?:AO[LD]|PO[LD]|DEPARTURE|ARRIVAL|DISCHARGE|LOADING|DELIVERY|RECEIPT|EQUIPMENT|CUSTOMER|CARGO|MODE|SERVICE|DUE|FROM|TO|SHIP\s+TO|BILL\s+TO|P\.?O\.?\s*(?:NO\.?)?|QUOTATION(?:\s+NO\.?)?|CURRENCY|PAYMENT)\s*[:;]).*$', re.I)
 _NOT_PLACE = re.compile(r'^(?:CONTENTS?|DESTINATION|ORIGIN|DATE|ETA|ETD|INVOICE|TERMS?|WEIGHT|MEAS\w*|VOLUME|QTY|RECEIVED|POSTED|'
                         r'PAGE|JOB|REF|NIL|N/?A|TBA|TBC|-)\b', re.I)
 
@@ -1606,6 +1632,17 @@ def route_fields(lines):
     out = {'origin': '', 'dest': '', 'originEvidence': '', 'destEvidence': ''}
     top = list(lines[:95])
     final = None
+    # 1D69: both ends said in one line: "From Kuala Lumpur (KUL) To Hamburg, Germany (HAM)" (the whole of it was taken for the origin),
+    # "Route: Port Klang - Jakarta, Indonesia"
+    for line in top:
+        m = re.match(r'\W*FROM\s*:?\s+(?P<a>[^:]{3,60}?)\s+TO\s*:?\s+(?P<b>[^:]{3,60})$', line, re.I) or \
+            re.match(r'\W*(?:ROUTE|ROUTING|TRADE\s+LANE|LANE|LALUAN)\s*[:.\-]\s*(?:FROM\s+)?(?P<a>[^:]{3,60}?)\s*(?:\s(?:TO|KE)\s|\s[-–—>/]+\s|→)\s*(?P<b>[^:]{3,60})$', line, re.I)
+        if not m or re.search(r'\b(?:SDN|BHD|BERHAD|ATTN)\b', line, re.I) or _NOT_ROUTE.search(m.group('a') + ' ' + m.group('b')) or re.search(r'\d{3}', m.group('a') + m.group('b')):
+            continue
+        a, b = clean_place(m.group('a')), clean_place(m.group('b'))
+        if a and b and not re.search(r'\s[-–—>/]+\s|→|\sto\s', m.group('b'), re.I):
+            out.update(origin=a, dest=b, originEvidence=line[:120], destEvidence=line[:120])
+            break
     for line in top:
         m = _PAIR_LABEL.search(line)
         if m and not (out['origin'] and out['dest']):
@@ -1620,8 +1657,8 @@ def route_fields(lines):
             v = clean_place(m.group(1))
             if v:
                 final = (v, line[:120])
-    for key, rx in (('dest', r'(?:\bP\W{0,2}O\W{0,3}(?:DISCHARGE|DISCHARGING|DESTINATION)\b|\bPORT\s+OF\s+(?:DISCHARGE|DESTINATION)\b|\bPOD\b|(?<!FINAL\s)\bDESTINATION\b|^\W*TO\b|^\W*FROM\b.{3,60}?\sTO(?=\s*:))'),
-                    ('origin', r'(?:\bP\W{0,2}O\W{0,3}(?:LOADING|LOAD)\b|\bPORT\s+OF\s+(?:LOADING|LOAD)\b|\bPOL\b|\bORIGIN\b|^\W*FROM\b)')):
+    for key, rx in (('dest', r'(?:\bP\W{0,2}O\W{0,3}(?:DISCHARGE|DISCHARGING|DESTINATION)\b|\b(?:AIR)?PORT\s+OF\s+(?:DISCHARGE|DESTINATION|ARRIVAL)\b|\bARRIVAL\s+(?:AIR)?PORT\b|\bPOD\b|\bAOD\b|(?<!FINAL\s)\bDESTINATION\b|^\W*TO\b|^\W*FROM\b.{3,60}?\sTO(?=\s*:))'),
+                    ('origin', r'(?:\bP\W{0,2}O\W{0,3}(?:LOADING|LOAD)\b|\b(?:AIR)?PORT\s+OF\s+(?:LOADING|LOAD|DEPARTURE)\b|\bDEPARTURE\s+(?:AIR)?PORT\b|\bPOL\b|\bAOL\b|\bORIGIN\b|^\W*FROM\b)')):
         if out[key]:
             continue
         for line in top:
@@ -1632,6 +1669,8 @@ def route_fields(lines):
                 continue   # a fee line ("THC - DESTINATION ON 40HC"), not the route
             if re.match(r'\W*(?:TO|FROM)\b', line, re.I) and re.search(r'\bSDN\b|\bBHD\b|\bBERHAD\b|\bATTN\b|\bINVOICE\b|\bBOILERM\w*\W*$', line, re.I):
                 continue   # 1D11: "To : EXAMPLE SDN BHD": who the invoice is sent to, not where the cargo goes
+            if re.match(r'\W*(?:TO|FROM)\b\W*\d{1,2}(?:ST|ND|RD|TH)?\W?\s*(?:JAN|FEB|MAR|APR|MA[YC]|JU[NL]|AUG|SEP|O[CK]T|NOV|DE[CS]|\d{1,2}\W)', line, re.I):
+                continue   # 1D69: "From 1 Jan 2027 to 31 Jan 2027": days
             v = clean_place(m.group(1))
             if v:
                 out[key], out[key + 'Evidence'] = v, line[:120]
@@ -1738,7 +1777,7 @@ def detect_shipping_context(lines):
  # 1C53: the route as the carriers print it (combined POL/POD, FINAL DESTINATION first, label-only values refused)
  try:
   rf=route_fields(lines)
-  junk=lambda v:not v or bool(re.search(r'\s/\s|\b(?:M3|WT|KGS|ETA|ETD|CONTENTS)\b',v,re.I)) or not clean_place(v)
+  junk=lambda v:not v or bool(re.search(r'\s(?:to|ke)\s',v,re.I)) or bool(re.search(r'\s/\s|\b(?:M3|WT|KGS|ETA|ETD|CONTENTS)\b',v,re.I)) or not clean_place(v)
   if rf['origin'] and junk(out['origin']):out['origin']=rf['origin']
   if rf['dest'] and (junk(out['dest']) or re.search(r'\bFINAL\s+DESTINATION\b',rf['destEvidence'],re.I)):out['dest']=rf['dest']
   if out['origin']:out['origin']=clean_place(out['origin']) or rf['origin']
@@ -3186,8 +3225,33 @@ def settle_doubts(doc):
         if f.get('warnings'):f['warnings']=[w for w in f['warnings'] if not re.search(r'do(?:es)? not (?:yet )?add up to a printed total yet|the lines do not add up to the printed total',str(w))]
     if len(doc.get('pages') or [])>1:
         for k in ('ocrWarnings','warnings'):
-            if doc.get(k):doc[k]=[w for w in doc[k] if not str(w).startswith(('POTENTIAL MISSING FEES: invoice text contains','Potential missing fee page: OCR text contains','SCAN INCOMPLETE: no reliable fee lines'))]
+            if doc.get(k):doc[k]=[w for w in doc[k] if not str(w).startswith(('POTENTIAL MISSING FEES: invoice text contains','Potential missing fee page: OCR text contains','SCAN INCOMPLETE: no reliable fee lines',
+                'Line sum does not match printed invoice subtotal','FINANCIAL CHECK FAILED: sum of OCR fee NET'))]
+            if doc.get(k):doc[k]=list(dict.fromkeys(doc[k]))      # 1D69: said once, not once for every page
+        doc['qualityChecks']=[q for q in doc.get('qualityChecks') or [] if q.get('code') not in ('FEE_NET_MISMATCH','NET_MISMATCH')]
     return doc
+
+
+def take_held(doc):
+    """1D69: a page in the middle of an invoice with nothing on it but charges (no letterhead, no number, no total), while the last page has
+    the number again: its charges belong to the invoice when all of them together come to the total printed on it."""
+    held=doc.pop('_held',None) or []
+    if not held:return False
+    old=[f.get('netRM') for f in doc.get('fees') or []];new=[f.get('netRM') for h in held for f in h['loose']['fees']]
+    s=doc.get('summary') or {};net,gross,tax=s.get('netRM'),s.get('grossRM'),s.get('sstRM') or 0
+    want=[v for v in (net,gross,round(gross-tax,2) if gross is not None else None) if v is not None]
+    if not old or None in old or None in new or any(abs(sum(old)-w)<.011 for w in want) or not any(abs(sum(old)+sum(new)-w)<.011 for w in want):return False
+    for h in held:
+        doc['fees']=list(doc.get('fees') or [])+[dict(f,page=h['page']) for f in h['loose']['fees']];doc['pages']=sorted(set(list(doc.get('pages') or [])+[h['page']]))
+        doc['joinedPages']=list(doc.get('joinedPages') or [])+[h['page']]
+        doc['ocrWarnings']=[w for w in doc.get('ocrWarnings') or [] if not str(w).startswith('Page %s has no invoice number and lists charges'%h['page'])]+[
+            'Page %s has no invoice number: it is a page of this invoice — all the charges together add up to the total printed on it'%h['page']]
+    doc['fees'].sort(key=lambda f:int(f.get('page') or 0))
+    total=round(sum(old)+sum(new),2);s=dict(s)
+    if s.get('netRM') is None or abs(s['netRM']-total)>.011:s['netRM']=total
+    doc['summary']=s;doc['tableCheck']={'validated':True,'total':total,'reader':'layout','rows':len(doc['fees'])};doc['layoutProof']={'total':total,'rows':len(doc['fees']),'how':'the pages together','words':False}
+    doc['requiresManualFeeAudit']=False
+    return True
 
 
 def join_loose(doc,pg):
@@ -3307,7 +3371,12 @@ def align_summary(doc):
         if fixed is not None:
             gross=fixed;summary['grossRM']=fixed
             doc['ocrWarnings']=list(doc.get('ocrWarnings') or [])+['Grand total read partly by the OCR — RM {:,.2f} rebuilt from the readable digits and the tax lines; check it on the PDF'.format(fixed)]
-    if isinstance(gross,(int,float)) and -0.011<=gross-net<=0.11*net+0.011:
+    disc=summary.get('discountRM')
+    if isinstance(disc,(int,float)) and 0<disc<net and isinstance(gross,(int,float)) and -0.011<=gross-(net-disc)<=0.11*net+0.011:
+        # 1D69: a discount between the charges and the total: the tax is what is left after it (before, the tax lost the discount)
+        sst=summary.get('sstRM');left=round(gross-(net-disc),2)
+        if not (isinstance(sst,(int,float)) and abs(left-sst)<=.0501):summary['sstRM']=left
+    elif isinstance(gross,(int,float)) and -0.011<=gross-net<=0.11*net+0.011:
         # 1D12: the tax printed on the invoice stays; a cent or two between it and the total is the rounding line, no tax
         if not (summary.get('sstRM') and .0 < abs(gross-net-float(summary['sstRM'])) <= .0501 and any(abs(float(summary['sstRM'])-net*r)<=.011 for r in (.05,.06,.08,.1))):summary['sstRM']=round(gross-net,2)
     else:
@@ -5334,13 +5403,13 @@ def _scan_pdf_core(blob,page_spec='',ocr=True,keep_other=False):
    _inv['qualityChecks']=[q for q in (_inv.get('qualityChecks') or []) if q.get('code')!='UNPRICED_LINES']
    _inv['sumDetectedNetRM']=round(sum(float(f['netRM']) for f in _fees),2);_inv['pricedLines']=len(_fees);_inv['amountReviewNeeded']=0
  for _doc in invoices:
-  if _doc.get('fees'):_doc['fees']=drop_tax_summary_rows(_doc['fees'])
+  if _doc.get('fees'):_doc['fees']=drop_tax_summary_rows(_doc['fees'],_doc)
   for _row in _doc.get('fees') or []:
    try:tax_tail_fix(_row);reconcile_unit_price(_row)   # 1C23: last step — qty x unit price must give the amount
    except Exception:pass
   try:
    document_table_check(_doc)
-   _doc['fees']=drop_tax_summary_rows(_doc.get('fees') or [])
+   _doc['fees']=drop_tax_summary_rows(_doc.get('fees') or [],_doc)
    _proved=(_doc.get('tableCheck') or {}).get('validated')
    for _row in _doc['fees']:
     try:
@@ -5353,6 +5422,7 @@ def _scan_pdf_core(blob,page_spec='',ocr=True,keep_other=False):
    _doc['amountReviewNeeded']=len(_f)-_doc['pricedLines']
   except Exception as _error:_doc.setdefault('ocrWarnings',[]).append('Invoice total check unavailable: '+type(_error).__name__)
   settle_doubts(_doc)
+  if not _os.environ.get('BM_KEEP_TABLE_LINES'):discount_row(_doc)
   try:
    if _doc.get('foreign') and not _os.environ.get('BM_KEEP_TABLE_LINES'):finish_foreign(_doc)   # 1D03 (a page of several: once they are together, v46_batch_ocr)
   except Exception:pass

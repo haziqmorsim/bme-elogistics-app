@@ -1619,6 +1619,13 @@ def _reconciled(rec, own=False):
                 l['sst'] = True
         return 'SST on every fee'
 
+    def v_sstoff(r):
+        # 1D69: the discount is taken off after the tax: SST on every fee, none on the discount
+        for l in r['lines']:
+            if not l.get('cond') and not l.get('alt') and str(l.get('uom')).upper() != '%':
+                l['sst'] = (l.get('rate') or 0) > 0
+        return 'SST on every fee, taken before the discount'
+
     def v_sstlocal(r):
         for l in r['lines']:
             if not l.get('cond') and not l.get('alt') and str(l.get('uom')).upper() != '%':
@@ -1641,6 +1648,8 @@ def _reconciled(rec, own=False):
         tries += [(v_sstall,), (v_min, v_sstall)]
         if any(str(l.get('uom')).upper() in ('CONT', 'TRIP') and (l.get('qty') or 0) > 1 for l in lines):
             tries += [(v_one, v_sstlocal), (v_one, v_sstall)]
+    if rec.get('sstPercent') and any((l.get('rate') or 0) < 0 and not l.get('cond') for l in lines) and with_tax:
+        tries += [(v_sstoff,), (v_min, v_sstoff)]
     # 1C87: a charge written only in the terms that every shipment pays is counted here — their printed total may leave it out
     in_terms = lambda l: l.get('from') == 'terms' and not l.get('cond') and not l.get('alt')
     has_terms = any(in_terms(l) for l in lines)

@@ -54,6 +54,10 @@ function fresh(){return asked||(asked=me().then(function(d){
 function took(d){S.csrf=d.csrf;S.user=d.user;window.BM_CSRF=d.csrf;
  document.querySelectorAll('iframe').forEach(function(f){try{if(f.contentWindow.BM_CSRF)f.contentWindow.BM_CSRF=d.csrf}catch(e){}})}
 
+/* 1D69: Jobs or AI Verification opened in a tab of its own asks who is signed in before this file is there: without a name
+   the window never came, the page only said "Not saved: Sign in required" */
+if(!up)setTimeout(function(){if(!S.user)me().then(function(d){if(d&&d.user&&!S.user)S.user=d.user}).catch(function(){})},1200);
+
 /* ── the window ── */
 var waiting=null,box=null;
 function again(){return waiting||(waiting=new Promise(function(done){ask(done)}).finally(function(){waiting=null}))}

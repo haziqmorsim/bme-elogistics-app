@@ -460,7 +460,7 @@ E('review').addEventListener('click',e=>{
  const changedNet=netText!=='' && (originalFee.netRM==null||Math.abs(net-Number(originalFee.netRM))>0.000001);
  const changedUom=uom!==(originalFee.uom||'UNIT');
  if(!qtyText||!Number.isFinite(qty)||qty<=0||qty>100000)return msg('Quantity must be a valid positive number',true);
- if(netText!==''&&(!Number.isFinite(net)||net<0||net>1000000000))return msg('NET amount must be a valid non-negative MYR amount',true);
+ if(netText!==''&&(!Number.isFinite(net)||(net<0&&changedNet&&!vxReduction({netRM:net,description:corrected||original}))||Math.abs(net)>1000000000))return msg('NET amount must be a valid non-negative MYR amount',true);
  if(!uom||uom.length>32)return msg('Enter a valid UOM',true);
  if(corrected.length<2)return msg('Fee description is required',true);
  if((corrected!==original||changedQty||changedNet||changedUom||flagged)&&reason.length<10)return msg('Explain OCR correction / flag reason (at least 10 characters)',true);
@@ -654,7 +654,7 @@ function takeAnswer(rec,lineId){
 async function saveSideAmount(form){
  const lineId=form.dataset.amountForm,st=form.querySelector('.bm-explain-status'),btn=form.querySelector('button'),say=t=>{st.textContent=t;st.classList.add('bad')};
  const raw=form.querySelector('.bm-amount-net').value.replace(/^\s*(?:RM|MYR)\s*/i,'').replace(/[,\s]/g,''),net=Number(raw),why=form.querySelector('.bm-amount-why').value.trim();
- if(!raw||!Number.isFinite(net)||net<0||net>1e9)return say('Type the amount as a number, e.g. 1980 or 1,980.00.');
+ if(!raw||!Number.isFinite(net)||(net<0&&!vxReduction({netRM:net,description:state.record?.lines?.find(l=>l.id===lineId)?.description}))||Math.abs(net)>1e9)return say('Type the amount as a number, e.g. 1980 or 1,980.00.');
  if(why.length<10)return say('Write where the amount comes from (at least 10 characters): the rate, or the page of the PDF.');
  btn.disabled=true;st.classList.remove('bad');st.textContent='Saving…';
  try{const d=await api(`/api/invoice-verification/${state.record.id}/lines/${lineId}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({netRM:Math.round(net*100)/100,ocrCorrectionReason:why})});
@@ -876,7 +876,7 @@ function otherInvoicesHtml(rec,d){
  const w=woFor(rec).filter(x=>(x.currency||'MYR')==='MYR'),wo=w.reduce((n,x)=>n+Number(x.subtotal!=null?x.subtotal:x.total)||0,0);
  const all=o.reduce((n,x)=>n+(Number(x.net)||0),0)+(d?Number(d.invoiceTotal)||0:0),gap=wo?all-wo:0;
  return `<div class="bm-dash-sidecard" data-oi-card><h4>Other invoices of this job</h4><ul class="bm-wo-list">${o.slice(0,6).map(x=>`<li><button type="button" class="bm-wo-link" data-dup-open="${esc(x.id)}"><b>${esc(x.invoiceRef||'Invoice')}</b></button><span>${esc(VX_DUP_STAGE[x.stage]||x.stage)} · RM ${fmtMoney(x.net)}</span></li>`).join('')}</ul>${o.length>6?`<p>and ${o.length-6} more</p>`:''}
- <p class="${wo&&gap>.02?'bm-wo-over':''}">With this one: <b>RM ${fmtMoney(all)}</b>${wo?gap>.02?` — MYR ${fmtMoney(gap)} above the work order${w.length>1?'s':''}`:` of RM ${fmtMoney(wo)} ordered`:''}.</p></div>`}
+ <p class="${wo&&gap>.02?'bm-wo-over':''}">With this one: <b>RM ${fmtMoney(all)}</b>${wo?gap>.02?` — RM ${fmtMoney(gap)} above the work order${w.length>1?'s':''}`:` of RM ${fmtMoney(wo)} ordered`:''}.</p></div>`}
 function loadWorkOrders(){
  if(typeof api!=='function'||typeof document==='undefined')return null;
  if(WO_STATE.loading||(WO_STATE.list&&Date.now()-WO_STATE.at<120000))return WO_STATE.loading;
@@ -1231,7 +1231,7 @@ function bridgeHtml(rec){
 // V132A: what would stop the COO approval of a fee (server computes approvalBlockers; transport fallback for older payloads).
 function lineBlockers(l){if(!l||l.status==='VerifiedQuotation'||l.status==='Confirmed')return [];if(Array.isArray(l.approvalBlockers))return l.approvalBlockers;const trip=/\b(HAULAGE|TRANSPORT|TRANSPORTATION|TRUCK|LORRY|WAITING|UNSTUFFING)\b/i.test(String(l.description||'').replace(/[^A-Za-z0-9]+/g,' '));if(!trip||l.evidenceVerified)return [];return [(l.supportDocuments||[]).some(d=>['DO','GATE_PASS','TRIP_RECORD','POD'].includes(d.docType))?'Reviewer must inspect the uploaded transport evidence':'Transport charge requires an attached DO, Gate Pass, Trip Record or POD'];}
 const HARD_BLOCKERS=['Quotation fee no longer exists for this supplier','Verify invoice NET and positive quantity before confirmation','Correct or confirm fee description first','Invoice printed NET does not reconcile with all fee rows'];
-const BLOCKER_HELP={'Explain OCR description correction':'The fee name was changed from the scanned text — the User must write why (Full review form → OCR correction reason).','Reviewer must inspect the uploaded transport evidence':'A Manager must open the trip proof and confirm it matches this trip.','Transport charge requires an attached DO, Gate Pass, Trip Record or POD':'The User must attach the DO / POD / gate pass / trip record.','Explain why this fee is billed again':'Another invoice of this job charges this fee already. The User writes which trip or service this one is for.','Explain exceptions or flag the fee for more evidence':'The User must explain the difference (at least 10 characters).','Unquoted fee requires an explicit explanation':'Not in the quotation — the User must explain who approved it.','Invoice printed NET does not reconcile with all fee rows':'The fee rows do not add up to the printed invoice NET — fix the scanned amounts.','Verify invoice NET and positive quantity before confirmation':'Amount or quantity is missing.'};
+const BLOCKER_HELP={'Explain OCR description correction':'The fee name was changed from the scanned text — the User must write why (Full review form → OCR correction reason).','Reviewer must inspect the uploaded transport evidence':'A Manager must open the trip proof and confirm it matches this trip.','Transport charge requires an attached DO, Gate Pass, Trip Record or POD':'The User must attach the DO / POD / gate pass / trip record.','Explain why this fee is billed again':'Another invoice of this job charges this fee already. The User writes which trip or service this one is for.','Explain exceptions or flag the fee for more evidence':'The User must explain the difference (at least 10 characters).','Unquoted fee requires an explicit explanation':'Not in the quotation — the User must explain who approved it.','Invoice printed NET does not reconcile with all fee rows':'The fee rows do not add up to the printed invoice NET — fix the scanned amounts.','Verify invoice NET and positive quantity before confirmation':'The amount or the quantity is missing, or the amount is negative. A credit note does not go to Journey by itself: lower the fee on the first invoice.'};
 const CODES=window.BM_VERIFICATION_CODES||{};
 function openNextExplanation(){
  if(!state.record)return;
@@ -1704,20 +1704,25 @@ function vxServiceOptions(codes,on){const G={};for(const [c,n] of Object.entries
  return Object.entries(G).sort().map(([g,L])=>`<optgroup label="${esc(g+' '+(POST_STAGES[g]||'Stage'))}">${L.map(([c,n])=>`<option value="${esc(c)}" ${on===c?'selected':''}>${esc(c)} · ${esc(n)}</option>`).join('')}</optgroup>`).join('')}
 const vxServiceWords=(codes,c)=>codes[c]?`<b>${esc(c.slice(0,2)+' '+(POST_STAGES[c.slice(0,2)]||''))}</b><small>${esc(c+' · '+codes[c])}</small>`:'<b>Choose service</b>';
 const vxWhyWords=d=>d.code&&d.code!==d.suggested&&d.suggested?'You chose it':d.why||'';
+/* 1D69: a discount is not a fee of its own in Journey: it is taken off the largest fee, as the server does it (after_reductions) */
+const vxReduction=l=>Number(l.netRM)<0&&/\b(?:discount|disc|diskaun|rebate|rounding|round(?:ed)?\s+(?:off|down|adj\w*)|waive[dr]?|less|deduct\w*|credit|adjustment|pelarasan)\b/i.test(l.description||'');
+function vxAfterDiscount(lines){let less=-lines.filter(vxReduction).reduce((t,l)=>t+Number(l.netRM),0);const net={},off={};
+ for(const l of lines.filter(l=>!vxReduction(l)).sort((a,b)=>Number(b.netRM)-Number(a.netRM))){if(less<.005)break;const p=Math.min(less,Math.max(0,Number(l.netRM)));net[l.id]=Math.round((Number(l.netRM)-p)*100)/100;off[l.id]=p;less-=p}return {net,off}}
 function journeyPostingForm(rec){
  const codes=state.postCodes;
  const drafts=state.journeyDraft?.lines||[];
  const input=(name,label,value,attrs='')=>`<label>${label}<input name="${name}" value="${esc(value??'')}" ${attrs}></label>`;
- const rows=rec.lines.map(line=>{
+ const cut=vxAfterDiscount(rec.lines),given=rec.lines.filter(l=>!vxReduction(l));
+ const rows=given.map(line=>{
   const draft=drafts.find(row=>row.id===line.id);
   const incomplete=!codes[draft.code]||!draft.origin||!draft.dest||!draft.uom||draft.check;
   return `<details class="vx-post-fee" data-post-line="${esc(line.id)}" ${incomplete?'open':''}>
    <summary>
-    <span class="vx-post-name"><b>${esc(line.description)}</b><small>Invoice page ${Number(line.page)||1}</small></span>
+    <span class="vx-post-name"><b>${esc(line.description)}</b><small>Invoice page ${Number(line.page)||1}${cut.off[line.id]?` · ${vxRM(line.netRM)} less the discount of ${vxRM(cut.off[line.id])}`:''}</small></span>
     <span class="vx-post-svc"><span data-post-summary="service">${vxServiceWords(codes,draft.code)}</span><em data-post-summary="why" class="${draft.check?'chk':''}">${draft.check?'Please check: ':''}${esc(vxWhyWords(draft))}</em></span>
     <span class="vx-post-route" data-post-summary="route">${esc(draft.origin||'Choose origin')} → ${esc(draft.dest||'Choose destination')}</span>
     <span class="vx-post-billing"><span data-post-summary="billing">${esc(line.quantity)} ${esc(draft.uom)}</span><small data-post-summary="equipment">${esc(postEquipment(draft))}</small></span>
-    <strong class="vx-post-amount">${vxRM(line.netRM)}</strong>
+    <strong class="vx-post-amount">${vxRM(cut.net[line.id]??line.netRM)}</strong>
     <span class="vx-post-edit"><span>Edit</span><span aria-hidden="true">⌄</span></span>
    </summary>
    <div class="vx-post-fields">
@@ -1747,8 +1752,8 @@ function journeyPostingForm(rec){
   <div class="vx-post-columns" aria-hidden="true"><span>Fee</span><span>Stage and service</span><span>From → To</span><span>Qty / unit</span><span>NET</span><span></span></div>
   <div class="vx-post-list">${rows}</div>
   <div class="vx-post-error" role="alert" hidden></div>
-  <div class="vx-post-footer"><p>${rec.lines.length===1?'Confirming adds the approved fee to Journey.':`Confirming adds all ${rec.lines.length} approved fees to Journey.`}</p>
-   <button type="submit" class="vx-btn vx-btn-primary vx-btn-lg">Confirm & add ${rec.lines.length} fee${rec.lines.length===1?'':'s'}</button></div>
+  <div class="vx-post-footer"><p>${given.length===1?'Confirming adds the approved fee to Journey.':`Confirming adds all ${given.length} approved fees to Journey.`}</p>
+   <button type="submit" class="vx-btn vx-btn-primary vx-btn-lg">Confirm & add ${given.length} fee${given.length===1?'':'s'}</button></div>
  </form>`;
 }
 

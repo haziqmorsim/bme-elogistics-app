@@ -1679,6 +1679,26 @@ def _transport_fee(description):
     return bool(tokens(description) & _TRIP_WORDS) or _fee_family(description)=='INLAND_TRANSPORT'
 
 
+_REDUCTION=re.compile(r'\b(?:discount|disc|diskaun|rebate|rounding|round(?:ed)?\s+(?:off|down|adj\w*)|waive[dr]?|less|deduct\w*|credit|adjustment|pelarasan)\b',re.I)
+
+def is_reduction(line):
+    """1D69: a row that lowers the invoice (a discount, a rebate, rounding): a negative amount is right there."""
+    net=numeric(line.get('netRM'))
+    return net is not None and net<0 and bool(_REDUCTION.search(str(line.get('description') or '')))
+
+
+def after_reductions(lines):
+    """1D69: Journey keeps what each fee cost, never a negative fee: the discount is taken off the largest fees.
+    [(line, net, what was taken off)] for the fees that go to Journey; None when the invoice comes to less than nothing."""
+    less=round(-sum(numeric(x.get('netRM')) or 0 for x in lines if is_reduction(x)),2)
+    keep=[[x,numeric(x.get('netRM')) or 0,0.0] for x in lines if not is_reduction(x)]
+    for row in sorted(keep,key=lambda k:-k[1]):
+        if less<=0:break
+        part=round(min(less,max(0,row[1])),2)
+        row[1]=round(row[1]-part,2);row[2]=part;less=round(less-part,2)
+    return None if less>.005 or not keep else [tuple(k) for k in keep]
+
+
 def _confirm_blockers(rec,line,options,summary=None,billed=None):
     """Every rule that stops a COO fee approval, in the order they are enforced.
     Shared by confirm_quote_fee (enforcement) and annotate_blockers (shown to reviewers early)."""
@@ -1687,7 +1707,7 @@ def _confirm_blockers(rec,line,options,summary=None,billed=None):
     if line.get('quoteRowId') and selected is None:
         out.append('Quotation fee no longer exists for this supplier')
     net=numeric(line.get('netRM'));qty=numeric(line.get('quantity'))
-    if net is None or net<0 or qty is None or qty<=0:
+    if net is None or (net<0 and not is_reduction(line)) or qty is None or qty<=0:
         out.append('Verify invoice NET and positive quantity before confirmation')
     if not line.get('description') or not str(line['description']).strip():
         out.append('Correct or confirm fee description first')
@@ -2109,7 +2129,8 @@ def line_sst_allocation(rec):
     if not lines:return {}
     if sst is None or sst==0:
         return {x['id']:0.0 for x in lines} if sst==0 else {}
-    for taxable in ([x for x in lines if not _NON_TAXABLE.search(str(x.get('description') or ''))],lines):
+    full=[x for x in lines if numeric(x['netRM'])>=0]      # 1D69: a discount taken off after the tax: the tax is on the charges alone
+    for taxable in ([x for x in lines if not _NON_TAXABLE.search(str(x.get('description') or ''))],lines,full,[x for x in full if not _NON_TAXABLE.search(str(x.get('description') or ''))]):
         base=round(sum(numeric(x['netRM']) for x in taxable),2)
         for rate in (.06,.08,.10):
             if taxable and abs(round(base*rate,2)-sst)<=.02:
@@ -2171,11 +2192,17 @@ def post_to_journey(rid, data, actor):
         if any(x.get('quoteRowId') and (not options.get(x['quoteRowId']) or
                 x.get('approvedQuoteFingerprint')!=quote_fingerprint(options[x['quoteRowId']])) for x in lines):
             raise ValueError('A quoted fee changed after invoice approval. Review the quotation and invoice before posting.')
+        posting=after_reductions(lines)
+        if posting is None:
+            raise ValueError('This document takes off more than it charges (a credit note?). It cannot go to Journey by itself: lower the fee of the first invoice instead')
+        if any(net<0 for _,net,_ in posting):
+            raise ValueError('A fee with a negative amount cannot go to Journey')
+        taken={x['id']:less for x,_,less in posting if less}
         submitted=data['lines']
-        if len(submitted)!=len(lines) or any(not isinstance(x,dict) for x in submitted):
+        if len(submitted) not in (len(lines),len(posting)) or any(not isinstance(x,dict) for x in submitted):
             raise ValueError('Confirm the Journey details for every fee')
         details={x.get('id'):x for x in submitted if isinstance(x.get('id'),str)}
-        if set(details)!={x['id'] for x in lines}:
+        if set(details)-{x['id'] for x in lines} or {x['id'] for x,_,_ in posting}-set(details):
             raise ValueError('Journey details do not match the approved invoice fees')
         allowed,state,state_row=_known_codes(conn)
         if state.get('version')!=2 or not isinstance(state.get('overrides'),dict):
@@ -2194,7 +2221,7 @@ def post_to_journey(rid, data, actor):
         recorded=conn.execute("SELECT supplier,payload::json->>'supplierFull' FROM baseline_fees").fetchall()+[
             (x.get('supplier'),x.get('supplierFull')) for x in state['overrides'].values() if isinstance(x,dict)]
         named=dict(rec,supplier=__import__('supplier_names').as_recorded(rec['supplier'],recorded),supplierOCRName=rec.get('supplierOCRName') or rec['supplier'])
-        for line in lines:
+        for line,net_after,_ in posting:
             row=details[line['id']]
             code=clean(row.get('code'),12).upper()
             origin,dest=(route_side.proper(clean(row.get(k),200)) for k in ('origin','dest'))
@@ -2205,7 +2232,7 @@ def post_to_journey(rid, data, actor):
             if not uom or qty is None or qty<=0:
                 raise ValueError('Confirm the invoice billing unit and quantity for '+line['description'])
             fee_id=next_id+len(ids)
-            reviewed=dict(line,code=code,origin=origin,dest=dest,uom=uom,quantity=qty,suggestedCode=clean(row.get('suggested'),12).upper())
+            reviewed=dict(line,netRM=net_after,code=code,origin=origin,dest=dest,uom=uom,quantity=qty,suggestedCode=clean(row.get('suggested'),12).upper())
             for field in ('tonnage','container','lengthFt'):
                 reviewed[field]=clean(row.get(field),80)
             for field,maximum in (('shipmentWeightKg',1e9),('shipmentVolumeM3',1e8)):
@@ -2224,7 +2251,12 @@ def post_to_journey(rid, data, actor):
                 reviewed['roadKm']=None
             reviewed['shipmentMeasurementsVerified']=any(reviewed[k] is not None for k in ('shipmentWeightKg','shipmentVolumeM3'))
             reviewed['_sstRM']=sst_split.get(line['id'])
+            if taken.get(line['id']) and reviewed['_sstRM'] is not None:      # the tax of the discount goes with it
+                off=sum(sst_split.get(x['id']) or 0 for x in lines if is_reduction(x))
+                reviewed['_sstRM']=round(reviewed['_sstRM']+off*taken[line['id']]/sum(taken.values()),2)
             state['overrides'][str(fee_id)]=_journey_fee(named,reviewed,allowed[code],fee_id,actor,now)
+            if taken.get(line['id']):
+                state['overrides'][str(fee_id)]['discountTakenRM']=taken[line['id']]
             line.update({'postedId':fee_id,'journeyPosted':True})
             ids.append(fee_id)
             state.setdefault('history',[]).append({'action':'VERIFICATION_APPROVED','recordId':str(fee_id),
@@ -2235,7 +2267,7 @@ def post_to_journey(rid, data, actor):
         if state_row:conn.execute('INSERT INTO state_backups(payload,saved_at) VALUES(?,?)',(state_row[0],now))
         conn.execute('INSERT INTO app_state(id,payload,saved_at) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,saved_at=excluded.saved_at',(raw,now))
         conn.execute('DELETE FROM state_backups WHERE id NOT IN (SELECT id FROM state_backups ORDER BY id DESC LIMIT 25)')
-        rec['journeyPosting']={'feeIds':ids,'netRM':round(sum(amount(x['netRM']) for x in lines),2),'at':now,'by':who}
+        rec['journeyPosting']={'feeIds':ids,'netRM':round(sum(amount(net) for _,net,_ in posting),2),'at':now,'by':who}
         conn.execute('UPDATE bm_invoice_verifications SET payload=?,updated_at=? WHERE id=?',(packed(rec),now,rid))
         audit_actor.log_event(conn,'invoice_verification',rid,'POST_TO_JOURNEY',actor,detail=rec['journeyPosting'])
         conn.commit()

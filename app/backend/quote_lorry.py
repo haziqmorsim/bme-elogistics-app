@@ -2338,9 +2338,17 @@ def _better(out, doc, rows):
     leave = got.get('leave') or {}
     there = lambda v: round(abs(v), 2) in leave or any(re.search(r'(?<![\w.,/-])' + re.escape(w) + r'(?![\w%/-]|[.,]\d)', t) for w in {format(abs(v), ',.2f'), format(abs(v), '.2f'), format(abs(v), 'g'), format(abs(v), ',g')} for t in rest)      # noqa: E731
     inside = ' '.join(r.text for r in rows[max(0, lo - 2):hi + 3] if r.page == rows[lo].page).lower()
+    def twin(l):
+        """1D69: another fee of the paper that happens to cost the same as a lorry ("Fumigation … 320.00" above "40ft trailer … 320.00"):
+        a row of its own, with this name and this price in it, that no lorry was read from."""
+        d, v = re.sub(r'\W+', ' ', str(l.get('description') or '')).strip().lower(), abs(l['rate'])
+        if len(re.findall(r'[a-z]{3,}', d)) < 1 or sizes(d) and not _MACHINE.search(d) or l.get('cond') or l.get('fromTerms') or any(re.sub(r'\W+', ' ', str(f['description'])).strip().lower() == d for f in fees):
+            return False
+        said = {format(v, ',.2f'), format(v, '.2f')}
+        return any(i not in got['used'] and len(r.cells) > 1 and re.sub(r'\W+', ' ', r.text).strip().lower().find(d) >= 0 and any(re.search(r'(?<![\d.,])' + re.escape(w) + r'(?![\d%])', r.text) for w in said) for i, r in enumerate(rows))
     for l in out.get('lines') or []:
         v = l.get('rate')
-        if v and (round(abs(v), 2) in seen or not there(v) or sizes(str(l.get('description') or '')) and not l.get('cond') and not l.get('fromTerms') and (not _MACHINE.search(str(l.get('description') or '')) or _CARRIES.search(str(l.get('description') or '')))):
+        if v and (round(abs(v), 2) in seen and not twin(l) or not there(v) or sizes(str(l.get('description') or '')) and not l.get('cond') and not l.get('fromTerms') and (not _MACHINE.search(str(l.get('description') or '')) or _CARRIES.search(str(l.get('description') or '')))):
             continue
         if v and abs(v) <= 40 and abs(v) == int(abs(v)) and not l.get('cond') and not any(re.search(rf'(?:\bRM|\bMYR)\s*{int(abs(v))}(?![\d.,])|(?<![\d.,]){int(abs(v))}\.00(?!\d)', t, _F) for t in rest):
             continue                                                         # "1", "2" in front of the rows of a table are no prices

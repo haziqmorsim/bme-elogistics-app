@@ -333,7 +333,7 @@ def scan_batch(blob, pages, ocr=True, page_results=None, keep_other=False):
             expected_pages = {int(k) for k in json.loads((Path(__file__).resolve().parent.parent / 'data'/'V42A_18NOV_PAGE_INVOICE_REFS.json').read_text(encoding='utf-8'))}
     except (ImportError, OSError, ValueError, KeyError):
         pass
-    from invoice_scanner import repeat_page_of, same_ref, two_whole_invoices, join_loose, same_issuer
+    from invoice_scanner import repeat_page_of, same_ref, two_whole_invoices, join_loose, same_issuer, take_held
     for idx, outcome in zip(ordered_pages, page_results):
         errors.extend(outcome.get('pageErrors') or [])
         found = list(outcome.get('invoices') or [])
@@ -444,7 +444,7 @@ def scan_batch(blob, pages, ocr=True, page_results=None, keep_other=False):
             doc['warnings'] = list(doc.get('warnings') or []) + list(inv.get('warnings') or [])
     invoices = list(docs.values())
     for doc in invoices:
-        doc.pop('_held', None)
+        take_held(doc)                                               # 1D69: a page of charges between two pages of the invoice
     try:
         import header_fields
         header_fields.series_check(invoices)   # V1C22: numbers vs the supplier's other invoices in this PDF
@@ -471,7 +471,7 @@ def scan_batch(blob, pages, ocr=True, page_results=None, keep_other=False):
             doc.setdefault('ocrWarnings', []).append('Invoice total check unavailable: ' + type(error).__name__)
         try:
             # 1C23: the table check may read the rows again — check every row once more, and drop summary lines
-            doc['fees'] = drop_tax_summary_rows(doc.get('fees') or [])
+            doc['fees'] = drop_tax_summary_rows(doc.get('fees') or [], doc)
             proved = (doc.get('tableCheck') or {}).get('validated')
             for fee in doc['fees']:
                 if not proved:tax_tail_fix(fee)      # amounts proved by the printed total are never moved
@@ -489,10 +489,11 @@ def scan_batch(blob, pages, ocr=True, page_results=None, keep_other=False):
                 continue
             doc.setdefault('ocrWarnings', []).append('Second reading not done: ' + type(error).__name__)
             break
-    from invoice_scanner import finish_foreign, settle_doubts
+    from invoice_scanner import discount_row, finish_foreign, settle_doubts
     for doc in invoices:
         try:
             settle_doubts(doc)                                       # 1D03
+            discount_row(doc)                                        # 1D69
             if doc.get('foreign'):
                 finish_foreign(doc)                                  # 1D03
         except Exception:
