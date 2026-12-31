@@ -61,7 +61,7 @@ if m:
 
 # ── Packing List › Photos ────────────────────────────────────────────────────────────────────────────────────────
 pp, ppcss, pg = read('web/packing_photos.js'), read('web/packing_photos.css'), read('web/packing_page.js')
-check('Packing List: a page for the photos (1C80: "Packages", a page of the open list)', "LIST=['draft','analysis','photos','combine','load','pack']" in pg
+check('Packing List: a page for the photos (1C80: "Packages", a page of the open list)', "LIST=['draft','analysis','advice','combine','load','pack','photos']" in pg
       and 'data-tab="photos"' in pg)
 check('… containers & lorries, the shipment, and a card a package — photos added (several, or dropped), captioned, moved, put first, opened large, removed (asked twice)',
       all(x in pp for x in ('data-pkp-addalbum="Container"', 'data-pkp-addalbum="Lorry"', "pkgCard(x,edit)", 'multiple data-pkp-file', "host.addEventListener('drop'",

@@ -166,3 +166,39 @@
 .pk-app .lp-chips2 .lp-c.info{background:color-mix(in srgb,#4579e6 14%,transparent);color:#234ead}
 .pk-app .lp-chips2 .lp-c.ai{background:color-mix(in srgb,#7c3aed 15%,transparent);color:#5b21b6}
 html[data-theme="dark"] .pk-app .lp-chips2 .lp-c.good{color:#34d399}html[data-theme="dark"] .pk-app .lp-chips2 .lp-c.warn{color:#fbbf24}html[data-theme="dark"] .pk-app .lp-chips2 .lp-c.info{color:#b5c9ef}html[data-theme="dark"] .pk-app .lp-chips2 .lp-c.ai{color:#c4b5fd}
+
+/* 1D66 · the answer first: how many, of which type, why; saved or not */
+.pk-app .la-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px 24px;flex-wrap:wrap}
+.pk-app .la-ans h2{margin:0 0 2px;font-size:22px;line-height:1.25;letter-spacing:-.01em}
+.pk-app .la-ans p{margin:0;font-size:16px;line-height:1.5;color:var(--ink2,var(--ink))}
+.pk-app .la-cost{color:var(--muted);font-size:14px;margin-left:6px}
+.pk-app .la-mix{list-style:none;margin:16px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:10px}
+.pk-app .pk-planned{display:block;color:var(--good,#0b7a4b)!important}
+.pk-app .la-mix li{align-content:start;display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:9px;align-items:baseline;padding:12px 16px 13px;border:1px solid var(--line);border-radius:12px;background:var(--panel2)}
+.pk-app .la-mix b{font-size:30px;line-height:1.1;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--ink)}
+.pk-app .la-mix .nm{font-size:15px;font-weight:650;color:var(--ink);overflow-wrap:anywhere}
+.pk-app .la-mix small{grid-column:1/-1;margin-top:5px;font-size:12.5px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere}
+.pk-app .la-facts{display:flex;flex-wrap:wrap;gap:4px 20px;margin:12px 0 0;font-size:13.5px;color:var(--muted)}
+.pk-app .la-facts b{color:var(--ink);font-variant-numeric:tabular-nums}
+.pk-app .la-bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;margin:14px 0 0;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);font-size:14px;line-height:1.45}
+.pk-app .la-bar>span{flex:1 1 280px;min-width:0;color:var(--ink2,var(--ink))}
+.pk-app .la-bar.ok{border-color:color-mix(in srgb,#0f9d68 45%,var(--line));background:color-mix(in srgb,#10b981 10%,var(--panel))}
+.pk-app .la-bar.busy>span{flex:1 1 220px}
+.pk-app .la-said{margin:12px 0 0;font-size:14px;line-height:1.5;color:var(--ink2,var(--ink))}
+.pk-app .la-said.good b{color:#0b7a4b}html[data-theme="dark"] .pk-app .la-said.good b{color:#4fd6a0}
+.pk-app .la-said.warn b{color:#92400e}html[data-theme="dark"] .pk-app .la-said.warn b{color:#fbbf24}
+.pk-app .la-set{margin-top:14px}
+.pk-app .la-ways{margin:14px 0 0;font-size:14px}
+.pk-app .la-ways summary{cursor:pointer;font-weight:650;color:var(--accent);width:fit-content;max-width:100%}
+.pk-app .la-ways table{margin-top:10px;width:100%;max-width:720px}
+.pk-app .la-ways td{padding:9px 12px;vertical-align:top}.pk-app .la-ways td small{display:block;margin-top:2px;font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.pk-app .la-ways .me td{background:color-mix(in srgb,var(--accent) 6%,transparent)}
+.pk-app .la-spin{display:inline-block;width:15px;height:15px;flex:none;border:2px solid color-mix(in srgb,var(--accent) 28%,transparent);border-top-color:var(--accent);border-radius:50%;animation:laspin .9s linear infinite;vertical-align:-2px}
+.pk-app .la-spin.sm{width:12px;height:12px}
+@keyframes laspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.pk-app .la-spin{animation-duration:3s}}
+.pk-app .pk-topack{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;flex-wrap:wrap}
+.pk-app .pk-topack h3{margin:0 0 2px;font-size:15px}.pk-app .pk-topack p{margin:0}
+@media (max-width:640px){.pk-app .la-bar .pk-btn{flex:1 1 auto}.pk-app .la-mix{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){.pk-app .pk-lb-nums dd small.mx{display:none}}
+.pk-app .la-rules{margin:10px 0 0;padding-left:20px;font-size:14px;line-height:1.55;color:var(--ink2,var(--ink))}.pk-app .la-rules li+li{margin-top:4px}

@@ -32,7 +32,7 @@ ja, lq, lqcss, srv = read('web/job_analysis.js'), read('web/lorry_quotes.js'), r
 
 # ── the page and where it is ───────────────────────────────────────────────
 check('a Combine page of the open list, with the number of steps on its tab (1C80: the list has its own pages)',
-      "LIST=['draft','analysis','photos','combine','load','pack']" in page
+      "LIST=['draft','analysis','advice','combine','load','pack','photos']" in page
       and 'data-tab="combine"' in page and 'id="pkCombChip"' in page and 'function combineChip()' in page)
 check('… also in the page opened on its own', re.search(r'packing_combine\.js\?v=1C(79|[89]\d)', read('web/quotation_packing_list.html')) and re.search(r'packing_combine\.css\?v=1C(79|[89]\d)', read('web/quotation_packing_list.html')))
 check('… its files load with the page (new version token)', "'packing_combine.js'," in view and re.search(r"packing_combine\.css(?:\?v=|'\+Q\('packing_combine\.css',')1C(79|[89]\d)", view)

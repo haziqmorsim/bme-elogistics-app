@@ -31,9 +31,9 @@ alone = read('web/quotation_packing_list.html')
 
 # ── two levels ─────────────────────────────────────────────────────────────
 check('all shipments: Shipments · Compare · Standards; one open list: Overview · Analysis · Packages · Combine · Containers · 3D view',
-      "const LIB=['shipments','compare','standards'],LIST=['draft','analysis','photos','combine','load','pack'];" in page
-      and 'id="pkLibTabs"' in page and 'id="pkListTabs"' in page and all(('data-tab="%s"' % t) in page for t in ('draft', 'analysis', 'photos', 'combine', 'load', 'pack'))
-      and '>Overview</button>' in page and '>Packages</button>' in page and ('>Containers</button>' in page or '>Load plan</button>' in page) and '>3D view</button>' in page)   # 1C82: Containers → Load plan
+      "const LIB=['shipments','compare','standards'],LIST=['draft','analysis','advice','combine','load','pack','photos'];" in page
+      and 'id="pkLibTabs"' in page and 'id="pkListTabs"' in page and all(('data-tab="%s"' % t) in page for t in ('draft', 'analysis', 'photos', 'advice', 'combine', 'load', 'pack'))
+      and '>Overview</button>' in page and '>AI advice</button>' in page and ('>Containers</button>' in page or '>Load plan</button>' in page) and '>3D view</button>' in page)   # 1C82: Containers → Load plan
 check('the open list has its own bar: back to all shipments, its name, which draft, packages / volume / weight / containers, Save as the next draft',
       'function listBar()' in page and 'class="pk-back" data-tab="shipments"' in page and 'pk-lb-nums' in page and 'Save as Draft ${no}' in page
       and "for(const [id,on] of [['#pkHero',!inList],['#pkRibbon',!inList],['#pkLibTabs',!inList],['#pkListBar',inList],['#pkListTabs',inList]])" in page)

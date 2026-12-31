@@ -30,8 +30,8 @@ console.log(JSON.stringify([T.mix(P[1],P[0]),T.mix(P[2],P[0])]));
 r = subprocess.run(['node', '-e', js, ROOT], capture_output=True, text=True, timeout=60)
 check('Combine keeps glass out of a crate of steel, and still puts steel with steel', r.stdout.strip() == '["fragile goods are not put in with heavy ones",""]', r.stdout + r.stderr[-400:])
 page = open(os.path.join(ROOT, 'web/packing_loadplan.js'), encoding='utf-8').read()
-check('the page keeps a plan with which package stands on which', 'R.lorries.map(P.groupOf)' in page and "bm.lp.deep9." in page)
-check('the longer search uses the new planner', 'packing_lorry.js?v=1D09' in page)
+check('the page keeps a plan with which package stands on which', 'R.lorries.map(P.groupOf)' in page and "bm.lp.deep10." in page)
+check('the longer search uses the new planner', 'packing_lorry.js?v=1D66' in page)
 for f_ in ('web/packing_lorry.js', 'web/packing_loadplan.js', 'web/packing_fit.js', 'tests/javascript/test_v1d09_packing.js'):
     check(f_ + ' is in English', not re.search('[\u4e00-\u9fff]', open(os.path.join(ROOT, f_), encoding='utf-8').read()))
 print('1D09: %d passed, %d failed' % (P, F))

@@ -502,6 +502,8 @@ def delete(rid, actor=None):
         try:
             import packing_drafts
             packing_drafts.forget(cx, rid)                    # 1C80: its earlier drafts go with it
+            import packing_advice
+            packing_advice.forget(cx, rid)                    # 1D66: and its saved plans
         except Exception:  # noqa: BLE001
             pass
         if (actor or {}).get('id'):

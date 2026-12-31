@@ -332,23 +332,22 @@ function drawPage(){
      if(best){const id='lo:'+g.id+'>'+best.step.hostId;if(S.skip.has(id))continue;open.push(Object.assign(best.step,{id}));taken.add(g.i);taken.add(best.step.host)}}}
   cut=open.reduce((a,s)=>a+s.save,0);dn=open.reduce((a,s)=>a+s.pkgs,0);
   // 1C80: the containers have their own page; here one line says what the steps do to them
-  let contLine='';try{const LP=window.BMLoadPlanPage;if(LP&&LP.quickC){
-    // 1C82: containers placed one by one, 20' and 40' mixed (the Load plan's own answer); before and after these steps
-    const later=ctx.later instanceof Set?ctx.later:new Set(),a=LP.quickC(x,plan,later),g=open.flatMap(s=>s.guests),b=g.length?LP.quickC(x,plan,new Set([...later,...g])):a;
-    if(a&&a.n){contLine=`<p class="pkc-cont"><span>Containers</span> <b>${esc(a.types)}</b> as it is${g.length&&b?` → <b class="${b.n<a.n?'good':''}">${esc(b.types)}</b> after these steps${b.n<a.n?` — ${a.n-b.n} fewer`:''}`:''} <button type="button" class="pkc-link" data-pkc-go="load" data-pkc-mode="container">See them in 3D</button></p>`}}}catch(e){}
+  // 1D66: what packing it better saves, line by line: as the list stands, and after these steps. Containers and lorries placed one by one (the same answers as AI advice and Load plan)
+  let gain=null;try{const LP=window.BMLoadPlanPage;if(LP&&LP.quickC){
+    const later=ctx.later instanceof Set?ctx.later:new Set(),g=open.flatMap(s=>s.guests),out=new Set([...later,...g]),two=k=>R.applied.length||g.length?LP.pair(x,{plan:null,out:later},{plan,out},k):(v=>({a:v,b:v}))(LP.quick(x,plan,out,null,k,{plain:true}));
+    gain={con:two('container'),lor:two('lorry')}}}catch(e){gain=null}
   const aN=R.applied.reduce((a,v)=>a+v.pkgs,0),aC=R.applied.reduce((a,v)=>a+v.save,0),tN=aN+dn,tC=aC+cut,N0=nowN+aN,C0=nowCbm+aC;
   el.innerHTML=`<div class="pkc">
   <section class="pk-card pkc-top">
    <div class="pkc-head"><div><h2>Combine</h2>
-     <p>Half-full packages of this draft that can go together — same packer, same goods, room and weight checked. Nothing changes on the list: a step goes into the packing plan.</p></div>
-    <div class="pkc-kpi" title="Against the list as it was drawn: the steps in the plan and the steps still to decide"><b>${tN?`−${tN}`:'0'}</b><span>package${tN===1?'':'s'}</span><b>${tN?`−${n1(tC)}`:'0'}</b><span>m³</span>
-     <small>${N0} → ${N0-tN} packages · ${n1(C0)} → ${n1(C0-tC)} m³${aN?` · ${aN} already in the plan`:''}</small></div></div>
+     <p>The better way to pack it: half-full packages that can go together. Same packer, same goods, room and weight checked. What you add goes into the packing plan, and everybody sees it.</p></div>
+   </div>
    <div class="pkc-actions">
     <button type="button" class="pk-btn${open.length?'':' pk-primary'}" data-pkc-ai ${S.aiBusy?'disabled':''} title="Claude checks every step and looks for more (the list is sent, nothing is saved)">${S.aiBusy?'<span class="pkc-spin" aria-hidden="true"></span>AI is checking…':A?'Ask AI again':'Ask AI to check'}</button>
     ${R.applied.length||open.length?`<button type="button" class="pk-btn" data-pkc-print title="One page for the packer: what goes into what, item by item, with a box to tick — the steps in the plan, and the ones still to decide">Print for the packer</button>`:''}
     ${R.applied.length?`<span class="pkc-done">${R.applied.length} step${R.applied.length>1?'s':''} in the plan</span>`:''}
    </div>
-   ${contLine}
+   ${gainHtml(gain,N0,tN,C0,tC)}
    ${x.planNote&&window.BMPlanNote?`<p class="pkc-note warn pkc-follow" role="note">${window.BMPlanNote(x.planNote,'combine')}</p>`:''}
    ${S.aiErr?`<p class="pkc-note bad" role="alert">${esc(S.aiErr)}</p>`:''}
    ${A&&A.summary?`<p class="pkc-aisum"><b>AI</b> ${esc(A.summary)}<small>${esc(A.model||'')}${A.seconds?` · ${A.seconds} s`:''}</small></p>`:''}
@@ -446,6 +445,16 @@ function printSheet(){
    <div class="sig"><div>Packed by</div><div>Checked by</div><div>Date</div></div></body></html>`;
   const w=window.open('','_blank');if(!w){ctx.toast('Allow pop-ups for this page to print the sheet');return}
   w.document.open();w.document.write(html);w.document.close();setTimeout(()=>{try{w.focus();w.print()}catch(_){}},350)}
+/* 1D66 · before and after, in one small table */
+function gainHtml(g,N0,tN,C0,tC){if(!tN)return '';
+  const wait='<i class="la-spin sm" aria-hidden="true"></i>',cell=v=>!v?'—':v.pending?wait:`<b>${v.n}</b><small>${esc(v.types)}${v.left?` · ${v.left} left out`:''}</small>`;
+  const less=(a,b)=>!a||!b||a.pending||b.pending?'':a.n>b.n?`<b class="good">${a.n-b.n} fewer</b>`:a.types!==b.types&&a.n===b.n?'another mix':'the same';
+  const row=(t,a,b,d)=>`<tr><th scope="row">${t}</th><td>${a}</td><td>${b}</td><td>${d}</td></tr>`;
+  return `<div class="pkc-gain"><table class="pk-table"><thead><tr><th></th><th>As it is</th><th>Packed better</th><th>Saves</th></tr></thead><tbody>
+   ${row('Packages',`<b>${n0(N0)}</b>`,`<b>${n0(N0-tN)}</b>`,tN?`<b class="good">${n0(tN)} fewer</b>`:'the same')}
+   ${row('Volume',`<b>${n1(C0)}</b> m³`,`<b>${n1(C0-tC)}</b> m³`,tC>.04?`<b class="good">${n1(tC)} m³</b>`:'the same')}
+   ${g?row('Containers',cell(g.con.a),cell(g.con.b),less(g.con.a,g.con.b))+row('Lorries',cell(g.lor.a),cell(g.lor.b),less(g.lor.a,g.lor.b)):''}</tbody></table>
+   ${tN?'<p><button type="button" class="pkc-link" data-pkc-go="advice" data-pkc-after>See the containers after combining</button> <button type="button" class="pkc-link" data-pkc-go="load" data-pkc-after>See the lorries after combining</button></p>':''}</div>`}
 /* 1C82: what is ticked in the 3D goes into the plan — the steps, then the AI ideas that check out */
 async function addTicked(){const S=state();S.off=S.off||new Set();const on=lastItems.filter(t=>!S.off.has(t.id));if(!on.length)return;
   const st=on.filter(t=>!t.ai&&!t.laid).map(t=>t.id),ai=on.filter(t=>t.ai||t.laid);   // a step proven by layout goes in like an idea
@@ -471,7 +480,7 @@ function onClick(e){
   if(d.pkcIdea){applyIdea(d.pkcIdea);return}
   if(d.pkc3d){if(ctx.open3d)ctx.open3d(d.pkc3d);return}
   if(d.pkcAi!==undefined){askAI();return}
-  if(d.pkcGo){if(d.pkcMode)try{localStorage.setItem('bm.lp.mode',d.pkcMode)}catch(_){}if(ctx.goTab)ctx.goTab(d.pkcGo);return}
+  if(d.pkcGo){if(d.pkcAfter!==undefined)try{localStorage.setItem('bm.lp.view','after')}catch(_){}if(ctx.goTab)ctx.goTab(d.pkcGo);return}
   if(t.tagName==='SUMMARY'&&t.parentElement.classList.contains('pkc-rest')){S.showAlone=!t.parentElement.open}}
 /* 1C80 · the Containers page: the estimate on its own (how the draft loads, as it is and after combining), without
    what ships later (ctx.later: a Set of package places held back) */

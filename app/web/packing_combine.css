@@ -226,3 +226,15 @@ html[data-theme="dark"] .pk-app .pkb-cb{color:#f0a860}
 .pk-app .pkc-pv:not(.live):hover::after{opacity:1}
 .pk-app .pkc-snaphost{position:fixed;left:-10000px;top:0;width:640px;height:360px;pointer-events:none}
 @media (max-width:860px){.pk-app .pkc-pc{grid-template-columns:minmax(0,1fr)}.pk-app .pkc-pv{min-height:230px}}
+
+/* 1D66 · before and after */
+.pk-app .pkc-gain{margin:14px 0 4px}
+.pk-app .pkc-gain table{width:100%;max-width:980px;table-layout:fixed}
+.pk-app .pkc-gain th,.pk-app .pkc-gain td{padding:9px 12px;vertical-align:top;text-align:left;overflow-wrap:anywhere}
+.pk-app .pkc-gain :is(th,td):first-child{width:112px;color:var(--muted);font-weight:600}
+.pk-app .pkc-gain :is(th,td):last-child{width:120px}
+.pk-app .pkc-gain td b{font-size:15px;font-variant-numeric:tabular-nums}
+.pk-app .pkc-gain td small{display:block;margin-top:2px;font-size:12px;line-height:1.4;color:var(--muted)}
+.pk-app .pkc-gain .good{color:var(--good,#0f7a4f)}
+.pk-app .pkc-gain p{margin:10px 0 0;display:flex;flex-wrap:wrap;gap:6px 18px}
+@media (max-width:640px){.pk-app .pkc-gain td small{display:none}.pk-app .pkc-gain th,.pk-app .pkc-gain td{padding:8px 6px}.pk-app .pkc-gain :is(th,td):first-child{width:78px}.pk-app .pkc-gain :is(th,td):last-child{width:72px}}

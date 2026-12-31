@@ -94,7 +94,7 @@ r = run(L.review, load(tried=['proposed: R-2 -> lorry 1', 'result: does not hold
 t = sent[0]['messages'][0]['content'][0]['text']
 check('second look: told what the planner found', 'drive axle over' in t and 'SECOND LOOK' in t and eff() == ['low'] and r['retype'] == [{'lorry': 2, 'type': 'a'}], r)
 lp = read('web/packing_loadplan.js')
-check('the page sends what did not hold, and keeps the new changes only when the planner proves them better', 'const again=async S=>' in lp and 'tried}' in lp and 't2.ok&&t2.better&&' in lp and 'await again(S);await deeper(S);' in lp)
+check('the page sends what did not hold, and keeps the new changes only when the planner proves them better', 'const again=async S=>' in lp and 'tried}' in lp and 't2.ok&&t2.better&&' in lp and 'await again(S);' in lp and 'await deeper()' in lp)
 
 # ---- search, routes, Journey
 fj = read('web/bm_find.js')

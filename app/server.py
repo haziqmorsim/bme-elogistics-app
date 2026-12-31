@@ -2192,7 +2192,11 @@ class Handler(SimpleHTTPRequestHandler):
                     import packing_drafts
                     st=packing_drafts.states()                 # 1C80: Draft 3 / Final beside each saved list
                 except Exception:st={}
-                return self.respond(200,{'lists':lists,'drafts':st})
+                try:
+                    import packing_advice
+                    plans=packing_advice.summaries()           # 1D66: which have a saved container or lorry plan
+                except Exception:plans={}
+                return self.respond(200,{'lists':lists,'drafts':st,'plans':plans})
             except Exception as exc:return self.respond(503,{'error':'Saved packing lists unavailable: '+str(exc)[:160]})
         if url=='/api/quotation-board/presets':
             return self.respond(200,{'presets':quotation_board.user_presets(self._current_user()['id'])})
@@ -3348,8 +3352,22 @@ class Handler(SimpleHTTPRequestHandler):
                 if not cur:return self.respond(404,{'error':'Packing list not found'})
                 import packing_api
                 pins=packing_api.pinned()
-                return self.respond(200,packing_api.decorate(packing_list.analyze_saved(cur,saved,str(body.get('ref') or '')[:80] or None,pins),saved,pins))
+                out=packing_api.decorate(packing_list.analyze_saved(cur,saved,str(body.get('ref') or '')[:80] or None,pins),saved,pins)
+                try:                                                                 # 1D66: the plans saved for it; without them the list still opens
+                    import packing_advice
+                    out['advice']={cur['label']:{'id':rid,**packing_advice.of(rid)}}
+                except Exception as exc:print('saved packing plans: '+str(exc)[:200],flush=True)
+                return self.respond(200,out)
             except (ValueError,TypeError,AttributeError,json.JSONDecodeError) as exc:return self.respond(400,{'error':str(exc)[:300]})
+        if url=='/api/quotation-board/packing-list/advice':
+            # 1D66: the plan of a list saved for everybody (containers or lorries); plan null takes it off again
+            import packing_advice
+            try:
+                req=self._json_body(3*1024*1024)
+                if req.get('plan') is None:return self.respond(200,packing_advice.drop(req.get('id'),req.get('kind'),actor=self._current_user()))
+                return self.respond(200,{'saved':packing_advice.put(req.get('id'),req.get('kind'),req.get('plan'),actor=self._current_user())})
+            except KeyError as exc:return self.respond(404,{'error':str(exc).strip("'")})
+            except (packing_advice.AdviceError,ValueError,TypeError,AttributeError,json.JSONDecodeError) as exc:return self.respond(400,{'error':str(exc)[:300]})
         if url in ('/api/quotation-board/packing-list/drafts/diff','/api/quotation-board/packing-list/drafts/status','/api/quotation-board/packing-list/drafts/restore'):
             # 1C80: a list read from a file against the saved list it is the next draft of · mark a list final (or a
             # draft again) · bring an earlier draft back (the current rows are kept as a draft first)

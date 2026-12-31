@@ -78,7 +78,7 @@ except ImportError:
 import packing_load_ai as LA
 check('the AI is told the planner keeps the moves that hold and empties the lorry itself', 'the planner keeps the moves that hold' in LA.PROMPT and 'propose only what makes it cheaper' in LA.PROMPT)
 lp = read('web/packing_loadplan.js')
-check('the deeper search runs with the AI check, and on its own when the AI does not answer', '{ms:7500,deep:true}' in lp and 'the planner searched three times as long on its own instead' in lp)
+check('the deeper search runs with the AI check, and on its own when the AI does not answer', 'const deeper=async()=>' in lp and 'The planner checked on its own.' in lp)
 check('the AI\'s changes that hold are kept (salvage) and the lorry it meant to empty is emptied', 'P.salvage(m.B.bx,m.F,base,ch)' in lp and 'emptied by the planner onto the others' in lp)
 check('the load order on screen and on the printed sheet', 'Load in this order' in lp and '<th class="st">Step</th>' in lp and 'Stands on' in lp)
 pl = read('web/packing_lorry.js')

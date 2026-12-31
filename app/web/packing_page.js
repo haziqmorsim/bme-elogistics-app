@@ -42,7 +42,7 @@ const store={get(k,d){try{const v=localStorage.getItem('bm_packing_'+k);return v
 /* 1C80 · two levels. All shipments: Shipments · Compare · Standards. One list open: its own bar (name, draft, totals)
    and its own pages — Draft (packing_draft.js) · Analysis · Packages (packing_photos.js) · Combine (packing_combine.js) ·
    Containers (the load estimate, and what ships later) · 3D view (packing_board.js). */
-const LIB=['shipments','compare','standards'],LIST=['draft','analysis','photos','combine','load','pack'];
+const LIB=['shipments','compare','standards'],LIST=['draft','analysis','advice','combine','load','pack','photos'];   // 1D66: AI advice in the place of Packages; the packages with their photos open from it
 const TABS=[...LIB,...LIST];
 
 let shipQ='',history=[],R=null,active=0,tab='shipments',pick=new Set(),cmp=null,stds=null,stdQ='',dimQ='',dimAll=false;
@@ -79,9 +79,9 @@ function setTab(t){
  if(LIST.includes(t)&&!cur())t='shipments';
  if(tab==='photos'&&t!=='photos')loadPhotoCounts();
  if(tab==='pack'&&t!=='pack'&&board())board().pause();
- if(tab==='load'&&t!=='load'&&window.BMLoadPlanPage)window.BMLoadPlanPage.active(false);
+ if((tab==='load'||tab==='advice')&&t!==tab&&window.BMLoadPlanPage)window.BMLoadPlanPage.active(false);
  if(tab==='combine'&&t!=='combine'&&window.BMPackCombine&&window.BMPackCombine.active)window.BMPackCombine.active(false);   // 1C82: the 3D views rest while hidden
- tab=t;if(LIST.includes(t))lastListTab=t;root.querySelectorAll('.pk-tabs [data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===t)));
+ tab=t;if(LIST.includes(t))lastListTab=t;root.querySelectorAll('.pk-tabs [data-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===(t==='photos'?'advice':t))));
  for(const k of TABS)$('#tab-'+k).hidden=k!==t;
  const inList=LIST.includes(t);root.classList.toggle('pk-inlist',inList);
  for(const [id,on] of [['#pkHero',!inList],['#pkRibbon',!inList],['#pkLibTabs',!inList],['#pkListBar',inList],['#pkListTabs',inList]])$(id).hidden=!on;
@@ -96,7 +96,7 @@ function tabState(){
  const c=compareData(),np=pickedIds().length;const ct=$('[data-tab="compare"]');ct.disabled=!c&&np<2;ct.title=ct.disabled?'Tick two or more shipments to compare them':'';$('#pkCmpChip').textContent=np>=2?np:c?c.labels.length:'';
  $('#pkCountChip').textContent=history.length||'';ribbon();listBar()}
 /* 1C80 · the open list, in one line above its pages: its name, which draft it is, final or not, its totals */
-let DST={},lastListTab='draft';   // {saved list id: {no, status, reopened}} — from /history
+let DST={},PLN={},lastListTab='draft';   // {saved list id: {no, status, reopened}} — from /history
 const savedOf=x=>x?history.find(h=>h.label===x.label)||null:null;
 const draftOf=x=>{const h=savedOf(x);if(!h)return null;const d=DST[h.id]||DST[String(h.id).toLowerCase()]||{no:1,status:'draft'};return {...d,id:h.id,saved:h}};
 function draftChip(x,small){const d=draftOf(x);const up=R&&R.source==='upload'&&x&&(x.changed||!d||!R.sameAsSaved);
@@ -105,6 +105,7 @@ function draftChip(x,small){const d=draftOf(x);const up=R&&R.source==='upload'&&
 function containersOf(x){try{const L=window.BMPackLoad;if(!L||!x)return null;const B=board(),p=B&&B.planOf?B.planOf(x):x.plan;let t='40HC';try{const v=localStorage.getItem('bm.combine.ct');if(v&&L.TYPES[v])t=v}catch(e){}
   // 1D21: the same answer as the Load plan page (20' and 40' placed one by one) — the line said 4 × 40' HC, the page under it 4 × 40' GP
   const LP=window.BMLoadPlanPage,a=LP&&LP.quickC?LP.quickC(x,p||null,x===cur()?laterIdx():null):null;
+  if(a&&a.pending)return {pending:true};
   if(a&&a.n)return {n:a.n,type:a.types.includes(' + ')?'':a.types.replace(/^\d+ × /,''),mix:a.types,over:a.left};
   const r=L.plan(L.boxesOf(x,p||null),t);return {n:r.containers.length,type:L.TYPES[t].name,over:r.oversize.length}}catch(e){return null}}
 function listBar(){const el=$('#pkListBar');if(!el)return;const x=cur();
@@ -116,7 +117,7 @@ function listBar(){const el=$('#pkListBar');if(!el)return;const x=cur();
   <div class="pk-lb-name"><span class="pk-eyebrow">${R.source==='upload'?'Read from '+esc(x.file||'a file'):'Packing list'}</span><h2 title="${esc(x.label)}">${esc(x.label)}</h2></div>
   <div class="pk-lb-state">${draftChip(x)}</div>
   <dl class="pk-lb-nums"><div><dt>Packages</dt><dd>${n0(t.packages)}</dd></div><div><dt>Volume</dt><dd>${n1(t.cbm)}<small> m³</small></dd></div><div><dt>Weight</dt><dd>${t1(t.kg)}<small> t</small></dd></div>
-   ${c?`<div title="${c.mix?esc(c.mix)+' — worked out':'An estimate'} from the outer sizes — see Load plan"><dt>Containers</dt><dd>${c.n}<small>${c.type?' × '+esc(c.type):' of two sizes'}${c.over?` · ${c.over} too big`:''}</small></dd></div>`:''}</dl>
+   ${c&&c.pending?'<div title="The containers are being worked out"><dt>Containers</dt><dd>…</dd></div>':c?`<div title="${c.mix?esc(c.mix)+' — worked out':'An estimate'} from the outer sizes. See AI advice"><dt>Containers</dt><dd>${c.n}<small class="mx">${c.type?' × '+esc(c.type):' of '+(c.mix||'').split(' + ').length+' types'}${c.over?` · ${c.over} too big`:''}</small></dd></div>`:''}</dl>
   <div class="pk-lb-acts">${many?`<label class="pk-lb-switch"><span>Uploaded</span><select data-listsel aria-label="Which uploaded packing list">${R.lists.map((l,i)=>`<option value="${i}"${i===active?' selected':''}>${esc(l.label)}</option>`).join('')}</select></label>`:''}
    ${needSave?(()=>{const h=R.source==='upload'?continues(x):savedOf(x),no=h?((DST[h.id]||{no:1}).no+1):0;
      return `<button type="button" class="pk-btn pk-primary" data-save title="${h?`Keep what is on the page as Draft ${no} of ${esc(h.label)} — Draft ${no-1} stays in its history`:'Keep '+esc(x.label)+' in Shipments (your library)'}">${h?`Save as Draft ${no}`:'Save to library'}</button>`})():''}</div>`}
@@ -174,8 +175,9 @@ function factsOf(x){const F={};
    const now=L.plan(L.boxesOf(x,p||null),t),after=steps.length?L.plan(L.boxesOf(x,p||null,{without:new Set(steps.flatMap(v=>v.guests))}),t):now;
    F.load={type:L.TYPES[t].name,now:now.containers.length,after:after.containers.length,over:now.oversize.length,boxes:now.boxes}
    // 1C82: the containers placed one by one (packing_lorry.js), 20' and 40' mixed — the same answer as the Load plan page
-   const LP=window.BMLoadPlanPage;if(LP&&LP.quickC&&now.boxes){const later=laterIdx(),a=LP.quickC(x,p||null,later),g=steps.flatMap(v=>v.guests),b=g.length?LP.quickC(x,p||null,new Set([...later,...g])):a;
-    if(a)F.load={mix:a.types,now:a.n,after:b?b.n:a.n,afterMix:b?b.types:a.types,over:a.left,boxes:now.boxes}}}
+   const LP=window.BMLoadPlanPage;if(LP&&LP.quickC&&now.boxes){const later=laterIdx(),a=LP.quickC(x,p||null,later),g=steps.flatMap(v=>v.guests),pr=g.length&&!(a&&a.saved)?LP.pair(x,{plan:p||null,out:later},{plan:p||null,out:new Set([...later,...g])},'container'):null,b=pr?pr.b:a;
+    if(a&&(a.pending||b&&b.pending))F.load={pending:true,boxes:now.boxes};
+    else if(a)F.load={saved:a.saved,mix:a.types,now:a.n,after:b?b.n:a.n,afterMix:b?b.types:a.types,over:a.left,boxes:now.boxes}}}
   try{if(window.BMLoadPlanPage&&window.BMLoadPlanPage.quick)F.lorry=window.BMLoadPlanPage.quick(x,p||null,laterIdx(),()=>{if(tab==='draft')render()})}catch(e){}   // 1C82: the lorries too
   const mv=new Set();for(const m of (p&&p.moves)||[])if(m&&m.qty==null)mv.add(m.from+'>'+m.to);F.plan={steps:mv.size+((p&&p.nest)||[]).length+Object.keys((p&&p.dims)||{}).length,note:x.planNote||null}}catch(e){}
  const pk=x.packages||[];F.noSize=(x.unmeasured||[]).length+pk.filter(q=>!(num(q.L)>0&&num(q.W)>0&&num(q.H)>0)).length;F.noKg=pk.filter(q=>!(num(q.kgEach)>0||num(q.kg)>0)).length;
@@ -195,7 +197,7 @@ function draftCtx(){const x=cur(),h=savedOf(x),cont=continues(x);
 let photoN={};   // 1C77: how many photos each saved list has (Shipments shows it)
 async function loadPhotoCounts(){try{const r=await fetch('/api/quotation-packing-photos/counts',{credentials:'same-origin'});if(r.ok){photoN=(await r.json()).counts||{};if(tab==='shipments')render()}}catch(e){}}
 async function loadHistory(){
- try{const d=await api('/history');history=d.lists||[];DST=d.drafts||{}}catch(e){history=[];status(e.message,'bad')}
+ try{const d=await api('/history');history=d.lists||[];DST=d.drafts||{};PLN=d.plans||{}}catch(e){history=[];status(e.message,'bad')}
  loadPhotoCounts();
  seedColours(history);
  for(const id of [...pick])if(!history.some(h=>h.id===id))pick.delete(id);
@@ -225,7 +227,7 @@ async function readFiles(list){
  }catch(e){status(e.message,'bad')}finally{clearInterval(tick);busy=false;root.querySelectorAll('input[type=file]').forEach(i=>i.value='')}}
 function load(d,source,keep){
  seedColours((d.lists||[]).map(l=>({vendors:(l.summary||{}).vendors||[]})));
- R=d;R.source=source;active=0;DOV=null;UPD=null;against=null;laterOpen=null;off=new Set();diffKind='all';diffQ='';pkgQ='';showAll=false;editPkg=null;addPkg=false;scanAll=false;deferred=loadDeferred();
+ R=d;R.source=source;active=0;if(window.BMLoadPlanPage&&window.BMLoadPlanPage.setSaved)window.BMLoadPlanPage.setSaved(d.advice||Object.fromEntries((d.lists||[]).map(l=>[l.label,null])));DOV=null;UPD=null;against=null;laterOpen=null;off=new Set();diffKind='all';diffQ='';pkgQ='';showAll=false;editPkg=null;addPkg=false;scanAll=false;deferred=loadDeferred();
  // something to correct on the sheet (a package without a size, a sum that does not add up): the reading check opens by itself
  if(source==='upload'&&(d.lists||[]).some(l=>readData(l).todo))folds.add('read');
  tabState();setTab(keep&&LIST.includes(keep)?keep:'draft');loadOverview()}
@@ -336,6 +338,9 @@ function ribbon(){
  const last=history[0];
  el.innerHTML=[[history.length,'saved shipments'],[models.size||'—','boiler models'],[history.length?n0(avg('cbm'))+' m³':'—','average volume'],[history.length?n0(avg('packages')):'—','average packages'],[last?esc(last.label):'—','last saved']]
   .map(([v,l])=>`<div><b>${v}</b><span>${l}</span></div>`).join('')}
+/* what the AI advice and the Load plan need: the open list, its id in the library (a plan is saved for a saved list), and how the packing plan is kept with it */
+function loadCtx(mode){const x=cur(),h=savedOf(x);return {mode,list:x,api,toast,board,later:laterIdx(),goTab:t=>setTab(t),changed:()=>listBar(),planKept:(k,types)=>{if(h)PLN[h.id]={...(PLN[h.id]||{}),[k]:types||''}},savedId:h&&R.source==='saved'&&!x.changed?h.id:'',
+ keepPlan:async(l,plan)=>{await api('/plan',{method:'POST',body:{label:l.label,value:plan}});l.plan=plan;l.planNote=null;if(board()&&board().replan)board().replan(l)}}}
 function render(){
  if(!root)return;
  if(tab==='shipments')$('#tab-shipments').innerHTML=shipmentsHtml();
@@ -349,11 +354,15 @@ function render(){
  if(tab==='draft'){const host=$('#tab-draft');   // 1C80: the drafts of the open list, what changed, what to check (packing_draft.js)
   if(cur()&&window.BMPackDraft)window.BMPackDraft.render(host,draftCtx());
   else host.innerHTML=cur()?'<section class="pk-card"><p class="pk-muted">This page could not load — reload the page.</p></section>':''}
+ if(tab==='advice'){const host=$('#tab-advice');   // 1D66: how many containers, how many high cubes, open tops, flat racks (packing_loadplan.js)
+  if(!cur())host.innerHTML='';
+  else{if(!host.querySelector('#pkAdviceHost'))host.innerHTML='<div id="pkAdviceHost"></div><section class="pk-card pk-topack"><div><h3>Packages and photos</h3><p class="pk-muted">Every package as on the sheet, what is inside it, and its photos.</p></div><button type="button" class="pk-btn" data-tab="photos">Open the packages</button></section>';
+   if(window.BMLoadPlanPage){window.BMLoadPlanPage.render($('#pkAdviceHost'),loadCtx('container'));window.BMLoadPlanPage.active(true)}
+   else $('#pkAdviceHost').innerHTML='<section class="pk-card"><p class="pk-muted">This page could not load. Reload the page.</p></section>'}}
  if(tab==='load'){const host=$('#tab-load');   // 1C80: the containers of the open list (packing_load.js), and what ships later
   if(!cur())host.innerHTML='';
   else{if(!host.querySelector('#pkLoadHost'))host.innerHTML='<div id="pkLoadHost"></div><div id="pkLaterHost"></div>';
-   const later=laterIdx();
-   const lc={list:cur(),api,toast,board,later,goTab:t=>setTab(t),changed:()=>listBar()};
+   const lc=loadCtx('lorry');
    // 1C82: the Load plan — the lorries (packing_loadplan.js, packing_lorry.js), or the containers for sea freight
    if(window.BMLoadPlanPage){window.BMLoadPlanPage.render($('#pkLoadHost'),lc);window.BMLoadPlanPage.active(true)}
    else if(window.BMPackCombine&&window.BMPackCombine.renderLoad)window.BMPackCombine.renderLoad($('#pkLoadHost'),lc);
@@ -386,7 +395,7 @@ function shipmentsHtml(){
    const inName=qWords.every(w=>[h.label,(h.info||{}).endUser,h.model,(h.info||{}).date].join(' ').toLowerCase().includes(w));return !inName&&m.length?`<span class="pk-hit">contains ${m.map(x=>`<mark>${esc(x.length>30?x.slice(0,29)+"…":x)}</mark>`).join(', ')}</span>`:''};
  const rows=shown.map(h=>{const t=h.totals||{},i=h.info||{};return `<tr class="${pick.has(h.id)?'sel':''}">
    <td class="pk-check-cell"><input type="checkbox" data-pick="${esc(h.id)}" ${pick.has(h.id)?'checked':''} aria-label="Select ${esc(h.label)} to compare"></td>
-   <td><b class="pk-lab">${esc(h.label)}</b><small>${esc(i.endUser||h.file||'')}</small>${hit(h)}${h.itemLines===0?((h.copyOf||[]).length?`<span class="pk-bare" title="An earlier copy of ${esc(h.copyOf.join(', '))}, saved without item lines. The newer list replaces it — this one can be deleted.">earlier copy of ${esc(h.copyOf[0])}${h.copyOf.length>1?' +'+(h.copyOf.length-1):''} · can be deleted</span>`
+   <td><b class="pk-lab">${esc(h.label)}</b><small>${esc(i.endUser||h.file||'')}</small>${(q=>q?`<small class="pk-planned">Saved plan: ${esc([q.container,q.lorry].filter(Boolean).join('; '))}</small>`:'')(PLN[h.id])}${hit(h)}${h.itemLines===0?((h.copyOf||[]).length?`<span class="pk-bare" title="An earlier copy of ${esc(h.copyOf.join(', '))}, saved without item lines. The newer list replaces it — this one can be deleted.">earlier copy of ${esc(h.copyOf[0])}${h.copyOf.length>1?' +'+(h.copyOf.length-1):''} · can be deleted</span>`
      :'<span class="pk-bare" title="Saved by an earlier version: package rows only, no item lines. Upload the Excel file again to get the contents, the 3D packing and the proven repacks.">no item lines · upload again</span>'):''}</td>
    <td>${chip(h.model)}</td><td class="pk-nowrap">${esc(i.date||'—')}</td><td class="r"><b>${n0(t.packages)}</b></td><td class="r">${t1(t.kg)} t</td><td class="r"><b>${n1(t.cbm)}</b> m³</td>
    <td class="r">${densBar(m3t(t),mx)}</td><td class="pk-vcell">${vendorStrip(h.vendors,num(t.cbm))}</td>
@@ -1199,9 +1208,9 @@ const SHELL=`<header class="pk-top2" id="pkHero">
  <nav class="pk-tabs pk-listtabs" id="pkListTabs" role="tablist" aria-label="Pages of the open packing list" hidden>
   <button type="button" role="tab" data-tab="draft" aria-selected="false" title="Which draft this is, what changed since the one before, what to do next">Overview</button>
   <button type="button" role="tab" data-tab="analysis" aria-selected="false" title="Where the volume comes from, against the earlier shipments">Analysis</button>
-  <button type="button" role="tab" data-tab="photos" aria-selected="false" title="Every package as on the sheet, with its photos">Packages</button>
-  <button type="button" role="tab" data-tab="combine" aria-selected="false" title="Half-full packages that can go together">Combine <span id="pkCombChip" class="pk-chip"></span></button>
-  <button type="button" role="tab" data-tab="load" aria-selected="false" title="Which lorries (or containers) this draft needs — in 3D, within every axle limit — and what can ship later">Load plan</button>
+  <button type="button" role="tab" data-tab="advice" aria-selected="false" title="How many containers the draft needs, how many of them high cubes, and what goes in each">AI advice</button>
+  <button type="button" role="tab" data-tab="combine" aria-selected="false" title="The packages packed better: what can go together, and what that saves">Combine <span id="pkCombChip" class="pk-chip"></span></button>
+  <button type="button" role="tab" data-tab="load" aria-selected="false" title="Which lorries the draft needs, and how each is loaded: in 3D, within every axle limit">Load plan</button>
   <button type="button" role="tab" data-tab="pack" aria-selected="false" title="Every package to scale, in 3D">3D view</button>
  </nav>
  ${TABS.map(t=>`<section id="tab-${t}" class="pk-tab" role="tabpanel" ${t==='shipments'?'':'hidden'}></section>`).join('')}
@@ -1333,6 +1342,8 @@ function mount(el){
  window.addEventListener('dragover',e=>{if(shown())e.preventDefault()});
  window.addEventListener('drop',e=>{if(!shown())return;e.preventDefault();dragN=0;$('#pkDrop').hidden=true;if(tab==='photos')return;if(e.dataTransfer?.files?.length)readFiles(e.dataTransfer.files)});
  try{new MutationObserver(()=>{if(tab==='pack')render()}).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']})}catch(e){}
+ // 1D66: the load plans are worked out in the background: what shows them is drawn again when they are there
+ document.addEventListener('bm-loadplan',()=>{if(!root||!cur())return;listBar();if(shown()&&(tab==='draft'||tab==='combine'))render()});
  tabState();setTab('shipments');loadHistory();return root}
 window.BMPackingPage={mount,state:()=>({tab,R,history,cmp,stds,mth,off:[...off],deferred:[...deferred]}),readFiles,openSaved,setTab,open3d,refresh:()=>root&&loadHistory()};
 const auto=document.getElementById('pkApp');if(auto&&!auto.closest('#packingView'))mount(auto);

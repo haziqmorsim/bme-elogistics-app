@@ -32,7 +32,7 @@ lp, lpcss, l3d, c3d, comb = read('web/packing_loadplan.js'), read('web/packing_l
 
 # ── the tab and the files ──
 check('the tab is called Load plan', '>Load plan</button>' in page and '>Containers</button>' not in page)
-check('… it draws the Load plan page, Containers stay inside it for sea freight', 'window.BMLoadPlanPage.render($(\'#pkLoadHost\'),lc)' in page and 'BMPackCombine.renderLoad(el.querySelector(\'.lp-cont\')' in lp)
+check('… it draws the Load plan page, Containers stay inside it for sea freight', 'window.BMLoadPlanPage.render($(\'#pkLoadHost\'),lc)' in page and "loadCtx('container')" in page)
 check('… the 3D rests while the tab is hidden', "BMLoadPlanPage.active(false)" in page and "BMPackCombine.active(false)" in page)
 for f in ('lorry_3d.js', 'packing_combine3d.js', 'packing_lorry.js', 'packing_loadplan.js'):
     check('the app loads ' + f, ("'%s'" % f) in view)
@@ -75,7 +75,7 @@ check('load plan: every package on a lorry — special trailers brought in for w
 check('load plan: more lorry sizes (1-ton, 3-ton, 12-wheeler, 45ft, lowbed 30ft, heavy-haul) and a trip cost index by size', all(("id:'%s'" % i) in lor for i in ('r10', 'r14', 'r28', 't45', 'lb30', 'hh')) and 'const costIdx=' in lor and ('r.score=r.cost+.25*unitCost' in lor or ('over=.25*unitCost' in lor and 'r.score=r.cost+over*r.lorries.length' in lor)))
 check('load plan: what rides on top is strapped down in 3D; a bare or loose piece stays on the deck', 'ratchet straps' in l3d and "a bare piece, not in a crate" in lor)
 check('combine: a package the numbers cannot judge is laid out item by item to prove a step', 'function laidOut(h,gs,R,open)' in comb and "id:'lo:'" not in comb or 'lo:' in comb)
-check('load plan: nothing crushed, no stack that topples, stacked only where the deck is full', 'function bear(j)' in lor and '2.2*Math.min(s.L,s.W)' in lor and 'function settle(l)' in lor and 'function spread(lorries)' in lor)
+check('load plan: nothing crushed, no stack that topples, stacked only where the deck is full', 'function bear(j)' in lor and '2.2*Math.min(s.at[0].l,s.at[0].w)' in lor and 'function settle(l)' in lor and 'function spread(lorries)' in lor)
 
 # ── server ──
 check('server: GET and POST lorry types, POST load AI (view level)', "url=='/api/quotation-board/lorry-fleet'" in srv and "url=='/api/quotation-board/packing-list/load-ai' and method=='POST':level='view'" in srv)

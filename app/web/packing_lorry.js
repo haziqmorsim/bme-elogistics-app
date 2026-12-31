@@ -91,7 +91,12 @@ const SPECIAL=['lb30','x40','ll40','hh'];
 const CONTAINERS=[
  {id:'c20',name:"20' GP",kind:'container',on:true,rate:null,cost:1,contL:6.058,deckL:5.898,deckW:2.352,innerH:2.393,doorW:2.340,doorH:2.280,payload:28200,tare:2230},
  {id:'c40',name:"40' GP",kind:'container',on:true,rate:null,cost:1.35,contL:12.192,deckL:12.032,deckW:2.352,innerH:2.393,doorW:2.340,doorH:2.280,payload:26700,tare:3750},
- {id:'c40h',name:"40' HC",kind:'container',on:true,rate:null,cost:1.4,contL:12.192,deckL:12.032,deckW:2.352,innerH:2.698,doorW:2.340,doorH:2.585,payload:26460,tare:3940}];
+ {id:'c40h',name:"40' HC",kind:'container',on:true,rate:null,cost:1.4,contL:12.192,deckL:12.032,deckW:2.352,innerH:2.698,doorW:2.340,doorH:2.585,payload:26460,tare:3940},
+ // 1D66: what goes through no door — loaded from the top (open top) or on a floor without sides (flat rack). Brought in on their own, only for the packages
+ // that need them. gaugeH: the height a normal slot takes; a piece above it, or wider than the floor, is "out of gauge" (the carrier is asked first)
+ {id:'c40t',name:"40' open top",kind:'container',open:'top',special:true,on:false,rate:null,cost:1.9,contL:12.192,deckL:12.029,deckW:2.350,innerH:2.344,doorW:2.340,doorH:2.276,roofW:2.230,roofL:11.552,maxH:3.6,payload:26600,tare:3850},
+ {id:'c20r',name:"20' flat rack",kind:'container',open:'rack',special:true,on:false,rate:null,cost:2,contL:6.058,deckL:5.6,deckW:2.400,innerH:2.150,maxH:4,permitW:4.2,payload:27500,tare:2900},
+ {id:'c40r',name:"40' flat rack",kind:'container',open:'rack',special:true,on:false,rate:null,cost:2.7,contL:12.192,deckL:11.65,deckW:2.400,innerH:1.955,maxH:4,permitW:4.2,payload:38800,tare:6200}];
 
 /* ── a lorry type as the engine uses it ── */
 function vehicle(spec){
@@ -100,7 +105,9 @@ function vehicle(spec){
     const C={id:String(s.id||''),name:String(s.name||'Container').slice(0,40),kind:'container',on:s.on!==false,count:s.count==null||s.count===''?null:Math.max(0,Math.round(num(s.count))),
       rate:s.rate==null||s.rate===''?null:pos(s.rate)||null,cost:pos(s.cost)||1,contL:pos(s.contL)||pos(s.deckL)+.16,deckL:pos(s.deckL)||5.898,deckW:pos(s.deckW)||2.352,
       innerH:pos(s.innerH)||2.393,doorW:pos(s.doorW)||2.34,doorH:pos(s.doorH)||2.28,tare:pos(s.tare),gross:pos(s.payload)+pos(s.tare),axles:[],fenceH:0,overFence:0,deckY:1.6};
-    C.maxH=Math.min(C.innerH,C.doorH);C.payMax=pos(s.payload);C.problem=C.payMax>0?'':'the payload is missing';return C}
+    C.maxH=Math.min(C.innerH,C.doorH);C.payMax=pos(s.payload);
+    if(s.open==='top'||s.open==='rack'){C.open=s.open;C.special=true;C.maxH=pos(s.maxH)||C.innerH;C.gaugeH=C.innerH;C.permitW=s.open==='rack'?pos(s.permitW):0;C.roofW=pos(s.roofW)||C.deckW;C.roofL=pos(s.roofL)||C.deckL}
+C.problem=C.payMax>0?'':'the payload is missing';return C}
   const kind=s.kind==='semi'?'semi':'rigid';
   const axles=(Array.isArray(s.axles)?s.axles:[]).filter(a=>a&&pos(a.limit)>0&&isFinite(Number(a.x))).map((a,k)=>({name:String(a.name||'BG'+(k+1)).slice(0,12),limit:pos(a.limit),x:num(a.x)})).sort((a,b)=>a.x-b.x);
   const V={fenceH:Math.min(3.5,Math.max(0,num(s.fenceH))),overFence:s.overFence==null||s.overFence===''?.5:Math.max(0,num(s.overFence)),id:String(s.id||''),name:String(s.name||'Lorry').slice(0,60),kind,on:s.on!==false,count:s.count==null||s.count===''?null:Math.max(0,Math.round(num(s.count))),
@@ -237,9 +244,14 @@ function layout(boxes,at){
   const box=new Map();for(let k=1;k<at.length;k++){const a=at[k],g=box.get(a.on)||{x1:0,y1:0};g.x1=Math.max(g.x1,a.rx+a.l);g.y1=Math.max(g.y1,a.ry+a.w);box.set(a.on,g)}
   for(let k=1;k<at.length;k++){const a=at[k],p=at[a.on],g=box.get(a.on);a.x=p.x+(p.l-g.x1)/2+a.rx;a.y=p.y+(p.w-g.y1)/2+a.ry;a.z=p.z+boxes[a.on].H;a.lev=p.lev+1}
   return at}
+/** 1D66 · the floor a stack takes: a package up to 3 cm longer than its lid sticks out, and that room is counted too (it stood 5 mm in the wall of a container) */
+function foot(s){const at=s.at;at[0].x=at[0].y=0;layout(s.boxes,at);let x0=0,y0=0,x1=at[0].l,y1=at[0].w;
+  for(const a of at){x0=Math.min(x0,a.x);y0=Math.min(y0,a.y);x1=Math.max(x1,a.x+a.l);y1=Math.max(y1,a.y+a.w)}
+  if(x0<-1e-9||y0<-1e-9){at[0].x=-x0;at[0].y=-y0;layout(s.boxes,at)}
+  s.L=x1-x0;s.W=y1-y0;s.area=s.L*s.W;return s}
 /** the stack with the first n packages of it (what is loaded last comes off first) */
-function cut(s,n){const boxes=s.boxes.slice(0,n),at=layout(boxes,s.at.slice(0,n).map(a=>Object.assign({},a)));
-  return {L:s.L,W:s.W,h:boxes.reduce((m,b,k)=>Math.max(m,at[k].z+b.H),0),kg:boxes.reduce((m,b)=>m+b.kg,0),area:s.area,...weigh(boxes,at),boxes,at}}
+function cut(s,n){const boxes=s.boxes.slice(0,n),at=s.at.slice(0,n).map(a=>Object.assign({},a)),t=foot({boxes,at});
+  return Object.assign(t,{h:boxes.reduce((m,b,k)=>Math.max(m,at[k].z+b.H),0),kg:boxes.reduce((m,b)=>m+b.kg,0),...weigh(boxes,at)})}
 /** where the weight of a stack is, from its corner */
 function weigh(boxes,at){let W=0,x=0,y=0;for(let k=0;k<boxes.length;k++){const q=boxes[k].kg,a=at[k];W+=q;x+=q*(a.x+a.l/2);y+=q*(a.y+a.w/2)}
   return W>0?{cx:x/W,cy:y/W}:{cx:at[0].l/2,cy:at[0].w/2}}
@@ -247,7 +259,7 @@ function weigh(boxes,at){let W=0,x=0,y=0;for(let k=0;k<boxes.length;k++){const q
 const alongOf=p=>{const c=p.rot?p.s.cy:p.s.cx;return p.mx?p.l-c:c},acrossOf=p=>{const c=p.rot?p.s.cx:p.s.cy;return p.my?p.w-c:c};
 const levels=s=>s.at?s.at.reduce((m,a)=>Math.max(m,a.lev),1):s.boxes.length;
 /** where b may stand on package j of stack s, or null: the rules of what goes on what, nothing under it crushed, firm */
-function onto(s,j,b,maxH){
+function onto(s,j,b,maxH,cap){
   const top=s.boxes[j],A=s.at[j],z=A.z+top.H;
   // 1C85: like on like — a tube bundle only on tube bundles (two high), pipes on pipes, sections on sections, plates on
   // plates (three high); a crate never on them and they never on a crate
@@ -256,7 +268,7 @@ function onto(s,j,b,maxH){
   if(A.lev>=3||z+b.H>maxH+EPS||b.kg>top.kg+EPS)return null;
   if(b.L>A.l+OVER&&b.L>A.w+OVER||b.W>Math.min(A.l,A.w)+OVER)return null;
   // 1C82: no stack taller than about twice its base is narrow, so it cannot topple when the lorry brakes or turns
-  if(z+b.H>2.2*Math.min(s.L,s.W)+EPS)return null;
+  if(z+b.H>2.2*Math.min(s.at[0].l,s.at[0].w)+EPS)return null;
   // what rides on top sits flat and firm: it covers at least a third of the lid below (or weighs 150 kg or more), and
   // it is not taller than one and a half times its own narrow side — a small, light or tall piece goes on the deck
   if(b.L*b.W<(top.L*top.W)/3-EPS&&b.kg<150)return null;
@@ -279,10 +291,10 @@ function onto(s,j,b,maxH){
     let ex=rx+l,ey=ry+w;for(const k of kids){ex=Math.max(ex,k.rx+k.l);ey=Math.max(ey,k.ry+k.w)}const sc=ex*ey+1e-3*(rx+ry);
     if(!best||sc<best.sc-1e-9)best={on:j,l,w,rx,ry,sc}}}
   if(!best)return null;
-  const next=cut(s,s.boxes.length);next.boxes.push(b);next.at.push({on:j,l:best.l,w:best.w,rx:best.rx,ry:best.ry,x:0,y:0,z:0,lev:0});layout(next.boxes,next.at);next.kg+=b.kg;next.h=Math.max(next.h,z+b.H);
+  const next=cut(s,s.boxes.length);next.boxes.push(b);next.at.push({on:j,l:best.l,w:best.w,rx:best.rx,ry:best.ry,x:0,y:0,z:0,lev:0});foot(next);if(cap&&(next.L>cap.L+EPS||next.W>cap.W+EPS))return null;next.kg+=b.kg;next.h=Math.max(next.h,z+b.H);
   // the weight of the stack over the middle third of its base: it does not tip towards one side
   Object.assign(next,weigh(next.boxes,next.at));
-  if(Math.abs(next.cx-s.L/2)>s.L/6+EPS||Math.abs(next.cy-s.W/2)>s.W/6+EPS)return null;
+  if(Math.abs(next.cx-next.at[0].x-next.at[0].l/2)>next.at[0].l/6+EPS||Math.abs(next.cy-next.at[0].y-next.at[0].w/2)>next.at[0].w/6+EPS)return null;
   return {next,left:maxH-(z+b.H),lidLeft:A.l*A.w-kids.reduce((m,k)=>m+k.l*k.w,0)-b.L*b.W}}
 /** a package riding on top on one lorry while another of the plan has floor for it: it goes there, on the deck (the
     same number of lorries, fewer packages on top) */
@@ -310,7 +322,8 @@ function settle(l){if(!l||!l.res||!l.res.ok)return;
       if(r.ok){stacks=next;l.res=r;moved=true;break}}
     if(!moved)break}}
 
-const stackH=V=>Math.min(V.maxH,V.fenceH>0?V.fenceH:99)-.02;
+const capOf=V=>({L:V.deckL,W:V.special&&V.permitW>V.deckW?V.permitW:V.deckW});
+const stackH=V=>Math.min(V.maxH,V.gaugeH>0?V.gaugeH:99,V.fenceH>0?V.fenceH:99)-.02;
 const WAYS_UP=[(a,b)=>b.L*b.W-a.L*a.W||b.kg-a.kg||b.H-a.H,(a,b)=>b.kg-a.kg||b.L*b.W-a.L*a.W,(a,b)=>b.L*b.W*b.H-a.L*a.W*a.H||b.kg-a.kg,(a,b)=>b.kg/(b.L*b.W)-a.kg/(a.L*a.W)||b.L*b.W-a.L*a.W];
 /** these packages on this lorry: stacked and placed — in the usual way, else in three others (1D09: a plan kept as "which package
     on which lorry" is worked out again from that alone) */
@@ -319,13 +332,13 @@ function load(V,bx){let r=null;for(let w=0;w<WAYS_UP.length;w++){const q=arrange
 function stacksFor(boxes,V,way){WORK.n+=2*boxes.length;
   // 1C82: with a fence, a stack stays inside it — a package on top never rides above the fence, where it would be
   // blown or shaken off (one package taller than the fence still stands on the deck on its own, strapped down)
-  const maxH=stackH(V),st=[];
+  const maxH=stackH(V),st=[],cap=capOf(V);
   const order=boxes.slice().sort(way?WAYS_UP[way]:WAYS_UP[0]);
   for(const b of order){let best=null;
     if(b.rule!=='alone'&&b.H<=1.5*b.W+EPS)for(let i=0;i<st.length;i++){const s=st[i],d=s.boxes[0];
       if(d.rule==='alone'||d.rule==='top'||b.kg>d.kg+EPS||b.L>d.L+OVER||b.W>d.W+OVER||d.H+b.H>maxH+EPS||d.H+b.H>2.2*d.W+EPS||(b.rule==='like')!==(d.rule==='like')||b.rule==='like'&&b.like!==d.like)continue;
       // on this stack: the lowest place (beside what stands there, before on top of it)
-      let mine=null;for(let j=0;j<s.boxes.length;j++){if(mine&&s.at[j].z+s.boxes[j].H>mine.z-1e-9)continue;const r=onto(s,j,b,maxH);if(r)mine={r,z:s.at[j].z+s.boxes[j].H}}
+      let mine=null;for(let j=0;j<s.boxes.length;j++){if(mine&&s.at[j].z+s.boxes[j].H>mine.z-1e-9)continue;const r=onto(s,j,b,maxH,cap);if(r)mine={r,z:s.at[j].z+s.boxes[j].H}}
       // of the stacks: the one it fills best
       if(mine){const left=maxH-mine.r.next.h;if(!best||left<best.left-1e-9||Math.abs(left-best.left)<1e-9&&mine.r.lidLeft<best.r.lidLeft-1e-9)best={i,left,r:mine.r}}}
     if(best)st[best.i]=best.r.next;else st.push(newStack(b))}
@@ -454,16 +467,21 @@ function fill(V,pool,mode,rnd){WORK.n+=pool.length;
   return chosen.length?{chosen,res}:null}
 
 /* ── the whole list ── */
-const fits=(b,V)=>b.L<=V.deckL+EPS&&(b.W<=V.deckW+EPS||(V.special&&V.permitW>0&&b.W<=V.permitW+EPS&&b.L>=b.W))&&b.H<=V.maxH+EPS&&b.kg<=V.payMax+EPS&&(V.kind!=='container'||Math.min(b.L,b.W)<=V.doorW+EPS);   // a container: through its door
+/* 1D66 · a flat rack or an open top carries only what goes through no container door (b.oog: it stands in the open, lashed on its own); the open top through its
+   doors, or from above through the roof */
+const throughRoof=(b,V)=>b.H<=V.doorH+EPS&&Math.min(b.L,b.W)<=V.doorW+EPS||Math.min(b.L,b.W)<=V.roofW+EPS&&Math.max(b.L,b.W)<=V.roofL+EPS;
+const fits=(b,V)=>(!V.open||!!b.oog&&(V.open!=='top'||throughRoof(b,V)))&&b.L<=V.deckL+EPS&&(b.W<=V.deckW+EPS||(V.special&&V.permitW>0&&b.W<=V.permitW+EPS&&b.L>=b.W))&&b.H<=V.maxH+EPS&&b.kg<=V.payMax+EPS&&(V.kind!=='container'||!!V.open||Math.min(b.L,b.W)<=V.doorW+EPS);   // a container: through its door
 function whyNot(b,types){
   if(!types.length)return 'no lorry type is chosen';
-  const longest=Math.max(...types.map(V=>V.deckL)),widest=Math.max(...types.map(V=>V.deckW)),tallest=Math.max(...types.map(V=>V.maxH)),heaviest=Math.max(...types.map(V=>V.payMax));
-  if(b.L>longest+EPS)return `${b.L.toFixed(2)} m long — longer than any deck (${longest.toFixed(2)} m): ${longest>=18?'a modular heavy-haul trailer (ask a specialist haulier)':'an extendable trailer'}`;
+  const longest=Math.max(...types.map(V=>V.deckL)),widest=Math.max(...types.map(V=>V.special&&V.permitW>V.deckW?V.permitW:V.deckW)),spec=types.some(V=>V.special),tallest=Math.max(...types.map(V=>V.maxH)),heaviest=Math.max(...types.map(V=>V.payMax));
   const box=types.every(V=>V.kind==='container');
+  if(!box&&b.L>longest+EPS)return `${b.L.toFixed(2)} m long — longer than any deck (${longest.toFixed(2)} m): ${longest>=18?'a modular heavy-haul trailer (ask a specialist haulier)':'an extendable trailer'}`;
+  const rack=types.some(V=>V.open==='rack');
+  if(box&&rack)return `${b.L.toFixed(2)} × ${b.W.toFixed(2)} × ${b.H.toFixed(2)} m, ${Math.round(b.kg).toLocaleString('en-MY')} kg — too big for a flat rack too: break bulk (ask the forwarder for a conventional vessel)`;
   if(box&&b.L>longest+EPS)return `${b.L.toFixed(2)} m long — longer than a 40ft container inside (${longest.toFixed(2)} m): a flat rack or break bulk`;
   if(box&&(b.W>widest+EPS||Math.min(b.L,b.W)>Math.max(...types.map(V=>V.doorW))+EPS))return `${b.W.toFixed(2)} m wide — wider than a container door (${Math.max(...types.map(V=>V.doorW)).toFixed(2)} m): a flat rack or open top`;
-  if(b.W>widest+EPS)return `${b.W.toFixed(2)} m wide — wider than any deck (${widest.toFixed(2)} m): a wide-load permit and escort`;
-  if(b.H>tallest+EPS)return `${b.H.toFixed(2)} m high — higher than any lorry may load (${tallest.toFixed(2)} m): a low loader`;
+  if(b.W>widest+EPS)return `${b.W.toFixed(2)} m wide — wider than any lorry may carry (${widest.toFixed(2)} m): ${spec?'ask a specialist haulier':'a wide-load permit and escort'}`;
+  if(b.H>tallest+EPS)return `${b.H.toFixed(2)} m high — higher than any lorry may load (${tallest.toFixed(2)} m): ${spec?'ask a specialist haulier':'a low loader'}`;
   if(types.every(V=>V.kind==='container')&&b.H>Math.max(...types.map(V=>V.doorH))+EPS)return `${b.H.toFixed(2)} m high — higher than the container doors (${Math.max(...types.map(V=>V.doorH)).toFixed(2)} m): an open top or flat rack`;
   if(b.kg>heaviest+EPS)return `${Math.round(b.kg).toLocaleString('en-MY')} kg — more than any lorry carries within its axle limits (${Math.round(heaviest).toLocaleString('en-MY')} kg)${types.some(V=>V.special)?': a modular heavy-haul trailer (ask a specialist haulier)':''}`;
   return 'no single lorry type takes its length, width, height and weight together'}
@@ -520,6 +538,15 @@ function repack(lorries,types,rated,over,t0,budget,wEnd,rnd,maxIt,deep){
     const s=sc(cur);if(s<bestS-1e-6){bestS=s;best=cur.slice();miss=0}
     if(miss>PAT)break}
   return best}
+/** a plan kept as groups, as the search uses it: [{V, boxes, res}] — or null when one of them does not hold any more */
+function revive(groups,items,all){
+  const byId=new Map(all.map(V=>[V.id,V])),byKey=new Map(items.map(b=>[boxKey(b),b])),out=[],used=new Set();
+  for(const g of Array.isArray(groups)?groups:[]){const V=byId.get(g&&g.type);if(!V||V.problem||!(V.payMax>0))return null;const bx=(g.keys||[]).map(k=>byKey.get(k));
+    if(!bx.length)continue;if(bx.some(b=>!b||used.has(b)||!fits(b,V)))return null;bx.forEach(b=>used.add(b));
+    const kept=asGiven(V,bx,g.on),r=kept&&kept.ok?kept:load(V,bx);if(!r.ok)return null;out.push({V,boxes:bx,res:r})}
+  return out}
+/** the packages that go through no door of the containers chosen (b.oog is set on each) */
+function markOog(boxes,types){const closed=types.filter(V=>!V.open),out=[];for(const b of boxes){b.oog=b.L>0&&b.W>0&&b.H>0&&closed.length>0&&!closed.some(V=>fits(b,V));if(b.oog)out.push(b)}return out}
 function optimize(boxes,fleet,opt){
   opt=opt||{};const t0=Date.now(),budget=num(opt.ms)||2500;
   const all=(fleet||FLEET).map(vehicle);
@@ -527,6 +554,13 @@ function optimize(boxes,fleet,opt){
   // 1C82: every package on a lorry — one that no chosen type carries (too long, too high, too wide, too heavy) brings in the
   // cheapest special trailer that does (turned off or not in the list: the typical one), and only for as many as it needs
   const lorryList=!all.length||all.some(V=>V.kind!=='container');let pool=[];
+  // 1D66: the same for sea freight: an open top or a flat rack for what goes through no door of the containers chosen
+  if(!lorryList){const need=markOog(boxes,types);
+    if(opt.special!==false&&need.length){pool=all.filter(V=>V.open).concat(CONTAINERS.filter(t=>t.open&&!all.some(V=>V.id===t.id)).map(vehicle));
+      for(const V of pool){V.on=true;V.count=null}
+      // every type one of them needs; the plan takes the cheaper of them (a short piece on a 20' rack, or two on a 40' one)
+      for(const V of pool){const f=need.filter(b=>fits(b,V));if(!f.length)continue;V.auto=true;V.autoFor=f.map(b=>b.label||b.id);if(!types.includes(V))types.push(V);if(!all.includes(V))all.push(V)}
+      for(const V of pool)if(!types.includes(V))V.on=false}}
   if(lorryList&&opt.special!==false){
     pool=all.filter(V=>V.special).concat(FLEET.filter(t=>SPECIAL.includes(t.id)&&!all.some(V=>V.id===t.id)).map(vehicle)).filter(V=>!V.problem&&V.payMax>0);
     for(const b of boxes){if(!(b.L>0&&b.W>0&&b.H>0)||types.some(V=>fits(b,V)))continue;
@@ -541,7 +575,7 @@ function optimize(boxes,fleet,opt){
   // the lower bound: no plan can do with fewer lorries — reaching it ends the search
   const b0=boundAll(ok,types),floor0=leastOf(b0);
   // restarts with a fixed seed: the same list always gives the same plan; more restarts for smaller lists
-  let seed=12345;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  let seed=Math.max(1,Math.round(num(opt.seed))||12345)%2147483647;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
   const tries=num(opt.tries)||Math.max(6,Math.min(40,Math.round(6000/Math.max(1,ok.length))));
   // what a trip costs to compare: its rate (or index) and a quarter of a 40ft trip for every lorry (a lorry more is a
   // driver, a loading bay and a lashing more) — so two 5-ton lorries do not beat one 40ft trailer, and three heavy-haul
@@ -576,6 +610,9 @@ function optimize(boxes,fleet,opt){
   // 1C85: the best plan made cheaper: a few lorries at a time are emptied and their packages loaded again — onto fewer
   // lorries, or onto cheaper ones (three part-loaded small lorries become one trailer, a trailer with a short load two
   // small lorries …) — a change is kept only when the plan costs less; every lorry is checked as always
+  // 1D66: a plan there is already (opt.from: a saved plan that is looked at again): the search goes on from it when it is the better one, so the answer is never worse
+  if(opt.from&&!R.left){const V0=revive(opt.from,items,all),sc0=ls=>ls.reduce((q,l)=>q+costOf(l.V,rated)+over,0);
+    if(V0&&V0.reduce((q,l)=>q+l.boxes.length,0)===ok.length&&sc0(V0)<=sc0(R.lorries)+1e-6)R.lorries=V0}
   if(R.lorries&&R.lorries.length>1&&!R.left&&opt.repack!==false){
     R.lorries=repack(R.lorries,R.TT||types,rated,over,t0,guard,w0+workMax,rnd,num(opt.repackMax)||900,false);
     if(opt.deep){const sc=ls=>ls.reduce((q,l)=>q+costOf(l.V,rated)+over,0);
@@ -605,7 +642,7 @@ function groupOf(l){const keys=[],on=[];for(const st of l.stacks){const at0=keys
 function asGiven(V,bx,on){if(!Array.isArray(on)||on.length!==bx.length)return null;
   const maxH=stackH(V),st=[],where=[];
   for(let k=0;k<bx.length;k++){const o=on[k];if(o===-1){st.push(newStack(bx[k]));where.push([st.length-1,0]);continue}
-    if(!(Number.isInteger(o)&&o>=0&&o<k)||bx[k].rule==='alone')return null;const [i,j]=where[o],r=onto(st[i],j,bx[k],maxH);if(!r)return null;st[i]=r.next;where.push([i,r.next.boxes.length-1])}
+    if(!(Number.isInteger(o)&&o>=0&&o<k)||bx[k].rule==='alone')return null;const [i,j]=where[o],r=onto(st[i],j,bx[k],maxH,capOf(V));if(!r)return null;st[i]=r.next;where.push([i,r.next.boxes.length-1])}
   return arrange(V,st)}
 const boxKey=b=>`${b.i}:${b.k}:${b.label||b.id}`;
 function fixed(boxes,fleet,groups,opt){
@@ -616,6 +653,7 @@ function fixed(boxes,fleet,groups,opt){
   const on=all.filter(V=>V.on&&!V.problem&&V.payMax>0&&(V.count==null||V.count>0));
   const rated=on.length>0&&on.every(V=>V.rate>0);
   const items=boxes.map(withRule);
+  if(on.length&&on.every(V=>V.kind==='container'))markOog(items,on);
   const byKey=new Map(items.map(b=>[boxKey(b),b]));
   const used=new Set(),lorries=[],count=new Map();
   for(const [gi,g] of (Array.isArray(groups)?groups:[]).entries()){
@@ -642,7 +680,7 @@ function fixed(boxes,fleet,groups,opt){
   out.sort((a,b)=>b.fill-a.fill).forEach((l,k)=>l.no=k+1);
   const left=items.filter(b=>!used.has(b)).map(b=>({b,why:!(b.L>0&&b.W>0&&b.H>0)?'no size on the list':on.some(V=>fits(b,V))?'not in this plan':whyNot(b,on)}));
   const types=all.slice();for(const l of out)if(!types.includes(l.V))types.push(l.V);
-  return {ok:true,lorries:out,left,types,rated,cost:rated?out.reduce((s,l)=>s+(l.V.rate||0),0):null,bound:boundAll(ok,on),boxes:items.length,kg:ok.reduce((s,b)=>s+b.kg,0),ms:Date.now()-t0,fixed:true}}
+  return {ok:true,lorries:out,left,types,rated,cost:rated?out.reduce((s,l)=>s+(l.V.rate||0),0):null,bound:boundAll(ok,on.concat(out.map(l=>l.V).filter((V,i,a)=>V.open&&a.indexOf(V)===i&&!on.includes(V)))),boxes:items.length,kg:ok.reduce((s,b)=>s+b.kg,0),ms:Date.now()-t0,fixed:true}}
 /** 1C89 · the AI's changes made the most of, when the whole set does not hold: each change on its own, in the AI's
     order, kept when every lorry it touches still holds (worked out again as the planner works them: the deck, the
     stacking rules, each axle, the gross weight); then a lorry the AI meant to empty (every package of it moved away)
@@ -718,8 +756,14 @@ function boundFor(boxes,V){
     floor than the biggest deck — stacked as high as the tallest type allows */
 function boundAll(boxes,types){
   if(!types.length)return null;
-  const big=types.reduce((m,V)=>V.deckL*V.deckW>m.deckL*m.deckW?V:m,types[0]),tall=types.reduce((m,V)=>V.maxH>m.maxH?V:m,types[0]);
-  const payMax=Math.max(...types.map(V=>V.payMax)),deckA=big.deckL*big.deckW;
+  // 1D66: sea containers — what needs an open top or a flat rack is counted on its own, and added
+  if(types.some(V=>V.open)){const closed=types.filter(V=>!V.open),open=types.filter(V=>V.open),big=boxes.filter(b=>b.oog),b=closed.length?boundAll(boxes.filter(x=>!x.oog),closed):null;
+    if(!big.length)return b;const q=boundAll2(big,open),least=q?Math.max(1,q.byKg,q.byFloor,q.byLength||0):0;
+    return b?Object.assign(b,{open:least}):Object.assign(q,{open:0})}
+  return boundAll2(boxes,types)}
+function boundAll2(boxes,types){
+  const wide=V=>V.special&&V.permitW>V.deckW?V.permitW:V.deckW,big=types.reduce((m,V)=>V.deckL*wide(V)>m.deckL*wide(m)?V:m,types[0]),tall=types.reduce((m,V)=>V.maxH>m.maxH?V:m,types[0]);
+  const payMax=Math.max(...types.map(V=>V.payMax)),deckA=big.deckL*wide(big);
   const st=stacksFor(boxes,tall);const kg=boxes.reduce((s,b)=>s+b.kg,0),area=st.reduce((s,x)=>s+x.area,0);
   // 1C89: the wide packages — wider than half of every deck, so no two stand side by side on any lorry — go one behind the
   // other: the decks must be long enough for all of them together (each the short way along when it can). Counted are only
@@ -731,7 +775,7 @@ function boundAll(boxes,types){
   const byLength=wideL>0?Math.ceil(wideL/(maxL+GAP)-1e-9):0;
   return {type:big.name,byKg:Math.ceil(kg/payMax-1e-9),byFloor:Math.ceil(area/deckA-1e-9),byLength,kg,area,payMax,deckA}}
 /** 1C89 · the least number of lorries no plan can go below (by weight, by floor, by the length the wide packages need) */
-const leastOf=b=>b?Math.max(b.byKg||0,b.byFloor||0,b.byLength||0):0;
+const leastOf=b=>b?Math.max(b.byKg||0,b.byFloor||0,b.byLength||0)+(b.open||0):0;
 
 function describe(l,no){
   const V=l.V,r=l.res,placed=r.placed||[];
@@ -769,6 +813,10 @@ function plan3d(l){
   const V=l.V,placed=[];
   for(const st of l.stacks)st.boxes.forEach((b,k)=>{const a=st.at[k];
     placed.push({key:b.label,u:{key:b.label,id:b.id,desc:b.desc,kg:b.kg,ptype:b.ptype,group:b.sec||'—',items:b.pkgItems||null,n:b.pkgN||1},x:st.x+a.x,z:st.y+a.y,y:a.z,l:a.l,w:a.w,h:b.H,order:placed.length})});
+  // 1D66: a flat rack is drawn as a flat deck, an open top as a deck with its walls and no roof
+  if(V.open)return {vehicle:{body:V.open==='rack'?'flat':'fence',kind:'flatbed',label:V.name,artic:true,feet:V.contL>8?40:20,tonnes:r2(V.payMax/1000),deckL:V.deckL,deckW:V.deckW,deckY:1.6,maxH:V.maxH,
+      wallH:V.open==='rack'?0:V.innerH,contL:V.contL,closed:false,wheelR:.52,payloadKg:V.payMax,bodyLabel:V.name},
+    plan:{placed,left:[],unknown:[],kg:l.kg,count:placed.length,total:placed.length},axles:[]};
   if(V.kind==='container')return {vehicle:{body:'container',kind:'container',label:V.name,artic:true,feet:V.contL>8?40:20,hc:V.innerH>2.5,tonnes:r2(V.payMax/1000),
       deckL:V.deckL,deckW:V.deckW,deckY:1.6,maxH:V.innerH,wallH:V.innerH,contL:V.contL,closed:true,wheelR:.52,payloadKg:V.payMax,bodyLabel:V.name},
     plan:{placed,left:[],unknown:[],kg:l.kg,count:placed.length,total:placed.length},axles:[]};

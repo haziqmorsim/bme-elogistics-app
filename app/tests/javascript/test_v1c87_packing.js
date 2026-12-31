@@ -20,5 +20,5 @@ check('same list, same plan (the search is counted, not timed)',JSON.stringify(D
 const Q2=P.optimize(boxes,null,{ms:2500});check('the quick plan is unchanged by the deep option',P.scoreOf(Q2)===P.scoreOf(Q));
 const page=fs.readFileSync(path.join(ROOT,'web/packing_loadplan.js'),'utf8');
 check('the page runs it in a worker and uses it only when it costs less, checked with fixed()',/new Worker\(/.test(page)&&page.includes('deep:true')&&page.includes('P.fixed(bx,F,d.groups)')&&page.includes('P.scoreOf(X)<P.scoreOf(R)-1e-6'));
-check('the page says so',page.includes('Improved by a longer search')&&page.includes('Searching longer for a cheaper plan'));
+check('the page says so',page.includes('Improved by a longer search')&&page.includes('Still looking for a better plan'));
 console.log(`V1C87 PACKING TESTS: ${PS} passed, ${F} failed`);process.exit(F?1:0);

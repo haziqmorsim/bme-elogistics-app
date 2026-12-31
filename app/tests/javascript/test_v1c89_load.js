@@ -47,11 +47,11 @@ ok(new Set(S.groups.flatMap(x=>x.keys)).size===mixed.length&&S.groups.flatMap(x=
 ok(P.salvage(mixed,fleet,g2.map((x,i)=>i?x:{type:'r10',keys:x.keys}),{})===null,'a plan that does not hold to begin with is not salvaged');
 // ── the page ────────────────────────────────────────────────────────────────────────────────────────────────────────
 const lp=fs.readFileSync(W+'packing_loadplan.js','utf8'),css=fs.readFileSync(W+'packing_loadplan.css','utf8'),ai=fs.readFileSync(__dirname+'/../../backend/packing_load_ai.py','utf8');
-ok(/Math\.max\(b\.byKg,b\.byFloor,b\.byLength\|\|0\)/.test(lp)&&/by the deck length the wide packages need/.test(lp),'the page counts the length too and says why no plan can do with fewer');
+ok(/P\.leastOf\(b\)/.test(lp)&&/by the deck length the wide packages need/.test(lp),'the page counts the length too and says why no plan can do with fewer');
 ok(/Load in this order — from the front of the deck to the back, each stack from the bottom up/.test(lp)&&/function runs\(l\)/.test(lp),'the lorry lists its packages in the order to load');
 ok(/<th class="st">Step<\/th>/.test(lp)&&/Stands on/.test(lp),'the printed load sheet has the step and what each package stands on');
 ok(/P\.salvage\(m\.B\.bx,m\.F,base,ch\)/.test(lp)&&/Not all of the AI's changes hold together/.test(lp)&&/emptied by the planner onto the others/.test(lp),'the AI\'s changes that hold are kept and offered');
-ok(/\{ms:7500,deep:true\}/.test(lp)&&/the planner searched three times as long on its own instead/.test(lp),'the deeper search runs with the AI check, and without the AI too');
+ok(/const deeper=async\(\)=>/.test(lp)&&/The planner checked on its own\./.test(lp),'the deeper search runs with the AI check, and without the AI too');
 ok(/the planner keeps the moves that hold/.test(ai),'the AI is told the planner completes a lorry it means to empty');
 ok(/deckSvg\(l,col,maxL,up\)/.test(lp)&&/matrix\(0,1,-1,0,/.test(lp)&&/@media \(max-width:700px\)\{\.pk-app \.lp-list \.lp-c\{grid-template-columns:minmax\(0,1fr\) auto/.test(css),'a phone gets the deck upright beside the figures, nothing scrolls sideways');
 ok(/\.pk-app \.lp-chips2 \.lp-c\{display:inline-flex/.test(css)&&!/\n\.pk-app \.lp-c\{display:inline-flex/.test(css),'the chip style is only for the chips — the lorry cards keep their layout');
