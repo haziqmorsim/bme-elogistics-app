@@ -4,7 +4,7 @@ const check = (n, ok) => { if (ok) passed++; else { failed++; console.log('FAIL'
 const wb = read('quotation_workbench.js'), css = read('quotation_workbench.css'), ja = read('job_analysis.js');
 check('the title and the tabs take one line', /#qtDialog \.qt-head\{display:contents\}/.test(css) && !/NEW JOB<\/span><h2 id="qtTitle"/.test(wb));
 check('the window has the whole height, and the page goes back when it closes', /height:100%;max-height:none/.test(css) && /function qtFull\(on\)/.test(wb) && /function qtClose\(\)\{qtFull\(false\)/.test(wb));
-check('the prices come before the jobs there are', /\$\('#qtBDupe'\)\.before\(el\)/.test(wb));
+check('only the prices come up, no job of the project (1D63, asked)', !/qtBDupe|Earlier jobs/.test(wb) && /el\.id='qtBQuotes'/.test(wb));
 check('Analysis says who ticked, and whether the fee was changed since', /const ticksOf=r=>\['manager','coo'\]/.test(ja) && /changed:changedSince\(t,r\)/.test(ja) && /return \{open,close,ticksOf,/.test(ja));
 // the mark itself, on a small page of its own
 const fn = /function qxFeeTickMarks\(\)\{[\s\S]*?\n[\s\S]*?\n[\s\S]*?\n[^\n]*\}\}/.exec(wb)[0];

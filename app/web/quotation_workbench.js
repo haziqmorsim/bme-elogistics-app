@@ -512,7 +512,7 @@ const localDay=v=>{const s=String(v||'');if(!/T\d\d:/.test(s))return s.slice(0,1
 function displayQuoteDate(value){const v=String(value||'').trim();const m=v.match(/^(\d{4})-(\d{2})-(\d{2})$/);return m?`${m[3]}/${m[2]}/${m[1]}`:v;}
 const editableProjectText=new Set(['cargo','notes']);
 function syncProjectInputs(meta){
- if(window.BMProject)BMProject.attach($('[data-meta="project"]'));   // 1D44: part of a number lists the projects
+ if(window.BMProject)BMProject.attach($('[data-meta="project"]'),{quotes:true});   // 1D44: part of a number lists the projects · 1D63 (asked): those with a quotation
  for(const input of $$('[data-meta]')){
   const field=input.dataset.meta;
   const value=editableProjectText.has(field)&&meta.enteredProjectText?.[field]!==true?'':meta[field]??'';
@@ -3149,7 +3149,6 @@ function qtLeave(){const m=$('#qtDialog');if(!m||m.hidden)return;const old=m.que
  m._back=m.contains(document.activeElement)?document.activeElement:null;const a=document.createElement('div');a.className='qt-ask';a.setAttribute('role','alertdialog');a.setAttribute('aria-label','Leave without creating the job?');
  a.innerHTML='<p><b>Leave without creating the job?</b> What you typed here is not kept.</p><div><button type="button" class="primary" data-qt-stay>Keep typing</button><button type="button" data-qt-leave>Leave</button></div>';
  m.querySelector('.qt-head').after(a);a.querySelector('[data-qt-stay]').focus()}
-document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-qt-open]');if(!b)return;e.preventDefault();qtClose();openById(b.dataset.qtOpen)});   // 1C65
 async function qtOpen(preselectId){
  const m=qtDialog();if(m.hidden)qtFull(true);m.hidden=false;document.body.classList.add('qt-open');
  QT.tab=preselectId?'reuse':'blank';QT.tpl=null;QT.src=null;QT.view=null;QT.eq.clear();QT.sup.clear();QT.q='';QT.fromLibrary=!!preselectId;   // 1C85: no "Reuse a past job" tab (an earlier job of the route can still be reused from the form)
@@ -3416,7 +3415,7 @@ function qbShow(el,j,J){const LP=window.BMJobLorryPick,QB=window.BMQuoteBoard,wr
   if(fresh&&!had.length){const best=uniq(P.W.filter(w=>!w.off&&!qsNotNow(w.r))).sort((a,b)=>a.off-b.off||(a.gap||[]).length-(b.gap||[]).length||(a.e.total||1e12)-(b.e.total||1e12)).slice(0,LP.MAX).map(w=>w.r.id);LP.setWhole(own?best:[],was);P=LP.preview(ids)}
   st.load=P.load;st.ids=P.W.map(w=>w.r.id);st.on=true;const no=pjqNo({project:j.project}),near=new Map(L.map(x=>[x.r.id,x.k&&x.k!=='trip'&&x.k!=='project'&&x.say||''])),C=window.BMQuoteCalc;
   el.hidden=false;el.classList.add('is-lb');el.innerHTML=QB.html(P,{esc,money:MONEY,on:id=>LP.taken(id),mv:mvNow(LP.rowsBy()),max:LP.MAX,title:own&&QS.old?`Quotations of ${QS.old}${no?', for '+no:''}`:own?`Quotations for ${no}`:`Quotations ${pjqTo(j,J.same)}`,ended:qsEnded,note:endedNote(P.W.every(w=>qsNotNow(w.r)),P.W.filter(w=>qsEnded(w.r)&&LP.taken(w.r.id)).map(w=>w.r)),sub:own||!no?'':`None of them is for ${no} itself.`,bars:P.bars+(P.measured?'<p class="lqp-warn">Type the CBM and the weight above: these prices are by the CBM or the weight.</p>':''),by:LP.rowsBy(),open:st.open,load:P.load,what:P.load&&P.load!=='OTHER'&&C?(P.many&&P.many.what==='conts'&&!P.load.includes('+')?`${P.many.n} x ${C.loadName(P.load)}`:[C.loadName(P.load,true),P.words].filter(Boolean).join(', ')):P.words,doc:lbDoc,when:lbWhen,say:r=>[j.project&&window.BMProject&&BMProject.same(r.project,j.project)?'':pjqNo(r)?`quoted for ${pjqNo(r)}`:'',near.get(r.id)].filter(Boolean).join(', ')})
-   +`<div class="lb-f">${st.ids.length>1?`<button type="button" class="lb-a" data-qb-all="${st.ids.some(i=>LP.taken(i))?0:1}">${st.ids.some(i=>LP.taken(i))?'Untick all':'Tick all'}</button>`:''}${others.length?`<button type="button" class="lb-a" data-qb-wide>${st.more?'Hide the other suppliers':`Show ${others.length} more supplier${others.length===1?'':'s'} to the same place`}</button>`:''}<button type="button" class="lb-a" data-qb-other aria-expanded="${!!st.other}">${st.other?'Hide the usual fees':'Add the usual fees of another job'}</button></div>`;
+   +`<div class="lb-f">${st.ids.length>1?`<button type="button" class="lb-a" data-qb-all="${st.ids.some(i=>LP.taken(i))?0:1}">${st.ids.some(i=>LP.taken(i))?'Untick all':'Tick all'}</button>`:''}${others.length?`<button type="button" class="lb-a" data-qb-wide>${st.more?'Hide the other suppliers':`Show ${others.length} more supplier${others.length===1?'':'s'} to the same place`}</button>`:''}<button type="button" class="lb-a" data-qb-other aria-expanded="${!!st.other}">${st.other?'Hide the usual fees':'Add the usual fees'}</button></div>`;
   LP.only(st.ids);wrap?.classList.add('lb-on');wrap?.classList.toggle('lb-other',!!st.other);return true}finally{st.busy=false}}
 function qbTick(e){const c=e.target.closest('[data-qb-on]');if(!c||!QS.qb)return;const LP=window.BMJobLorryPick,id=c.dataset.qbOn,n=QS.qb.ids.filter(i=>LP.taken(i)).length;if(c.checked&&n>=LP.MAX&&!QS.qb.ids.some(i=>i!==id&&LP.taken(i)&&LP.normSup((LP.records().find(r=>r.id===i)||{}).supplier)===LP.normSup((LP.records().find(r=>r.id===id)||{}).supplier))){c.checked=false;return toast(`A job compares up to ${LP.MAX} suppliers. Untick one of them first.`)}
  const rec=LP.records().find(r=>r.id===id),same=c.checked&&rec?QS.qb.ids.filter(i=>i!==id&&LP.taken(i)&&LP.normSup((LP.records().find(r=>r.id===i)||{}).supplier)===LP.normSup(rec.supplier)):[];if(same.length)toast(`${rec.supplier}: ${rec.recordNo} is used now, not ${same.map(i=>(LP.records().find(r=>r.id===i)||{}).recordNo).join(', ')}`);
@@ -3440,45 +3439,43 @@ function lbClick(e){const st=QS.lb,b=e.target.closest('button,input');if(!st||!b
  qsShowQ&&qsShowQ();qsFootText();document.querySelector('#qtBQuotes '+at)?.focus({preventScroll:true});return true}
 
 /* 1D47 (asked) · the project number typed: from where to where, for whom, the term and the cargo come in by themselves, for an export, an import and a local job. From its
-   quotations (the trip most suppliers quote), else from its last job. What was typed by hand stays; another number, and what was filled in for the first one goes */
+   quotations (the trip most suppliers quote); 1D63 (asked): never from a job. What was typed by hand stays; another number, and what was filled in for the first one goes */
 const FILL_IDS={qtBOrigin:'origin',qtBDestination:'destination',qtBCustomer:'',qtBSite:'site',qtBTerm:'term',qtBCbm:'CBM',qtBWeight:'weight'};
 const fillHome=id=>QS.dir==='Import'?(id==='qtBDestination'?HOME_PLACE:''):(id==='qtBOrigin'?HOME_PLACE:'');
 function qsUnfill(){for(const [id,v] of Object.entries(QS.auto||{})){const i=$('#'+id);if(i&&i.value.trim()===v){i.value=fillHome(id);if(id in QS.typed)QS.typed[id]=i.value}}QS.auto={};QS.fill=null}
 function qsFacts(v){const LP=window.BMJobLorryPick,C=window.BMQuoteCalc,F=window.BMQuoteFind,dirOf=LP.jobWay,local=QS.dir==='Local'&&!!LP.projectTrips,all=(local?LP.projectTrips(v):LP.projectRecs(v)).filter(x=>x.r.origin||x.r.destination),fit=all.filter(x=>!dirOf(x.r)||dirOf(x.r)===QS.dir),L0=fit,live=L0.filter(x=>x.st==='valid'),L=live.length&&!local?live:L0,ok=new Set(live.map(x=>x.r));   // 1D58: a Local job has all its routes to choose from
- const jobs=items.filter(x=>window.BMProject?BMProject.same(x.project,v):String(x.project||'').trim().toUpperCase()===v.toUpperCase()).filter(x=>(x.direction||'')===QS.dir||QS.dir!=='Import'&&x.direction!=='Import').sort((a,b)=>((b.direction===QS.dir)-(a.direction===QS.dir))||String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')));
  const n=g=>new Set(g.filter(r=>ok.has(r)).map(r=>LP.normSup(r.supplier))).size*100+new Set(g.map(r=>LP.normSup(r.supplier))).size,G=L.length?(C&&C.tripGroups?C.tripGroups(L.map(x=>x.r)):[L.map(x=>x.r)]).map(g=>g.some(r=>ok.has(r))?g.filter(r=>ok.has(r)):g).sort((a,b)=>n(b)-n(a)):[],trips=G.map(g=>{const best=C&&C.fullest?C.fullest(g):g[0],home=g.find(r=>F&&F.ours(r.origin)&&(!local||!C||!C.yard||C.yard(r.origin)));return {g,origin:QS.dir!=='Import'&&home?HOME_PLACE:best.origin||'',destination:QS.dir==='Import'&&F&&F.ours(best.destination)?HOME_PLACE:best.destination||''}});
- return {trips,jobs,L}}
+ return {trips,L}}
 function qsFill(to){const LP=window.BMJobLorryPick,pin=$('#qtBProject');if(!pin||!LP||!LP.projectRecs||LP.age()===0)return false;const v=pin.value.trim(),key=v.length>=3?(window.BMProject?BMProject.key(v):qsNorm(v)):'';QS.auto=QS.auto||{};
  if(QS.old&&QS.oldFor!==key){QS.old='';QS.oldAsk=false}const no=QS.old||v,want=[key,QS.dir,QS.old||''].join('|');if(QS.fill&&QS.fill.k===want&&to===undefined)return false;if(!key){if(QS.fill||Object.keys(QS.auto).length){qsUnfill();fillSay();return true}return false}
  // 1D49: its quotations say what kind of job it is: PB0958 has lorry prices only, so it is a Local job. A kind clicked by hand after the number stays
- const other=qsOtherWay(no);if(other&&QS.dirHand!==key){QS.moved={no,to:other.way,what:other.quotes?'quotations':other.n===1?'a job':'jobs'};qsGoDir(other.way);const i=$('#qtBProject');if(i){i._quiet=true;i.focus({preventScroll:true});i.setSelectionRange(i.value.length,i.value.length)}return false}
- const X=other&&!other.job?{trips:[],jobs:[],L:[]}:qsFacts(no);if(!X.trips.length&&!X.jobs.length){const was=Object.keys(QS.auto).length;if(was)qsUnfill();QS.fill={k:want,none:v,other,got:[],trips:[],from:[]};fillSay();return !!was}
- qsUnfill();const t=X.trips[to||0],g=t?t.g:[],job=X.jobs[0]||null,C=window.BMQuoteCalc,one=L=>{const s=[...new Set(L.filter(Boolean).map(String))];return s.length===1?s[0]:''},who=L=>{const s=L.map(x=>String(x||'').trim()).filter(Boolean).sort((a,b)=>b.length-a.length),k=s.map(LP.normSup);return s.length&&k.every(x=>k[0].startsWith(x)||x.startsWith(k[0]))?s[0]:''},cg=g.map(r=>C?C.cargoOf(r):r.cargo||{}),got=[],put=(id,x,say)=>{const i=$('#'+id);x=String(x||'').trim();if(!i||!x)return;const cur=i.value.trim();if(cur&&cur!==fillHome(id))return;if(cur===x)return;i.value=x;if(id!=='qtBOrigin'&&id!=='qtBDestination')QS.typed[id]=x;QS.auto[id]=x;got.push(say)};
- const party={Import:'shipper',Local:'receiver'}[QS.dir]||'customer';put('qtBOrigin',t?t.origin:job&&job.origin,'origin');put('qtBDestination',t?t.destination:job&&job.destination,'destination');
- if(QS.old);else if(QS.dir==='Import')put('qtBCustomer',job&&job.direction==='Import'&&job.customer,party);else put('qtBCustomer',job&&job.customer||who(g.map(r=>r.consignee)),party);
- if(!QS.old)put('qtBSite',job&&job.site,'site');put('qtBTerm',one(g.map(r=>r.term)),'term');put('qtBCbm',one(cg.map(c=>c.cbm)),'CBM');put('qtBWeight',one(cg.map(c=>c.kg)),'weight');
- QS.fill={k:want,at:to||0,other,also:alsoWay(no),got,from:t?g.slice(0,3).map(r=>r.recordNo).filter(Boolean):[job.quotationNumber],trips:X.trips.map(x=>`${x.origin} \u2192 ${x.destination}`),ways:X.trips.map(x=>({origin:x.origin,destination:x.destination,ids:x.g.map(r=>r.id)}))};fillSay();return true}
+ const other=qsOtherWay(no);if(other&&QS.dirHand!==key){QS.moved={no,to:other.way};qsGoDir(other.way);const i=$('#qtBProject');if(i){i._quiet=true;i.focus({preventScroll:true});i.setSelectionRange(i.value.length,i.value.length)}return false}
+ const X=other?{trips:[],L:[]}:qsFacts(no);if(!X.trips.length){const was=Object.keys(QS.auto).length;if(was)qsUnfill();QS.fill={k:want,none:v,other,got:[],trips:[],from:[]};fillSay();return !!was}
+ qsUnfill();const t=X.trips[to||0],g=t.g,C=window.BMQuoteCalc,one=L=>{const s=[...new Set(L.filter(Boolean).map(String))];return s.length===1?s[0]:''},who=L=>{const s=L.map(x=>String(x||'').trim()).filter(Boolean).sort((a,b)=>b.length-a.length),k=s.map(LP.normSup);return s.length&&k.every(x=>k[0].startsWith(x)||x.startsWith(k[0]))?s[0]:''},cg=g.map(r=>C?C.cargoOf(r):r.cargo||{}),got=[],put=(id,x,say)=>{const i=$('#'+id);x=String(x||'').trim();if(!i||!x)return;const cur=i.value.trim();if(cur&&cur!==fillHome(id))return;if(cur===x)return;i.value=x;if(id!=='qtBOrigin'&&id!=='qtBDestination')QS.typed[id]=x;QS.auto[id]=x;got.push(say)};
+ put('qtBOrigin',t.origin,'origin');put('qtBDestination',t.destination,'destination');
+ if(!QS.old&&QS.dir!=='Import')put('qtBCustomer',who(g.map(r=>r.consignee)),QS.dir==='Local'?'receiver':'customer');put('qtBTerm',one(g.map(r=>r.term)),'term');put('qtBCbm',one(cg.map(c=>c.cbm)),'CBM');put('qtBWeight',one(cg.map(c=>c.kg)),'weight');
+ QS.fill={k:want,at:to||0,other,also:alsoWay(no),got,from:g.slice(0,3).map(r=>r.recordNo).filter(Boolean),trips:X.trips.map(x=>`${x.origin} \u2192 ${x.destination}`),ways:X.trips.map(x=>({origin:x.origin,destination:x.destination,ids:x.g.map(r=>r.id)}))};fillSay();return true}
 function fillSay(){viaDraw();let el=$('#qtBFill');if(!el){el=document.createElement('p');el.id='qtBFill';el.className='qt-fill';el.setAttribute('role','status');$('.qs-project')?.after(el);el.addEventListener('click',e=>{const d=e.target.closest('button')?.dataset;if(!d)return;if(d.fillTo!==undefined){qsFill(Number(d.fillTo));fillGo()}else if(d.fillWay){QS.moved=null;qsGoDir(d.fillWay)}else if(d.fillOld!==undefined){QS.oldAsk=d.fillOld==='1';if(!QS.oldAsk&&QS.old){oldGo('');return}fillSay();if(QS.oldAsk)$('#qtBOld')?.focus()}})}
  const f=QS.fill,no=v=>esc(window.BMProject?BMProject.shown(v):v),me=no($('#qtBProject')?.value||''),ask=!!f&&(!QS.old&&(f.none&&!f.other||QS.oldAsk)),k=JSON.stringify([f&&{...f},QS.old,QS.oldAsk,QS.moved,QS.dir]);if(el.dataset.k===k)return;el.dataset.k=k;el.hidden=!f;if(!f){el.innerHTML='';return}
  const and=L=>L.length<2?L.join(''):L.slice(0,-1).join(', ')+' and '+L[L.length-1],a=w=>(w==='Local'?'a ':'an ')+w,out=[];
- if(f.other)out.push(`<span class="to">${no(QS.old||$('#qtBProject')?.value||'')} has ${f.other.quotes?f.other.n===1?'a quotation':f.other.n+' quotations':f.other.n===1?'a job':f.other.n+' jobs'} for ${a(f.other.way)} job, not for ${a(QS.dir)} one. <button type="button" data-fill-way="${f.other.way}">Make it ${a(f.other.way)} job</button></span>`);
- else if(QS.moved&&QS.moved.to===QS.dir)out.push(`<span>${no(QS.moved.no)} has ${QS.moved.what==='a job'?a(QS.dir)+' job':QS.dir+' '+QS.moved.what}, so ${QS.dir} is chosen. Another kind of job? Click it above.</span>`);
+ if(f.other)out.push(`<span class="to">${no(QS.old||$('#qtBProject')?.value||'')} has ${f.other.n===1?'a quotation':f.other.n+' quotations'} for ${a(f.other.way)} job, not for ${a(QS.dir)} one. <button type="button" data-fill-way="${f.other.way}">Make it ${a(f.other.way)} job</button></span>`);
+ else if(QS.moved&&QS.moved.to===QS.dir)out.push(`<span>${no(QS.moved.no)} has ${QS.dir} quotations, so ${QS.dir} is chosen. Another kind of job? Click it above.</span>`);
  if(QS.old)out.push(`<span class="to">The prices of <b>${no(QS.old)}</b> are used for <b>${me}</b>. <button type="button" data-fill-old="0">Do not use them</button></span>`);
  if(f.got.length&&!QS.old)out.push(`<span>Filled in from ${esc(and(f.from))}: ${esc(and(f.got))}. Change any of them.</span>`);
  if(f.also&&!f.other)out.push(`<span class="to">${no(QS.old||me)} also has ${f.also.n===1?'a quotation':f.also.n+' quotations'} for ${a(f.also.way)} job. <button type="button" data-fill-way="${f.also.way}">Make it ${a(f.also.way)} job</button></span>`);
  if(f.trips.length>1&&!(QS.dir==='Local'&&window.BMJobStops))out.push(`<span class="to">${no(QS.old||me)} has ${f.trips.length} routes. Which one is this job? ${f.trips.slice(0,6).map((x,i)=>`<button type="button" data-fill-to="${i}" aria-pressed="${i===f.at}">${esc(x)}</button>`).join('')}</span>`);
  if(ask)out.push(`<label class="old"><b>${f.none?`${me} has no ${QS.dir} quotation yet.`:'Use the quotations of another project.'}</b> <span>Which old project goes the same way?</span><input id="qtBOld" placeholder="Old project no., e.g. PB0958" autocomplete="off"><small id="qtBOldSay" role="status"></small></label>`);
  else if(!QS.old&&!f.other)out.push('<button type="button" class="plain" data-fill-old="1">Use the quotations of another project</button>');
- el.innerHTML=out.join(' ');const i=$('#qtBOld');if(!i)return;window.BMProject&&BMProject.attach(i,{say:false,list:L=>L.filter(x=>x.quotes&&!BMProject.same(x.no,$('#qtBProject')?.value))});
+ el.innerHTML=out.join(' ');const i=$('#qtBOld');if(!i)return;window.BMProject&&BMProject.attach(i,{say:false,quotes:true,list:L=>L.filter(x=>!BMProject.same(x.no,$('#qtBProject')?.value))});
  let t=0;const go=last=>{const v=i.value.trim(),LP=window.BMJobLorryPick;if(!i.isConnected||v.length<3)return;if(LP.projectRecs(v).length)return oldGo(v);const s=$('#qtBOldSay');if(s)s.textContent=last?`${window.BMProject?BMProject.shown(v):v} has no quotation in Quote Data.`:''};
  i.addEventListener('input',()=>{clearTimeout(t);t=setTimeout(go,450)});i.addEventListener('change',()=>{clearTimeout(t);t=setTimeout(()=>go(true),200)});i.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();clearTimeout(t);t=setTimeout(()=>go(true),200)}})}
 /** 1D49 (asked) · a new project number that goes the way of an old one: the old number is typed, and its places and its prices are there */
 function oldGo(v){const pin=$('#qtBProject'),LP=window.BMJobLorryPick;if(!pin)return;const P=window.BMProject;QS.old=v?P?P.shown(v):v:'';QS.oldFor=P?P.key(pin.value):qsNorm(pin.value);QS.oldAsk=false;QS.moved=null;if(QS.old&&QS.dirHand===QS.oldFor)QS.dirHand='';
  const drop=[...(QS.qb&&QS.qb.ids||[])];if(drop.length)LP.setWhole([],drop);QS.qb=null;QS.lb=null;if(qsFill())fillGo();else qsShowQ&&qsShowQ()}
 /** 1D49 · a project with no quotation and no job of the kind chosen, but with some of another kind: {way, n} */
-function qsOtherWay(v){const LP=window.BMJobLorryPick,all=LP.projectRecs(v).filter(x=>x.st!=='future'),way=x=>LP.jobWay(x.r),jobs=items.filter(x=>window.BMProject?BMProject.same(x.project,v):qsNorm(x.project)===qsNorm(v));if(all.some(x=>!way(x)||way(x)===QS.dir))return null;
- const live=all.filter(x=>x.st==='valid'),kinds=(live.length?live:all).map(way),L=kinds.length?kinds:jobs.some(x=>x.direction===QS.dir||!x.direction)?[]:jobs.map(x=>x.direction);if(!L.length)return null;
- const n=new Map();for(const w of L)n.set(w,(n.get(w)||0)+1);const [w,c]=[...n].sort((a,b)=>b[1]-a[1])[0];return {way:w,n:c,quotes:kinds.length,job:jobs.some(x=>x.direction===QS.dir)}}
+function qsOtherWay(v){const LP=window.BMJobLorryPick,all=LP.projectRecs(v).filter(x=>x.st!=='future'),way=x=>LP.jobWay(x.r);if(all.some(x=>!way(x)||way(x)===QS.dir))return null;
+ const live=all.filter(x=>x.st==='valid'),kinds=(live.length?live:all).map(way),L=kinds;if(!L.length)return null;
+ const n=new Map();for(const w of L)n.set(w,(n.get(w)||0)+1);const [w,c]=[...n].sort((a,b)=>b[1]-a[1])[0];return {way:w,n:c}}
 /** another kind of job: Boilermech changes sides, what was typed stays */
 function qsGoDir(dir){if(QS.dir===dir)return;qsUnfill();QS.dir=dir;const o=$('#qtBOrigin'),d=$('#qtBDestination');if(o&&d&&(dir==='Import'?o:d).value.trim()===HOME_PLACE&&(dir!=='Local'||!o.value.trim())){const v=o.value;o.value=d.value;d.value=v}qtRenderBlank()}
 /** 1D61: a project with quotations of this kind, and some of another kind: {way, n} */
@@ -3494,7 +3491,7 @@ window.addEventListener('storage',e=>{if(e.key==='bm.qr.changed')qrAgain()});
 {const back=()=>{if(document.visibilityState!=='hidden'&&(window.BMJobLorryPick?.age?.()||0)>8000)qrAgain()};window.addEventListener('focus',back);document.addEventListener('visibilitychange',back);
  if(window.IntersectionObserver)new IntersectionObserver(L=>{if(L.some(x=>x.isIntersecting))back()}).observe(document.documentElement)}
 /** the lists under it look again */
-let qsShowRoute=null,qsLpShow=null;
+let qsLpShow=null;
 /* 1D58 (asked) · the routes of the project and the stops on the way are one list (job_stops.js): the route of the job is ticked; another route ticked beside it is a stop, a
    pick-up or a drop-off. The worksheet gets the row for it */
 let viaRedraw=null,viaCfg=null;
@@ -3507,7 +3504,7 @@ function viaStart(){const box=$('#qsVia');viaRedraw=null;viaCfg=null;if(!box||!w
   ticked:(w,on)=>{const st=QS.lb,B=sideBoard(w.ids);if(!st)return;if(!on){for(const k of [...st.lorries.keys()])if(k.startsWith(w.id+'|'))st.lorries.delete(k);st.rt='';return}if(!B||!B.rows.length)return;st.rt=w.id;if(B.rows.length===1)st.lorries.set(w.id+'|'+B.rows[0].k,1)},
   main:i=>{if(QS.lb)QS.lb.rt='';qsFill(i);fillGo()},wire:i=>wireStop(i,()=>({...pjqJob(),via:QS.via})),get:()=>QS.via,set:(L,done)=>{QS.via=L;clearTimeout(qsShowQ&&qsShowQ._v);if(qsShowQ)qsShowQ._v=setTimeout(()=>qsShowQ&&qsShowQ(),done?0:350)}};
  viaCfg=cfg;viaRedraw=BMJobStops.edit(box,cfg)}
-function fillGo(){qsShowRoute&&qsShowRoute();qsShowQ&&qsShowQ();qsLpShow&&qsLpShow()}
+function fillGo(){qsShowQ&&qsShowQ();qsLpShow&&qsLpShow()}
 function qsFirst(){const i=$('#qtBProject');if(i){i._quiet=true;i.focus({preventScroll:true})}}
 function qsQuotesOn(){if(window.BMJobLorryPick)return true;   // 1D14: "Find a quote" is always at hand
  const o=($('#qtBOrigin')?.value??'Boilermech, Subang').trim(),d=($('#qtBDestination')?.value||'').trim();
@@ -3528,22 +3525,17 @@ function qsScenario(){return (QS.data?.scenarios||[]).find(x=>x.key===QS.key)||n
 const qsUsual=(sc,f)=>sc.key==='local'?!!f.on:f.share>=45||sc.count<=2;
 function qsPick(key){
  QS.key=key;const sc=qsScenario();QS.fees=new Set();QS.lorryOff=new Set();   // 1C87: the equipment lines typed stay when another scenario is picked
- // 1C83: the suppliers ticked in the lorry quotes and those typed stay; the scenario's usual ones are added after them
- const keepSups=QS.sups.filter(n=>!(qsScenario.last?.suppliers||[]).slice(0,3).some(x=>qsNorm(x.name)===qsNorm(n)));QS.sups=[];
+ // the suppliers ticked in the quotations and those typed stay; 1D63: no supplier of past jobs is added to them
  if(sc){sc.sections.forEach((sec,si)=>sec.fees.forEach((f,fi)=>{if(qsUsual(sc,f)&&!QX_SVC.test(f.name))QS.fees.add(si+':'+fi);}));
-  qsAddSuppliers([...keepSups,...(key==='local'?[]:sc.suppliers.slice(0,3)).map(x=>x.name)].slice(0,MAX_SUPPLIERS));
   if(sc.key==='lcl'&&!QS.eqRows.some(r=>/^LCL$/i.test(String(r.type).trim()))){QS.eqRows.push({qty:'1',type:'LCL',sup:''});qsEqSync()}}
- else qsAddSuppliers(keepSups);
- qsScenario.last=sc;
  qtRenderBlank();
 }
 /* 1C83 · fumigation and insurance come from their own suppliers, not from the forwarders compared in the job: they are
    kept out of the comparison (doc.services) and added on top in the grand total */
 const QX_SVC=/fumigat|insuran/i;
 const qxSvcKind=n=>/fumigat/i.test(n)?'Fumigation':/insuran/i.test(n)?'Insurance':'Other service';
-/** the suppliers known to the dialog (past jobs, the scenario, the lorry quotes), for the suggestions while typing */
+/** the suppliers of Quote Data, for the suggestions while typing (1D63: not those of the jobs) */
 function qsKnownSuppliers(){const out=new Map();const add=n=>{const v=String(n||'').trim();if(v&&!out.has(v.toUpperCase()))out.set(v.toUpperCase(),v)};
- for(const x of QT.index?.suppliers||[])add(x.label);for(const sc of QS.data?.scenarios||[])for(const x of sc.suppliers||[])add(x.name);
  try{for(const r of window.BMJobLorryPick?BMJobLorryPick.rows():[])add(r.name)}catch(_){}
  try{for(const n of window.BMJobLorryPick&&BMJobLorryPick.allSuppliers?BMJobLorryPick.allSuppliers():[])add(n)}catch(_){}   // 1C87: every supplier of Lorry Quotes and Quote records
  return [...out.values()].sort((a,b)=>a.localeCompare(b))}
@@ -3553,19 +3545,16 @@ function qsKnownFees(){const out=new Map();for(const sc of QS.data?.scenarios||[
 /** several names typed or pasted at once ("CLS, CNC; FM Global") */
 const qsSplit=v=>String(v||'').split(/[,;\n\t]+/).map(x=>x.trim()).filter(Boolean);
 function qsAddSuppliers(list){let full=false;for(const v of list){if(QS.sups.some(x=>qsNorm(x)===qsNorm(v)))continue;if(QS.sups.length>=MAX_SUPPLIERS){full=true;break}QS.sups.push(v)}if(full)toast(`Up to ${MAX_SUPPLIERS} suppliers`)}
-/* 1C87: every known supplier is listed to tap (past jobs, the scenario, Lorry Quotes, Quote records) — the chosen ones
-   first, then the scenario's usual ones, then the rest A–Z; typing above narrows the list */
+/* 1C87: every known supplier is listed to tap (1D63: those of Quote Data) — the chosen ones first, then the rest A–Z; typing above narrows the list */
 const qsSupHead=()=>`${QS.sups.length} of ${MAX_SUPPLIERS} chosen · tap a name to compare it, or type a new one`;
 function qsSupChips(sc){
- const lorry=new Set((QS.lpSups||[]).map(qsNorm));const counts=new Map((QT.index?.suppliers||[]).map(x=>[qsNorm(x.label),x.count]));
- const usual=new Map((sc?.suppliers||[]).map(x=>[qsNorm(x.name),x.count]));
+ const lorry=new Set((QS.lpSups||[]).map(qsNorm));
  const seen=new Set(),list=[];const add=(n,grp)=>{const k=qsNorm(n);if(!k||seen.has(k))return;seen.add(k);list.push({n:String(n).trim(),k,grp})};
- QS.sups.forEach(n=>add(n,0));(sc?.suppliers||[]).forEach(x=>add(x.name,1));qsKnownSuppliers().forEach(n=>add(n,2));
+ QS.sups.forEach(n=>add(n,0));qsKnownSuppliers().forEach(n=>add(n,2));
  const f=qsNorm(QS.supFind||'');const shown=list.filter(x=>x.grp===0||!f||x.k.includes(f));
  const more=f&&!list.some(x=>x.k===f)?`<span class="qt-muted qs-sup-new">“${esc(String(QS.supFind).trim())}” is new — press Enter to add it.</span>`:'';
- if(!list.length)return '<span class="qt-muted">No supplier known yet — type the names above.</span>';
- return shown.map(x=>{const on=x.grp===0;const c=usual.has(x.k)?usual.get(x.k):counts.get(x.k);
-  const tag=lorry.has(x.k)?'<small title="From the quotes of the route">quote</small>':c?`<small title="${usual.has(x.k)?(sc?.key==='local'?'Lorry trips and jobs':'Past jobs of this kind'):'Past jobs'} with this supplier">${c}</small>`:'';
+ if(!list.length)return '<span class="qt-muted">No supplier in Quote Data yet. Type the names above.</span>';
+ return shown.map(x=>{const on=x.grp===0,tag=lorry.has(x.k)?'<small title="From the quotes of the route">quote</small>':'';
   return `<button type="button" class="qt-chip${on?' on':''}" data-qs-sup="${esc(x.n)}" aria-pressed="${on}" title="${on?'Chosen — click to leave out':'Click to compare'}">${on?'<i aria-hidden="true">✓</i>':''}${esc(x.n)}${tag}</button>`}).join('')+more}
 /** 1C87 · the equipment lines (step 4) */
 const QS_EQ_TYPES=['20GP','40GP','40HC','20GP DG','40HC DG','20FR','40FR','20OT','40OT','20RF','40RF','LCL'];
@@ -3607,14 +3596,14 @@ function placeName(v){v=String(v||'').trim();const low=v.toLowerCase(),short={jb
  // 1D21: a place typed in small letters is kept as it is written on the job and its print ("port klang" → Port Klang)
  const S=window.BMSmartSearch,big=v===low&&v.length>4&&/^[a-z][a-z .,'()\/-]*$/.test(v)?v.replace(/(^|[\s,(\/-])([a-z])/g,(m,a,b)=>a+b.toUpperCase()):v;
  if(!S||!S.countriesOf||v.length>4)return big;const c=S.countriesOf(v,true).filter(x=>x.codes.includes(low)||x.box.includes(low));return c.length===1?c[0].name:v}
-function placesUsed(){const m=new Map();const add=(p,k)=>{p=String(p||'').trim();if(!p)return;const id=p.toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim(),x=m.get(id)||{name:p,jobs:0,quotes:0};x[k]++;m.set(id,x)};
- for(const x of items){add(x.origin,'jobs');add(x.destination,'jobs')}
- try{for(const p of window.BMJobLorryPick&&BMJobLorryPick.places?BMJobLorryPick.places():[]){for(let i=0;i<p.o+p.d;i++)add(p.name,'quotes')}}catch(_){}
+/* 1D63 (asked) · what Start a job offers under its fields comes from Quote Data only, no job in it: the project numbers, the places, the customers, the items and the suppliers */
+function placesUsed(side){const m=new Map();const add=(p,n)=>{p=String(p||'').trim();if(!p)return;const id=p.toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim(),x=m.get(id)||{name:p,quotes:0};x.quotes+=n;m.set(id,x)};
+ try{for(const p of window.BMJobLorryPick&&BMJobLorryPick.places?BMJobLorryPick.places():[])add(p.name,side?p[side]:p.o+p.d)}catch(_){}
  return [...m.values()]}
 const PLACE_MEM=new Map();
-function placeChoices(text){const S=window.BMSmartSearch,q=text.trim();const said=x=>[x.quotes?`${x.quotes} quote${x.quotes===1?'':'s'}`:'',x.jobs?`${x.jobs} job${x.jobs===1?'':'s'}`:''].filter(Boolean).join(' · ');
- const used=placesUsed();if(!q)return used.sort((a,b)=>b.jobs+b.quotes-a.jobs-a.quotes).slice(0,6).map(x=>({v:x.name,tag:said(x)}));
- const out=used.map(x=>({v:x.name,tag:said(x),fit:S&&S.placeMatch(x.name,q,{box:true})?72:0,w:Math.min(6,x.jobs+x.quotes)}));
+function placeChoices(text,side){const S=window.BMSmartSearch,q=text.trim();const said=x=>`${x.quotes} quote${x.quotes===1?'':'s'}`;
+ if(!q)return placesUsed(side).filter(x=>x.quotes).sort((a,b)=>b.quotes-a.quotes).slice(0,6).map(x=>({v:x.name,tag:said(x)}));
+ const used=placesUsed(),out=used.map(x=>({v:x.name,tag:said(x),fit:S&&S.placeMatch(x.name,q,{box:true})?72:0,w:Math.min(6,x.quotes)}));
  const cs=S&&S.countriesOf?S.countriesOf(q,true):[];for(const c of cs.slice(0,3))out.push({v:c.name,sub:'Country',fit:86});
  if(q.length>=2&&window.BMPlaces&&BMPlaces.search){const k=q.toLowerCase();if(PLACE_MEM.has(k))for(const p of PLACE_MEM.get(k))out.push({v:p.name,sub:p.area||'',w:-14});
   else{PLACE_MEM.set(k,[]);BMPlaces.search(q,6).then(r=>{PLACE_MEM.set(k,r||[]);if((r||[]).length)BMPick.refresh()}).catch(()=>{})}}
@@ -3624,26 +3613,26 @@ function itemKeep(v){const t=String(v||'').replace(/\s+/g,' ').trim();if(!window
 function itemChoices(text,kind){const q=text.trim();const mine=[...BMPick.mine('items'),...(personalPresets.items||[])];
  const isBox=v=>/^(?:20|40|45)\s*(?:GP|HC|FR|OT|RF)/i.test(v)||/^LCL$/i.test(v);
  let quotes=[];try{quotes=window.BMJobLorryPick&&BMJobLorryPick.items?BMJobLorryPick.items():[]}catch(_){}
- const jobs=(QT.index?.templates||[]).flatMap(t=>t.items||[]);
  const list=kind==='equipment'?[...QS_EQ_TYPES,...(qsScenario()?.equipment||[])]:qsItem().list.map(v=>v.replace(/^1 x /,''));
- const out=[...mine.map(v=>({v,tag:'you typed before',w:9})),...quotes.map(x=>({v:x.label,k:x.words,tag:`${x.n} supplier${x.n===1?'':'s'} quoted${x.here?' · this route':''}`,w:x.here?8:5})),...jobs.map(v=>({v,tag:'earlier job',w:4})),
+ const out=[...mine.map(v=>({v,tag:'you typed before',w:9})),...quotes.map(x=>({v:x.label,k:x.words,tag:`${x.n} supplier${x.n===1?'':'s'} quoted${x.here?' · this route':''}`,w:x.here?8:5})),
   ...(kind==='equipment'?[]:ITEM_WORDS).map(v=>({v,w:2})),...list.map(v=>({v}))];
  // what is shipped in the containers of a job is a container type; anything typed before stays
  const L=out.filter(x=>kind!=='equipment'||isBox(x.v)||x.tag==='you typed before');
  return BMPick.rank(q,q?L:[...L.filter(x=>x.tag==='you typed before').slice(0,4),...L.filter(x=>/this route/.test(x.tag||'')),...L.filter(x=>x.tag!=='you typed before')],8)}
-function partyChoices(text,dir){const m=new Map();for(const x of items){const v=String(x.customer||'').trim();if(!v||jobDir(x)!==dir&&!(dir==='Local'&&jobDir(x)==='Export'))continue;const k=v.toUpperCase(),y=m.get(k)||{v,n:0};y.n++;m.set(k,y)}
- return text.trim()?BMPick.rank(text,[...m.values()].map(x=>({v:x.v,tag:`${x.n} job${x.n===1?'':'s'}`,w:Math.min(5,x.n)})),6):[]}
-function wirePlace(i){if(!i)return;BMPick.attach(i,{items:placeChoices});i.addEventListener('change',()=>{const v=placeName(i.value);if(v!==i.value.trim()){i.value=v;i.dispatchEvent(new Event('input',{bubbles:true}))}})}
-/* 1D55 (asked) · a stop on the way: chosen from a list, or typed. First where lorries stopped before, then the places of this project's quotations, then every place in use */
+function partyChoices(text,dir){const m=new Map(),LP=window.BMJobLorryPick,F=window.BMQuoteFind;if(dir==='Import')return [];   // who sends an import is not on the quotations
+ for(const r of LP&&LP.records?LP.records():[]){const v=String(r.consignee||'').replace(/\s+/g,' ').trim(),way=LP.jobWay?LP.jobWay(r):'';if(!v||way&&way!==dir||F&&F.ours&&F.ours(v))continue;const k=v.toUpperCase(),y=m.get(k)||{v,ids:new Set()};y.ids.add(LP.paperId?LP.paperId(r.id):r.id);m.set(k,y)}
+ const said=x=>`${x.ids.size} quote${x.ids.size===1?'':'s'}`,L=[...m.values()];return text.trim()?BMPick.rank(text,L.map(x=>({v:x.v,tag:said(x),w:Math.min(5,x.ids.size)})),6):L.sort((a,b)=>b.ids.size-a.ids.size).slice(0,6).map(x=>({v:x.v,tag:said(x)}))}
+function wirePlace(i,side){if(!i)return;BMPick.attach(i,{items:t=>placeChoices(t,side)});i.addEventListener('change',()=>{const v=placeName(i.value);if(v!==i.value.trim()){i.value=v;i.dispatchEvent(new Event('input',{bubbles:true}))}})}
+/* 1D55 (asked) · a stop on the way: chosen from a list, or typed. First the places of this project's quotations, then those of the others (1D63: not of the jobs) */
 function wireStop(i,job){if(!i||!window.BMPick||!window.BMJobStops)return;
- BMPick.attach(i,{free:true,items:t=>{const j=job(),q=i._all?'':t,PJ=window.BMProject,all=(window.BMJobLorryPick?.records?.()||[]).filter(r=>r.mode==='Land'&&r.direction!=='Export'&&r.direction!=='Import'),recs=all.filter(r=>j.project&&(PJ?PJ.same(r.project,j.project):r.project===j.project)),before=[...items].filter(x=>(x.stops||[]).length).flatMap(x=>x.stops);
-  const own=[j.origin,j.destination,...(j.via||[]).filter((x,n)=>n!==Number(i.dataset.via)).map(x=>x.place)],L=BMJobStops.choices([[before,'used before'],[recs.flatMap(r=>[r.origin,r.destination]),j.project?'in the quotations of '+String(j.project).toUpperCase():''],[[...items.filter(x=>jobDir(x)==='Local'),...all].flatMap(r=>[r.destination,r.origin]),'']],own,q,q?6:12);
+ BMPick.attach(i,{free:true,items:t=>{const j=job(),q=i._all?'':t,PJ=window.BMProject,all=(window.BMJobLorryPick?.records?.()||[]).filter(r=>r.mode==='Land'&&r.direction!=='Export'&&r.direction!=='Import'),recs=all.filter(r=>j.project&&(PJ?PJ.same(r.project,j.project):r.project===j.project));
+  const own=[j.origin,j.destination,...(j.via||[]).filter((x,n)=>n!==Number(i.dataset.via)).map(x=>x.place)],L=BMJobStops.choices([[recs.flatMap(r=>[r.origin,r.destination]),j.project?'in the quotations of '+String(j.project).toUpperCase():''],[all.flatMap(r=>[r.destination,r.origin]),'']],own,q,q?6:12);
   if(!q)return L;const had=new Set(L.map(x=>x.v.toUpperCase()));return [...L,...placeChoices(q).filter(x=>x.sub!=='Country'&&!had.has(String(x.v).toUpperCase()))].slice(0,10)}});
  i.addEventListener('blur',()=>{i._all=false});i.addEventListener('change',()=>{const v=placeName(i.value);if(v!==i.value.trim()){i.value=v;i.dispatchEvent(new Event('input',{bubbles:true}))}})}
-function qsSuggest(){if(!window.BMPick)return;wirePlace($('#qtBOrigin'));wirePlace($('#qtBDestination'));BMPick.attach($('#qtBCustomer'),{items:t=>partyChoices(t,QS.dir)});
+function qsSuggest(){if(!window.BMPick)return;wirePlace($('#qtBOrigin'),'o');wirePlace($('#qtBDestination'),'d');BMPick.attach($('#qtBCustomer'),{items:t=>partyChoices(t,QS.dir)});
  $$('#qsLorryRows [data-qs-lf="type"]').forEach(i=>BMPick.attach(i,{items:t=>itemChoices(t,'item')}));qsEqSuggest()}
 function qsEqSuggest(){if(window.BMPick)$$('#qsEqRows [data-qs-eqf="type"]').forEach(i=>BMPick.attach(i,{items:t=>itemChoices(t,'equipment')}))}
-function qtSuggest(){if(!window.BMPick)return;window.BMProject&&BMProject.attach($('#qtProject'));wirePlace($('#qtOrigin'));wirePlace($('#qtDestination'));BMPick.attach($('#qtCustomer'),{items:t=>partyChoices(t,jobDir(QT.tpl?.meta))})}
+function qtSuggest(){if(!window.BMPick)return;window.BMProject&&BMProject.attach($('#qtProject'),{quotes:true});wirePlace($('#qtOrigin'),'o');wirePlace($('#qtDestination'),'d');BMPick.attach($('#qtCustomer'),{items:t=>partyChoices(t,jobDir(QT.tpl?.meta))})}
 /* 1D17 · the lorries hired most for a local trip */
 const QS_LORRIES=['20T 40ft','10T 24ft','5T 17ft','3T 14ft','40ft low loader','40ft flatbed trailer','10T lorry crane (HIAB)'];
 const qsTickedText=(sc,n)=>`${n} of ${sc.sections.reduce((a,x)=>a+x.fees.length,0)} ticked`+(sc.sections.some(s=>s.fees.some(f=>f.share!=null))?' · % = how often it appears':'');
@@ -3659,7 +3648,7 @@ function qtRenderBlank(){
  const scrollTop=body.scrollTop;
  const scs=QS.data.scenarios||[];const sc=qsScenario();
  const cards=[`<button type="button" class="qt-scn${!QS.key?' on':''}" aria-pressed="${!QS.key}" data-qs-pick=""><strong>Empty worksheet</strong><small>Type your own suppliers and fees below</small></button>`,
-  ...scs.filter(x=>x.key!=='local').map(x=>`<button type="button" class="qt-scn${QS.key===x.key?' on':''}" aria-pressed="${QS.key===x.key}" data-qs-pick="${esc(x.key)}"><strong>${esc(x.label)}</strong><small>${esc(x.hint)}</small><em>${x.count} past job${x.count===1?'':'s'}</em></button>`)].join('');
+  ...scs.filter(x=>x.key!=='local').map(x=>`<button type="button" class="qt-scn${QS.key===x.key?' on':''}" aria-pressed="${QS.key===x.key}" data-qs-pick="${esc(x.key)}"><strong>${esc(x.label)}</strong><small>${esc(x.hint)}</small></button>`)].join('');
  const eqChips=(sc?.equipment||[]).map(t=>`<button type="button" class="qt-chip" data-qs-eq="${esc(t)}" title="Add a line of ${esc(t)}">+ ${esc(t)}</button>`).join('');
  const nAll=sc?sc.sections.reduce((a,x)=>a+x.fees.length,0):0;const fc=qsFeeCount(sc);
  const item=qsItem();
@@ -3684,24 +3673,21 @@ function qtRenderBlank(){
   </div>`;
  // 1C69: the project first (who it is for, from where to where), then what is being quoted
  body.innerHTML=`<div class="qt-blank qs-wrap">
-  <div class="qs-step"><b></b> Project <small>who it is for and from where to where — earlier jobs of the same project or route are shown as you type</small></div>
+  <div class="qs-step"><b></b> Project <small>Type the project number. Its quotations in Quote Data come up below.</small></div>
   ${dirPick('qs',QS.dir)}
   <div class="qt-grid qs-grid qs-project"><label>Project No./PO No.<input id="qtBProject" placeholder="e.g. PB0950" autocomplete="off"></label>${local?'<label>Pick up from<input id="qtBPickup" placeholder="Company — e.g. Example Fabricator" autocomplete="off" title="The company the lorry loads at"></label>':''}<label>${partyWord(QS.dir)}<input id="qtBCustomer" placeholder="${PARTY_PH[QS.dir]}" autocomplete="off"${local?' title="The company, mill or site that receives the goods"':''}></label>${local?'':'<label>Site<input id="qtBSite" placeholder="e.g. Example Oil Mill, Sibu" autocomplete="off" title="Where the goods go or are used — the mill, plant or project site"></label>'}<label>Origin<input id="qtBOrigin" placeholder="${{Import:'e.g. China, or Shanghai',Local:'e.g. Johor Bahru'}[QS.dir]||'e.g. Boilermech, Subang'}" autocomplete="off"></label><label>Destination<input id="qtBDestination" placeholder="${{Import:'e.g. Boilermech, Subang',Local:'e.g. Penang'}[QS.dir]||'e.g. Sibu'}" autocomplete="off"></label>${local?'<label>Delivery date<input id="qtBDelivery" type="date"></label>':''}<label>Term<input id="qtBTerm" placeholder="${local?'e.g. Door to door':'CIF / FOB / D2D'}" autocomplete="off"></label><label>CBM<input id="qtBCbm" inputmode="decimal" autocomplete="off"></label><label>Weight / KG<input id="qtBWeight" inputmode="decimal" autocomplete="off"></label><label>No. of trips<input id="qtBTrips" inputmode="numeric" placeholder="e.g. 3" autocomplete="off" title="How many trips the lorries make — per-trip fees take it as their QTY"></label></div>${local?'<div id="qsVia" class="js-box" role="group" aria-label="The route and the stops on the way"></div>':''}
-  ${local?'<div class="qs-step qs-which"><b></b> Which lorry? <small>tap a usual one, or type it below</small></div>':`<div class="qs-step qs-which"><b></b> What are you quoting? <small>Pick a standard scenario — the usual sections and fees come from your saved jobs of the same kind.</small></div>
+  ${local?'<div class="qs-step qs-which"><b></b> Which lorry? <small>tap a usual one, or type it below</small></div>':`<div class="qs-step qs-which"><b></b> What are you quoting? <small>Pick one and its usual fees are there.</small></div>
   <div class="qs-cards">${cards}</div>`}
   <div class="qs-lorry" data-kind="${esc(qsKind()||'any')}"><div class="qs-lorry-head"><b>${esc(item.label)}</b> <small>${esc(item.hint)}</small></div><div class="qs-rows" id="qsLorryRows">${qsLorryRowsHtml(item,!!item.qty)}</div><div class="qs-row-tools"><button type="button" class="qt-link" data-qs-ladd>+ Add another ${esc(item.noun||'line')}</button></div>${local?`<div class="qs-chips small qs-lorry-usual" role="group" aria-label="Usual lorries">${QS_LORRIES.map(t=>`<button type="button" class="qt-chip" data-qs-lt="${esc(t)}" title="Add ${esc(t)}">+ ${esc(t)}</button>`).join('')}</div>`:''}</div>
   <div id="qsLq" hidden><div id="qsLqHost" data-shut="1"></div></div>
   ${detail}
   <div class="qt-foot"><span class="qt-muted" id="qsFoot"></span><button type="button" class="primary" data-qt-create-blank>${sc||QS.sups.length||QS.myFees.length||lorryOn?'Create job →':'Create blank job →'}</button></div></div>`;
  const set=(id,v)=>{const el=$('#'+id);if(el&&v!==undefined)el.value=v;};
- // 1C65: the project already has a quotation — say so (open it, or carry on with a new one)
- const pin=$('#qtBProject');if(pin&&!pin.dataset.dupe){pin.dataset.dupe='1';const show=()=>{const v=pin.value.trim().toUpperCase().replace(/\s+/g,'');let el=$('#qtBDupe');
-   if(!el){el=document.createElement('div');el.id='qtBDupe';el.className='qt-dupe';el.setAttribute('role','status');($('#qsVia')||pin.closest('.qt-grid')).after(el)}
-   const hits=v.length>=3?items.filter(x=>window.BMProject?BMProject.same(x.project,v):String(x.project||'').toUpperCase().replace(/\s+/g,'')===v):[];
-   el.hidden=!hits.length;el.innerHTML=hits.length?`<b>${esc(window.BMProject?BMProject.shown(pin.value):pin.value.trim())} already has ${hits.length===1?'a job':hits.length+' jobs'}</b> ${hits.slice(0,4).map(x=>`<button type="button" class="qt-link" data-qt-open="${esc(x.id)}">${esc(x.quotationNumber||'')} · ${esc({'Finalized':'Approved & locked','Manager Approved':'Waiting for invoice','Manager Review':'Manager review','COO Review':'Manager review'}[x.status]||x.status||'Preparing')}${x.destination?' · '+esc(x.destination):''}</button>`).join(' ')} <span>${hits.length>4?`and ${hits.length-4} more. `:''}Open one, or carry on to make another.</span>`:''};
+ // 1D63 (asked): only the quotations of the project come up here, not its jobs
+ const pin=$('#qtBProject');if(pin&&!pin.dataset.wired){pin.dataset.wired='1';
   // 1D41 (asked): the quotations kept under this number in Quote Data, and one click to take them
-  const LP0=()=>window.BMJobLorryPick,showQ=()=>{const LP=window.BMJobLorryPick,v=pin.value.trim();if(!pin.isConnected||!$('#qtBDupe'))return;let el=$('#qtBQuotes');if(!LP||!LP.projectRecs)return;
-   if(!el){el=document.createElement('div');el.id='qtBQuotes';el.className='qt-dupe qt-pjq';el.setAttribute('role','status');$('#qtBDupe').before(el);   // 1D50 (asked): the prices first, then the jobs there are
+  const LP0=()=>window.BMJobLorryPick,showQ=()=>{const LP=window.BMJobLorryPick,v=pin.value.trim();if(!pin.isConnected)return;let el=$('#qtBQuotes');if(!LP||!LP.projectRecs)return;
+   if(!el){el=document.createElement('div');el.id='qtBQuotes';el.className='qt-dupe qt-pjq';el.setAttribute('role','status');($('#qsVia')||$('#qtBFill')||$('.qs-project')).after(el);
     window.BMJobLorryPick.bind(el);el.addEventListener('change',qbTick);el.addEventListener('click',e=>{if(qbClick(e))return;if(lbClick(e))return;const n=e.target.closest('[data-qs-near]');if(n){QS.nearOn=n.dataset.qsNear;showQ()}})}
    const j=pjqJob(),at=[QS.dir,qsNorm(j.origin),qsNorm(j.destination)].join('|');if(QS.nearOn&&QS.nearOn!==at)QS.nearOn='';let J=LP.jobRecs({...j,project:QS.old||(v.length>=3?v:'')});if(QS.nearOn)J={...J,same:[...J.same,...J.near],near:[]};
    const X=lbBuild(j,J);el.hidden=!X;el.classList.toggle('is-lb',!!X);if(X){el.innerHTML=lbHtml(X,j);lbTake(X);viaDraw();sheetShow();return}lbTake(null);viaDraw();if(qbShow(el,j,J)){sheetShow();return}LP.only([]);
@@ -3710,13 +3696,7 @@ function qtRenderBlank(){
    if(J.own.length)try{LP.update({project:v})}catch(_){}};qsShowQ=showQ;
   // 1D45 (asked): only the destination typed, or the customer or the site, finds them as well
   let late=0;for(const id of ['qtBOrigin','qtBDestination','qtBCustomer','qtBSite'])$('#'+id)?.addEventListener('input',()=>{clearTimeout(late);late=setTimeout(()=>{const LP=window.BMJobLorryPick;if(LP&&LP.load)LP.load().then(showQ).catch(()=>{})},300)});
-  let wait=0;pin.addEventListener('input',()=>{show();clearTimeout(wait);wait=setTimeout(()=>{const go=()=>{if(qsFill())fillGo();showQ();try{lpShow()}catch(_){}};window.BMJobLorryPick&&BMJobLorryPick.load?BMJobLorryPick.load(BMJobLorryPick.age()>20000).then(go,go):go()},250)});window.BMProject&&BMProject.attach(pin);setTimeout(()=>{show();const LP=window.BMJobLorryPick;if(LP&&LP.load)LP.load().then(()=>{if(qsFill())fillGo();else fillSay();showQ()}).catch(()=>{})},0)}
- // 1C69: the same route — earlier jobs to reuse (what was typed here is kept)
- {const showRoute=()=>{const o=($('#qtBOrigin')?.value||'').trim(),d=($('#qtBDestination')?.value||'').trim();let el=$('#qtBRoute');
-   if(!el){el=document.createElement('div');el.id='qtBRoute';el.className='qt-dupe qt-route';el.setAttribute('role','status');($('#qtBDupe')||$('.qs-project'))?.after(el)}
-   const pj0=($('#qtBProject')?.value||'').trim(),hits=o&&d?items.filter(x=>!(pj0.length>2&&(window.BMProject?BMProject.same(x.project,pj0):qsNorm(x.project)===qsNorm(pj0)))&&samePlace(x.origin,o)&&samePlace(x.destination,d)).sort((a,b)=>String(libDate(b)).localeCompare(String(libDate(a)))).slice(0,4):[];
-   el.hidden=!hits.length;el.innerHTML=hits.length?`<b>Earlier jobs ${esc(o)} → ${esc(d)}:</b> ${hits.map(x=>`<button type="button" class="qt-link" data-qt-reuse="${esc(x.id)}" title="Start from this job: its fees, suppliers, QTY and UOM (you type the new rates)">${esc(x.quotationNumber||'')} · ${esc(fmtDay(libDate(x))||'')}${x.project?' · '+esc(x.project):''}</button>`).join(' ')} <span>— reuse one, or carry on.</span>`:''};
-  for(const id of ['qtBOrigin','qtBDestination']){const i=$('#'+id);if(i&&!i.dataset.route){i.dataset.route='1';i.addEventListener('input',showRoute)}}qsShowRoute=showRoute;setTimeout(showRoute,0)}
+  let wait=0;pin.addEventListener('input',()=>{clearTimeout(wait);wait=setTimeout(()=>{const go=()=>{if(qsFill())fillGo();showQ();try{lpShow()}catch(_){}};window.BMJobLorryPick&&BMJobLorryPick.load?BMJobLorryPick.load(BMJobLorryPick.age()>20000).then(go,go):go()},250)});window.BMProject&&BMProject.attach(pin,{quotes:true});setTimeout(()=>{const LP=window.BMJobLorryPick;if(LP&&LP.load)LP.load().then(()=>{if(qsFill())fillGo();else fillSay();showQ()}).catch(()=>{})},0)}
  set('qtBProject',keep.p);set('qtBCustomer',keep.c);set('qtBSite',keep.site);set('qtBPickup',QS.typed.qtBPickup);set('qtBDelivery',QS.typed.qtBDelivery);set('qtBOrigin',keep.o===undefined?(QS.dir==='Import'?'':HOME_PLACE):keep.o);set('qtBDestination',keep.d===undefined?(QS.dir==='Import'?HOME_PLACE:''):keep.d);set('qtBTerm',keep.t);set('qtBCbm',keep.cbm);set('qtBWeight',keep.w);set('qtBTrips',keep.trips===undefined?QS.trips:keep.trips);
  qsSuggest();
  viaStart();   // 1D55 · 1D58
@@ -3766,7 +3746,7 @@ function qtRenderBlank(){
   const pick=parts.map(p=>{const k=qsNorm(p);const exact=known.find(n=>qsNorm(n)===k);if(exact)return exact;const like=known.filter(n=>qsNorm(n).includes(k));return parts.length===1&&like.length===1?like[0]:p});
   qsAddSuppliers(pick);QS.supFind='';qtRenderBlank();setTimeout(()=>$('#qsSupAdd')?.focus(),20)};
  supFind?.addEventListener('keydown',e=>{
-  if(e.key==='Backspace'&&!e.target.value){const typed=QS.sups.filter(n=>!(sc?.suppliers||[]).some(t=>qsNorm(t.name)===qsNorm(n)));if(typed.length){e.preventDefault();QS.sups.splice(QS.sups.lastIndexOf(typed[typed.length-1]),1);qtRenderBlank();setTimeout(()=>$('#qsSupAdd')?.focus(),20)}return}
+  if(e.key==='Backspace'&&!e.target.value){const typed=QS.sups.slice();if(typed.length){e.preventDefault();QS.sups.splice(QS.sups.lastIndexOf(typed[typed.length-1]),1);qtRenderBlank();setTimeout(()=>$('#qsSupAdd')?.focus(),20)}return}
   if(e.key==='Escape'&&e.target.value){e.preventDefault();e.stopPropagation();e.target.value='';QS.supFind='';const ch=$('#qsSupChips');if(ch)ch.innerHTML=qsSupChips(qsScenario());return}
   if(e.key!=='Enter'&&e.key!==','&&e.key!==';')return;const v=e.target.value.trim();if(!v){if(e.key==='Enter')e.preventDefault();return}e.preventDefault();supAdd(v)});
  supFind?.addEventListener('paste',e=>{const t=(e.clipboardData||window.clipboardData)?.getData('text')||'';if(!/[,;\n\t]/.test(t))return;e.preventDefault();supAdd(t)});
@@ -3837,8 +3817,6 @@ async function qtPick(id){
  QT.tpl={id,sections:new Set((s.sections||[]).map(x=>x.id)),keepRates:false,
   meta:{direction:jobDir(s.meta),project:'',customer:s.meta?.customer||'',site:s.meta?.site||'',origin:s.meta?.origin||'',destination:s.meta?.destination||'',term:s.meta?.term||'',pickupCompany:s.meta?.pickupCompany||'',deliveryDate:''},
   suppliers:(s.suppliers||[]).map(x=>({from:x.id,name:x.name||'',original:x.name||''}))};
- // 1C69: what was typed in the new-job dialog is kept when an earlier job of the same route is reused
- if(QT.carry){for(const k of ['direction','project','customer','site','origin','destination','term','pickupCompany','deliveryDate','trips'])if(QT.carry[k])QT.tpl.meta[k]=QT.carry[k];QT.carry=null}
  // Suppliers chosen in the filter but missing from this quotation are offered as new slots.
  const summary=(QT.index?.templates||[]).find(x=>x.id===id);const have=new Set((summary?.suppliers||[]).map(x=>x.key).filter(Boolean));
  if(!QT.fromLibrary)for(const key of QT.sup){if(have.has(key)||QT.tpl.suppliers.length>=MAX_SUPPLIERS)continue;const label=(QT.index?.suppliers||[]).find(k=>k.key===key)?.label||key;QT.tpl.suppliers.push({from:null,name:label,original:''});}
@@ -3900,7 +3878,6 @@ async function qtClick(e){
   if(who==='qs'){if(QS.dir===dir)return;const v=$('#qtBProject')?.value||'';QS.dirHand=v.trim().length>=3?window.BMProject?BMProject.key(v):qsNorm(v):'';QS.moved=null;qsGoDir(dir);qsFirst();return}
   if(who==='qt'&&QT.tpl){QT.tpl.meta.direction=dir;return qtRenderSetup()}
   return}
- if(b.dataset.qtReuse){QT.carry={direction:QS.dir,project:($('#qtBProject')?.value||'').trim(),customer:($('#qtBCustomer')?.value||'').trim(),pickupCompany:($('#qtBPickup')?.value||'').trim(),deliveryDate:$('#qtBDelivery')?.value||'',trips:($('#qtBTrips')?.value||'').trim(),site:($('#qtBSite')?.value||'').trim(),origin:($('#qtBOrigin')?.value||'').trim(),destination:($('#qtBDestination')?.value||'').trim(),term:($('#qtBTerm')?.value||'').trim()};QT.fromLibrary=false;QT.view=null;return qtPick(b.dataset.qtReuse);}
  if(b.dataset.qtBack!==undefined){QT.tpl=null;QT.src=null;QT.tab='blank';QT.view=null;qtTabs();return qtRender();}
  const t=QT.tpl;
  if(b.dataset.qtSupdel!==undefined&&t){if(t.suppliers.length>2){t.suppliers.splice(Number(b.dataset.qtSupdel),1);qtRenderSetup();}return}
@@ -4215,20 +4192,29 @@ document.addEventListener('click',e=>{const b=e.target.closest?.('[data-twins]')
  keep.name=x.name;if(keep.description)keep.description=x.name;renderSections();renderTotals();changed();toast(x.L.length>1?`One row now: ${x.name}`:`Changed to ${x.name}`)});
 {const later=()=>{clearTimeout(lorryTwinsPaint._t);lorryTwinsPaint._t=setTimeout(()=>{const LP=window.BMJobLorryPick,d=doc;if(!d||jobDir(d.meta)!=='Local'||!LP||!LP.load){lorryTwinsPaint();return}LP.load().then(()=>{if(doc===d)lorryTwinsPaint()}).catch(()=>{})},500)};
  const _rs=renderSections;renderSections=function(){const o=_rs.apply(this,arguments);later();return o};const _ms=refreshManagementStatus;refreshManagementStatus=function(){const o=_ms.apply(this,arguments);later();return o}}
-/* 1D62 (asked) · the prices that came from Quote Data are looked at again: a price corrected there, a fee or a quotation deleted there is said above the table (quote_links.js).
-   Nothing changes by itself: take the new price, or keep the one of the job. An approved job stays as it was approved */
-function qxLinks(){const LP=window.BMJobLorryPick,K=window.BMQuoteLinks;return doc&&LP&&LP.records&&K&&!cantEdit()?K.check(doc,LP.records(),LP.paperId):[]}
-function qxLinksPaint(){const el=$('#qxLinks');if(!el)return;const L=qxLinks(),rm=v=>'RM '+MONEY(v),all=qxLinksPaint.all||L.length<=4;el.hidden=!L.length;
- const say=x=>{const q=esc(x.ref),has=`This job has ${rm(x.was)}.`;return x.kind==='price'?`${q} says ${rm(x.now)} now. ${has}`:x.kind==='line'?`This fee is not in ${q} any more${x.by?`: ${esc(x.by)} replaced it`:''}. ${has}`:x.kind==='gone'?`${q} is not in Quote Data any more. ${has}`:x.kind==='old'?`${q} is out of use${x.by?`: ${esc(x.by)} replaced it`:''}. ${has}`
-  :`${q} has changed. ${x.parts.slice(0,3).map(p=>`${esc(p.type)}: ${p.now==null?'not there any more':rm(p.now)+' now, '+rm(p.was)+' in this job'}`).join('. ')}${x.parts.length>3?`. And ${x.parts.length-3} more`:''}.`};
- el.innerHTML=(all?L:L.slice(0,3)).map((x,i)=>`<div><p><b>${esc(x.name)}, ${esc(x.supplier)}.</b> ${say(x)}</p>${x.kind==='price'?`<button type="button" data-qlink="${i}" data-do="use">Use ${rm(x.now)}</button>`:x.kind==='line'||x.kind==='gone'?`<button type="button" data-qlink="${i}" data-do="out">Take it out</button>`:`<button type="button" data-qlink="${i}" data-do="show">Show the quotation</button>`}<button type="button" data-qlink="${i}" data-do="keep">Keep ${rm(x.was)}</button></div>`).join('')+(all?'':`<div><button type="button" data-qlink-all>Show all ${L.length}</button></div>`)}
-document.addEventListener('click',e=>{if(e.target.closest?.('[data-qlink-all]')){qxLinksPaint.all=true;qxLinksPaint();return}
- const b=e.target.closest?.('[data-qlink]');if(!b||!doc||cantEdit())return;const x=qxLinks()[+b.dataset.qlink],bid=x&&flatRows().find(y=>y.r.id===x.row)?.r.bids?.[x.sid];if(!bid||!bid.quote){qxLinksPaint();return}const how=b.dataset.do;
- if(how==='show'){let P=null;try{P=window.parent!==window?window.parent:null}catch(_){P=null}try{if(P&&P.BMRequestView&&P.BMRequestView.openQuoteRecord)P.BMRequestView.openQuoteRecord(x.id)}catch(_){}return}
- if(how==='keep')bid.quote.kept=x.sig;
- else sstFollow(doc,()=>{if(how==='use'){bid.rate=String(x.now);bid.quote.rate=x.now;bid.quote.at=todayIso();delete bid.quote.kept}else{bid.rate='';delete bid.quote}});
- renderSupplierBar();renderSections();renderTotals();changed();toast(how==='use'?`${x.name}: RM ${MONEY(x.now)} now`:how==='out'?`${x.name}: the price is taken out`:`${x.name}: RM ${MONEY(x.was)} stays`)});
-{const later=()=>{clearTimeout(qxLinksPaint._t);qxLinksPaint._t=setTimeout(()=>{const LP=window.BMJobLorryPick,d=doc;if(qxLinksPaint.doc!==(d&&d.id)){qxLinksPaint.doc=d&&d.id;qxLinksPaint.all=false}
+/* 1D62 · 1D63 (asked) · the prices that came from Quote Data are looked at again (quote_links.js): a price corrected there, a fee or a quotation deleted there is said above the table.
+   One line first; opened, one row for each: the fee and the supplier, which quotation it is, the price here, the price there. Nothing changes by itself. An approved job stays as it was */
+const qxLinkOpt=()=>{const LP=window.BMJobLorryPick;return {paperId:LP.paperId,normSup:LP.normSup}};
+function qxLinks(){const LP=window.BMJobLorryPick,K=window.BMQuoteLinks;return doc&&LP&&LP.records&&K&&!cantEdit()?K.check(doc,LP.records(),qxLinkOpt()):[]}
+function qxLinksPaint(){const el=$('#qxLinks');if(!el)return;const L=qxLinks(),rm=v=>'RM '+MONEY(v),n=L.length,open=qxLinksPaint.open??n<=2;el.hidden=!n;
+ for(const m of $$('#sectionList .qx-qsrc.moved'))m.classList.remove('moved');
+ for(const x of L){const m=$(`#sectionList .qx-qsrc[data-qsrc-row="${CSS.escape(x.row)}"][data-qsrc-sid="${CSS.escape(x.sid)}"]`);if(m)m.classList.add('moved')}
+ if(!n){el.innerHTML='';return}
+ const no=x=>x.toRef||x.ref||'Quotation',there=x=>x.kind==='price'?`<b>${rm(x.now)}</b>${x.as&&qsNorm(x.as)!==qsNorm(x.name)?`<small>${esc(x.as)}</small>`:''}`:x.kind==='line'?`<b>Not there any more</b>${x.by?`<small>${esc(x.by)} replaced it</small>`:''}`:x.kind==='parts'?x.parts.slice(0,4).map(p=>`<small>${esc(p.type)}: ${rm(p.was)} before, <b>${p.now==null?'not there any more':rm(p.now)+' now'}</b></small>`).join('')+(x.parts.length>4?`<small>and ${x.parts.length-4} more</small>`:''):x.kind==='gone'?'<b>Quotation deleted</b>':`<b>Quotation not used any more</b>${x.by?`<small>${esc(x.by)} replaced it</small>`:''}`;
+ const from=x=>{const id=x.toId||x.id,t=[x.toRef?`the price here is from ${x.ref}`:x.quoteRef?'their no. '+x.quoteRef:'',x.toRoute||x.route].filter(Boolean);return `${id&&x.kind!=='gone'?`<a href="#" role="button" class="qxl-go" data-qlink-open="${esc(id)}" title="Open this quotation">${esc(no(x))}</a>`:`<b>${esc(no(x))}</b>`}${t.map(v=>`<small>${esc(v)}</small>`).join('')}`};
+ // the prices of one quotation stand together
+ const at=new Map(),R=L.map((x,i)=>({x,i,g:at.get(no(x)+x.sid)??(at.set(no(x)+x.sid,at.size),at.size-1)})).sort((p,q)=>p.g-q.g||p.i-q.i),P=R.filter(y=>y.x.kind==='price'),nq=at.size,names=[...new Map(R.map(({x})=>[no(x)+x.sid,`${esc(no(x))} (${esc(x.supplier)})`])).values()];
+ el.innerHTML=`<div class="qxl-h"><p><b>${n===1?'One price in this job is':n+' prices in this job are'} not the same as in Quote Data now.</b> ${open?'Nothing changes until you click.':`From ${names.slice(0,4).join(', ')}${nq>4?` and ${nq-4} more`:''}.`}</p><button type="button" data-qlink-show="${open?0:1}" aria-expanded="${open}">${open?'Hide':'See which'}</button></div>${open?`<div class="qxl-t" role="table" aria-label="Prices that are not the same"><div class="qxl-r h" role="row"><span role="columnheader">Fee and supplier</span><span role="columnheader">Quotation</span><span role="columnheader">In this job</span><span role="columnheader">In Quote Data now</span><span></span></div>${R.map(({x,i})=>`<div class="qxl-r" role="row"><span role="cell"><a href="#" role="button" class="qxl-go" data-qlink-go="${i}" title="Show this price in the table">${esc(x.name)}</a><small>${esc(x.supplier)}</small></span><span role="cell" data-l="Quotation">${from(x)}</span><span role="cell" data-l="In this job">${rm(x.was)}</span><span role="cell" data-l="In Quote Data now">${there(x)}</span><span role="cell" class="do">${x.kind==='price'?`<button type="button" data-qlink="${i}" data-do="use">Use ${rm(x.now)}</button>`:x.kind==='parts'||x.kind==='old'?'':`<button type="button" data-qlink="${i}" data-do="out">Empty this price</button>`}<button type="button" data-qlink="${i}" data-do="keep">Keep ${rm(x.was)}</button></span></div>`).join('')}</div>${n>2?`<footer>${P.length>1?`<button type="button" data-qlink-all="use" data-ids="${P.map(y=>y.i).join()}">Use all ${P.length} new prices</button>`:''}<button type="button" data-qlink-all="keep" data-ids="${R.map(y=>y.i).join()}">Keep all ${n} prices of this job</button></footer>`:''}`:''}`}
+document.addEventListener('click',e=>{const box=e.target.closest?.('#qxLinks'),t=box&&e.target.closest('button,a'),D=t&&t.dataset;if(!D||!doc)return;e.preventDefault();
+ if(D.qlinkShow!==undefined){qxLinksPaint.open=D.qlinkShow==='1';qxLinksPaint();$('#qxLinks [data-qlink-show]')?.focus({preventScroll:true});return}
+ if(D.qlinkOpen){let P=null;try{P=window.parent!==window?window.parent:null}catch(_){P=null}try{if(P&&P.BMRequestView&&P.BMRequestView.openQuoteRecord)P.BMRequestView.openQuoteRecord(D.qlinkOpen);else toast('Open it in Quote Data, in the menu on the left')}catch(_){}return}
+ if(cantEdit())return;const L=qxLinks(),of=i=>{const x=L[+i],b=x&&flatRows().find(y=>y.r.id===x.row)?.r.bids?.[x.sid];return b&&b.quote?{x,b}:null};
+ if(D.qlinkGo!==undefined){const y=of(D.qlinkGo),i=y&&$(`#sectionList input[data-bid="${CSS.escape(y.x.row)}"][data-sid="${CSS.escape(y.x.sid)}"][data-key="rate"]`);if(i){i.scrollIntoView({block:'center',inline:'nearest'});i.focus({preventScroll:true})}return}
+ const how=D.qlinkAll||D.do,A=(D.qlinkAll?String(D.ids).split(','):[D.qlink]).map(of).filter(Boolean);if(!how)return;if(!A.length){qxLinksPaint();return}
+ const go=({x,b})=>{if(how==='keep')b.quote.kept=x.sig;else if(how==='use'){b.rate=String(x.now);b.quote.rate=x.now;b.quote.at=todayIso();delete b.quote.kept;if(x.as)b.quote.vehicle=x.as;if(x.toId)Object.assign(b.quote,{id:x.toId,ref:x.toRef,lineId:x.lineId,route:x.toRoute,validUntil:x.until,state:'valid'})}else{b.rate='';delete b.quote}};
+ if(how==='keep')A.forEach(go);else sstFollow(doc,()=>A.forEach(go));
+ renderSupplierBar();renderSections();renderTotals();changed();const x=A[0].x;toast(A.length>1?`${A.length} prices ${how==='use'?'changed':'stay as they are'}`:how==='use'?`${x.name}: RM ${MONEY(x.now)} now`:how==='out'?`${x.name}: the price is taken out`:`${x.name}: RM ${MONEY(x.was)} stays`)});
+{const later=()=>{clearTimeout(qxLinksPaint._t);qxLinksPaint._t=setTimeout(()=>{const LP=window.BMJobLorryPick,d=doc;if(qxLinksPaint.doc!==(d&&d.id)){qxLinksPaint.doc=d&&d.id;qxLinksPaint.open=undefined}
   if(!d||cantEdit()||!LP||!LP.load||!d.sections.some(s=>s.rows.some(r=>Object.values(r.bids||{}).some(b=>b&&b.quote&&b.quote.src==='qr')))){const el=$('#qxLinks');if(el)el.hidden=true;return}LP.load().then(()=>{if(doc===d)qxLinksPaint()}).catch(()=>{})},600)};
  const _rs=renderSections;renderSections=function(){const o=_rs.apply(this,arguments);later();return o};const _ms=refreshManagementStatus;refreshManagementStatus=function(){const o=_ms.apply(this,arguments);later();return o};
  window.addEventListener('storage',e=>{if(e.key==='bm.qr.changed')setTimeout(later,1500)})}
@@ -4387,7 +4373,8 @@ function qxQuoteMark(m,b,t){const q=b.quote;const v=rateAmount(b.rate);const exp
 document.addEventListener('click',e=>{const m=e.target.closest&&e.target.closest('.qx-qsrc');if(!m||!doc)return;e.preventDefault();
  const r=flatRows().find(x=>x.r.id===m.dataset.qsrcRow)?.r;const q=r?.bids?.[m.dataset.qsrcSid]?.quote;if(!q)return;
  let P=null;try{P=window.parent!==window?window.parent:null}catch(_){P=null}
- try{if(q.src==='qr'&&P&&P.BMRequestView&&P.BMRequestView.openQuoteRecord){P.BMRequestView.openQuoteRecord(q.id);return}
+ const LP=window.BMJobLorryPick,sup=doc.suppliers.find(x=>x.id===m.dataset.qsrcSid),moved=q.src==='qr'&&window.BMQuoteLinks&&LP&&LP.records?BMQuoteLinks.where(q,sup&&sup.name,doc.meta.project,LP.records(),qxLinkOpt()):null;   // 1D63: the price is in a newer quotation now: that one
+ try{if(q.src==='qr'&&P&&P.BMRequestView&&P.BMRequestView.openQuoteRecord){P.BMRequestView.openQuoteRecord(moved?moved.id:q.id);return}
   if(q.src==='lq'&&P&&P.BMLorryView){P.BMLorryView.go({id:q.id});return}}catch(_){}
  toast(m.title)});
 $('#sectionList').addEventListener('input',e=>{const el=e.target;if(el.dataset?.key!=='rate')return;const r=flatRows().find(x=>x.r.id===el.dataset.bid)?.r;const b=r?.bids?.[el.dataset.sid];

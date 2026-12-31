@@ -43,7 +43,7 @@ check('the same file is not read again', /const sha0 = file\.bmAgain \? '' : awa
 check('asked when it is saved, here and on the server', /askSame\(f, sameAs\(f\)/.test(Q) && Q.includes('askSame: true') && Q.includes('e.data.same'));
 check('“Replace Q…” always replaces that one', /old = f\.replaceOf && !inSwap\.has\(f\.replaceOf\) && !c\.some/.test(Q));
 check('both pages load the new files', ['quote_same.js', 'project_no.js'].every(f => read('request_view.js').includes("'" + f + "'") && read('quotation_workbench.html').includes(f)));
-check('the fields offer the project numbers', /BMProject\.attach\(pin\)/.test(read('quotation_workbench.js')) && /PJ\(\)\.attach\(i/.test(Q) && /data-pj/.test(read('price_requests.js')));
+check('the fields offer the project numbers', /BMProject\.attach\(pin,\{quotes:true\}\)/.test(read('quotation_workbench.js')) && /PJ\(\)\.attach\(i/.test(Q) && /data-pj/.test(read('price_requests.js')));
 check('English only', !['quote_same.js', 'project_no.js'].some(f => /[\u3400-\u9fff]/.test(read(f))));
 console.log(`1D44 page: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

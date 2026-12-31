@@ -801,6 +801,10 @@ def read_saving(blob, name='', later=False, split=False):
             return said(mine, False)
         raise
     quote_lorry.name_the_lorry(got['record'], (own or {}).get('text') or ((mine or {}).get('record') or {}).get('_text') or '')      # 1D47: "Lorry RM 3,300" of a paper that says low loader
+    if not str(got['record'].get('project') or '').strip():              # 1D63: the paper has it and the model did not say it, or only the name of the file does
+        import quote_project
+        doc = (own or {}).get('doc') or {}
+        got['record']['project'] = QT.project_said(doc, name) or quote_project.find((own or {}).get('text') or '', doc.get('subject'), [name])
     return said(got, settled(got['record']) or bool(got.get('seen')))
 
 

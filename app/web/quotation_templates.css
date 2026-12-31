@@ -604,3 +604,17 @@ html[data-theme="dark"] .qx-leftout{background:#2c220e;border-color:#8a6320;colo
 html[data-theme="dark"] .qx-leftout>div+div{border-color:#5a4215}
 /* 1D34 · phone, dark: one card, not a darker box behind every line of it */
 @media (max-width:760px){html[data-theme="dark"] body #quoteLibrary table.quotation-list-table tr.quotation-list-row>td{background:transparent!important}}
+/* 1D63 · the prices of a job that are not the same in Quote Data any more: one row for each */
+.qx-links .qxl-h{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.qx-links>.qxl-t{display:block;margin:10px 0 0;padding:0}
+.qx-links .qxl-r{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1.5fr) minmax(0,.7fr) minmax(0,1.1fr) minmax(0,1.9fr);gap:6px 16px;align-items:center;padding:8px 0;border-top:1px solid #ecd2a0}
+.qx-links .qxl-r.h{padding:5px 0;font-size:12px;font-weight:600}
+.qx-links .qxl-r>span{min-width:0;overflow-wrap:anywhere}
+.qx-links .qxl-r small{display:block;font-size:12px;line-height:1.45}
+.qx-links .qxl-r .do,.qx-links footer{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px 8px}
+.qx-links footer{padding-top:10px;border-top:1px solid #ecd2a0}
+.qx-links .qxl-go{color:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+html[data-theme="dark"] .qx-links .qxl-r,html[data-theme="dark"] .qx-links footer{border-color:#5a4215}
+#quoteEditor .bid-rate-wrap .qx-qsrc.moved,html[data-theme="light"] #quoteEditor .bid-rate-wrap .qx-qsrc.moved{border:1px solid #b45309;background:#fef3c7;color:#92400e;opacity:1}
+@media(max-width:900px){.qx-links .qxl-r.h{display:none}.qx-links .qxl-r{grid-template-columns:minmax(0,1fr)}.qx-links .qxl-r .do,.qx-links footer{justify-content:flex-start}.qx-links .qxl-r>span[data-l]::before{content:attr(data-l) ": "}}
+@media print{.qx-links{display:none!important}}

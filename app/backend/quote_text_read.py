@@ -5130,6 +5130,13 @@ def best(blob, name='', ai=True):
     return mine
 
 
+def project_said(doc, name=''):
+    """1D63 · our project number, wherever the paper, its subject or the name of its file has it"""
+    import quote_project
+    doc = doc or {}
+    return quote_project.find(doc.get('_words') or doc.get('body') or '', doc.get('subject'), [name, (doc.get('source') or {}).get('name'), *[(s.get('source') or {}).get('name') or s.get('name') for s in doc.get('sources') or [] if isinstance(s, dict)]])
+
+
 def read(blob, name='', doc=None):
     """{'record': a quote record draft read from the text (nothing stored), 'sha', 'readBy': 'text', 'seconds'}. doc (1D10): its pages,
     when they were read already."""
@@ -5168,6 +5175,7 @@ def read(blob, name='', doc=None):
             rec['unsure'] = said
     import quote_lorry
     quote_lorry.name_the_lorry(rec, doc.get('_words'))
+    rec['project'] = project_said(doc, name) or rec.get('project') or ''                 # 1D63
     if scan and rec.get('quoteRef'):
         other = ref_doubt(doc, rec['quoteRef'])
         if other:

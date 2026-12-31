@@ -1760,7 +1760,7 @@ def detect_shipping_context(lines):
  # text ("Job : FCL Fumigation - MP0123 - 12X40'"), also when the PROJECT NO field holds the forwarder's job file
  if not out['shipment'] or re.match(r'^[A-Z]{1,3}\d{4}-\d{2,4}',out['shipment'].upper()):
   for k,line in enumerate(lines[:95]):
-   up=line.upper()
+   up=re.sub(r'\b(?:VESSEL|VOYAGE|VOY|M/?V)\b[^A-Z0-9]*(?:MP|PB|ST)\s?\d{4}\b',' ',line.upper())   # 1D63: "Vessel : MP 1234 STAR"
    near=any(re.search(r'PR[O0Q]\s*J',x,re.I) for x in lines[max(0,k-2):k])
    m=(re.fullmatch(r'\W{0,4}\w?\W{0,2}(MP|PB|ST)\s?([0-9OoIlS]{4})(T?)\W{0,4}',up.strip()) or (bm.search(up) if near and len(line)<=40 else None)
       or re.search(r'(?:^|[\s:(\[/&-])(MP|PB)\s?([01O][0-9OIlS]{3})(T?)(?=$|[\s,.;:)\]/&-])',up)
@@ -5186,6 +5186,13 @@ def _scan_pdf_core(blob,page_spec='',ocr=True,keep_other=False):
     doc['projectEvidence']='Book1 user-provided page-to-project mapping'
    else:
     doc['shipment']=''
+  elif not doc.get('shipment') and not doc.get('projectCandidates'):   # 1D63: "Customer Ref : ST-0099", "PO No : PO26-0099", a number in the subject line
+   try:
+    import quote_project
+    got=quote_project.find('\n'.join(str(pg.get('fullText') or '') for pg in result if pg.get('page') in doc.get('pages',[])))
+    if got and '&' not in got:doc['shipment']=got
+   except Exception:
+    pass
   seen={}; new=[]
   for f in doc['fees']:
    key=(f['page'],f['lineNumber'],f['description'].lower())

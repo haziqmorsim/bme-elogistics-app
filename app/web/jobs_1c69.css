@@ -71,10 +71,6 @@ html[data-theme="dark"] .qx-arr-warn{color:#fcd34d}
 html body .qx-arr .qx-arr-sec li{display:block;text-align:left}
 html body .qx-arr .qx-arr-sec li small{display:block;margin-left:16px;font-size:11px}
 
-.qt-route{border-color:rgba(141,177,248,.45)!important;background:rgba(141,177,248,.08)!important}
-html[data-theme="light"] .qt-route{background:#f5f8fc!important;border-color:#d0d9e8!important}
-.qt-route[hidden]{display:none!important}
-.qt-route .qt-link{margin:0 4px}
 
 /* 1C69 · the approval card says how many fees the manager and the COO ticked (Analysis page) */
 html body #approvalPanel .qx-feechecks{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px;padding:8px 10px;border-radius:12px;border:1px solid rgba(148,163,184,.28);font-size:12.5px}

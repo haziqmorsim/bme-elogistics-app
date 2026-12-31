@@ -95,12 +95,14 @@ def used():
             k = _code(p)
             if len(k) < 3 or not re.search(r'\d', k):
                 continue
-            x = out.setdefault(k, {'k': k, 'no': k if re.fullmatch(r'[A-Z]{1,5}\d{3,}[A-Z]?', k) else p, 'quotes': 0, 'valid': 0, 'jobs': 0, 'route': '', '_at': ''})
+            x = out.setdefault(k, {'k': k, 'no': k if re.fullmatch(r'[A-Z]{1,5}\d{3,}[A-Z]?', k) else p, 'quotes': 0, 'valid': 0, 'jobs': 0, 'route': '', 'quoteRoute': '', '_at': '', '_q': ''})
             x[what] += 1
             x['valid'] += bool(valid)
             if str(when or '') >= x['_at'] or not x['route']:
                 x['route'] = route or x['route']
             x['_at'] = max(x['_at'], str(when or ''))
+            if what == 'quotes' and route and (str(when or '') >= x['_q'] or not x['quoteRoute']):      # 1D63: the way its newest quotation goes, not its last job
+                x['quoteRoute'], x['_q'] = route, str(when or '')
     with quote_records._conn() as c:
         rows = c.execute("SELECT payload::jsonb->>'project', payload::jsonb->>'origin', payload::jsonb->>'destination', payload::jsonb->>'validUntil', payload::jsonb->>'withdrawn', updated_at, payload::jsonb->>'alsoFor' "
                          "FROM bm_quote_records").fetchall()
@@ -124,4 +126,5 @@ def used():
     got = sorted(out.values(), key=lambda x: x['_at'], reverse=True)
     for x in got:
         x.pop('_at')
+        x.pop('_q')
     return got[:2000]

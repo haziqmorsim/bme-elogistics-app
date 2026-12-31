@@ -59,7 +59,7 @@ check('ask the suppliers for their rates: one e-mail per supplier written from t
 check('CBM / weight from a saved packing list; W/M lines follow the freight tons', 'function qxPackingPick(btn)' in qwb and "'/api/quotation-board/packing-list/totals'" in qwb
       and "'/api/quotation-board/packing-list/totals'" in srv and 'function qxQtyFollow(b)' in qwb)
 check('a supplier quotation\'s printed validity becomes the quotation\'s', 'function qaValidUntil(text,base)' in qwb and 'taken from the supplier’s quotation' in qwb)
-check('a project that already has a quotation is pointed out when a new one is started', "el.id='qtBDupe'" in qwb and 'data-qt-open' in qwb)
+check('Start a job shows no job of the project, only its quotations (1D63, asked)', 'qtBDupe' not in qwb and 'data-qt-open' not in qwb and "el.id='qtBQuotes'" in qwb)
 check('Request: where each request has got to (quotation → work order → delivery), with its buttons', 'function chainHtml(t)' in trq and "api('/api/quotation-trips/chains')" in trq
       and '[data-makewo],[data-opendl]' in trq and "'/api/quotation-trips/chains'" in srv)
 check('the review stamp no longer lists its lead reviewer again under "also reviewed by"', 'const r = l.find(isCoo) || l[0];' in read('web/bm_review.js'))

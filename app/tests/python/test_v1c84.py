@@ -38,7 +38,7 @@ for f in ('web/job_lorry_pick.js', 'web/quote_records.js', 'web/quote_records.cs
 # ── 1 · the customer and the site apart ──────────────────────────────────────────────────────────────────────
 check('the job: Customer and Site, two fields', '<span id="partyLabel">Customer</span><input data-meta="customer"' in wbh and 'Site<input data-meta="site"' in wbh and 'Customer / Site' not in wbh)
 check('Start a job and a reused job ask both', 'id="qtBCustomer"' in wb and 'id="qtBSite"' in wb and 'id="qtSite"' in wb and "d.meta.site=($('#qtBSite')?.value||'').trim()" in wb
-      and "site:String(opt.meta.site||'').trim()" in wb and "for(const k of ['direction','project','customer','site','origin','destination','term'" in wb)
+      and "site:String(opt.meta.site||'').trim()" in wb)   # (1D63: nothing is carried over to a past job any more)
 check('printed and listed apart', "field(partyWord(dir),meta.customer)+field('Site',meta.site)" in wb and "const head=['Job No.','Type','Project No./PO No.','Customer / Shipper','Site'," in wb and 'Customer / Site' not in wb)
 import quotation_excel_export as X  # noqa: E402
 from io import BytesIO  # noqa: E402

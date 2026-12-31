@@ -51,7 +51,7 @@ check('valid and expired / not yet valid listed apart, by trip or by day, this r
       'Valid quotes' in lp and 'Expired or not valid yet' in lp and 'data-lqp-basis="Trip"' in lp and 'data-lqp-basis="Day"' in lp and 'data-lqp-any' in lp)
 check('the suppliers ticked are the suppliers of the job; each rate keeps the quote it came from',
       'onSuppliers' in wb and 'quote:c.quote' in wb and ("name:'Lorry transport'" in wb or "t.section||'Lorry transport'" in wb))   # 1C84: one section per kind
-check('the worksheet marks a rate taken from a quote and opens it', 'function qxQuoteMarks()' in wb and 'openQuoteRecord(q.id)' in wb and 'BMLorryView.go({id:q.id})' in wb
+check('the worksheet marks a rate taken from a quote and opens it', 'function qxQuoteMarks()' in wb and 'openQuoteRecord(moved?moved.id:q.id)' in wb and 'BMLorryView.go({id:q.id})' in wb
       and 'openQuoteRecord' in rv)
 
 # ── 4 / 5 · suppliers and fees typed; fumigation & insurance apart ───────────────────────────────────────

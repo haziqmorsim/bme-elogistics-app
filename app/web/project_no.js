@@ -6,7 +6,8 @@
      BMProject.same(a, b)   have they a number in common
      BMProject.shown(v)     as it is written: 'PB0958'
      BMProject.suggest(text, list, n)    the projects that fit, the surest first; list: [{k, no, quotes, valid, jobs, route}], the newest first
-     BMProject.attach(input, {say, more})   the list under a field, the number written one way, and a line that says what is known of it
+     BMProject.attach(input, {say, quotes})   the list under a field, the number written one way, and a line that says what is known of it; quotes: true: only what is in
+                                              Quote Data counts, a project that has only jobs is not listed (1D63, asked: Start a job)
    backend/project_no.py has the same rules. */
 (function (root) {
   'use strict';
@@ -49,7 +50,7 @@
     return (list || []).map((x, i) => ({ x, i, s: had.has(x.k) ? 0 : fit(t, x.k) })).filter(q => q.s > 0).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, n || 8).map(q => ({ ...q.x, v: front ? front + ' & ' + q.x.no : q.x.no, s: q.s }));
   }
   const many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-  const counts = x => [x.quotes ? many(x.quotes, 'quote') : '', x.jobs ? many(x.jobs, 'job') : ''].filter(Boolean).join(', ');
+  const counts = (x, only) => [x.quotes ? many(x.quotes, 'quote') : '', x.jobs && !only ? many(x.jobs, 'job') : ''].filter(Boolean).join(', ');
 
   /* ── the numbers used, from the server (kept for a minute) ── */
   let had = [], at = 0, coming = null;
@@ -60,13 +61,13 @@
   }
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   /** what is known of the number typed: {k: 'known' | 'near' | 'new', html} */
-  function told(v, list) {
+  function told(v, list, only) {
     const K = keys(v); if (!K.length) return null; const by = new Map((list || []).map(x => [x.k, x])), hit = K.filter(k => by.has(k)), none = K.filter(k => !by.has(k)), out = [];
-    for (const k of hit) { const x = by.get(k), c = counts(x); out.push(`${K.length > 1 ? esc(x.no) + ': ' : ''}${c || 'used before'}`); }
+    for (const k of hit) { const x = by.get(k), c = counts(x, only); out.push(`${K.length > 1 ? esc(x.no) + ': ' : ''}${c || 'used before'}`); }
     if (!none.length) return { k: 'known', html: '✓ ' + out.join('. ') };
     const L = suggest(none[none.length - 1], list, 3).filter(x => !K.includes(x.k));
-    if (L.length) return { k: 'near', html: `No quotation or job has ${esc(none.join(', '))} yet. Did you mean ${L.map(x => `<button type="button" data-pjuse="${esc(x.no)}" data-pjfor="${esc(none[none.length - 1])}">${esc(x.no)}</button>`).join(' ')}?` };
-    return { k: 'new', html: 'New project number' };
+    if (L.length) return { k: 'near', html: `No quotation${only ? '' : ' or job'} has ${esc(none.join(', '))} yet. Did you mean ${L.map(x => `<button type="button" data-pjuse="${esc(x.no)}" data-pjfor="${esc(none[none.length - 1])}">${esc(x.no)}</button>`).join(' ')}?` };
+    return { k: 'new', html: only ? 'No quotation in Quote Data has this number yet' : 'New project number' };
   }
   function css() {
     if (document.getElementById('bmPjCss')) return; const s = document.createElement('style'); s.id = 'bmPjCss';
@@ -77,12 +78,13 @@
   function attach(input, o) {
     if (!input || input._bmpj || !root.BMPick) return; input._bmpj = true; o = o || {}; css();
     let say = null; if (o.say !== false) { say = document.createElement('small'); say.className = 'bm-pjsay'; say.setAttribute('aria-live', 'polite'); input.after(say); }
+    const seen = () => { const L = o.quotes ? had.filter(x => x.quotes) : had; return o.list ? o.list(L) : L; }, known = () => told(input.value, o.quotes ? had.filter(x => x.quotes) : had, o.quotes);
     const fire = t => input.dispatchEvent(new Event(t, { bubbles: true }));
-    const tell = () => { if (!say) return; const r = document.activeElement === input && !told(input.value, had)?.k.startsWith('known') ? null : told(input.value, had); say.className = 'bm-pjsay' + (r ? ' ' + r.k : ''); say.innerHTML = r ? r.html : ''; };
-    root.BMPick.attach(input, { two: true, free: t => !t || /[A-Z]\s*-?\s*\d{3,}$/i.test(t), items: t => suggest(t, o.list ? o.list(had) : had, 12).map(x => ({ v: x.v, sub: x.route || '', tag: counts(x) })), pick: v => { input.value = v; fire('input'); fire('change'); input.focus(); tell(); } });
+    const tell = () => { if (!say) return; const r = document.activeElement === input && !known()?.k.startsWith('known') ? null : known(); say.className = 'bm-pjsay' + (r ? ' ' + r.k : ''); say.innerHTML = r ? r.html : ''; };
+    root.BMPick.attach(input, { two: true, free: t => !t || /[A-Z]\s*-?\s*\d{3,}$/i.test(t), items: t => suggest(t, seen(), 12).map(x => ({ v: x.v, sub: o.quotes && x.quoteRoute || x.route || '', tag: counts(x, o.quotes) })), pick: v => { input.value = v; fire('input'); fire('change'); input.focus(); tell(); } });
     input.addEventListener('focus', () => load().then(() => { if (document.activeElement === input) root.BMPick.show(input); }));
-    input.addEventListener('input', () => { if (say && !told(input.value, had)?.k.startsWith('known')) { say.className = 'bm-pjsay'; say.innerHTML = ''; } else tell(); });
-    input.addEventListener('change', () => { const v = whole(input.value, had); if (v && v !== input.value) { input.value = v; fire('input'); } setTimeout(tell, 0); });
+    input.addEventListener('input', () => { if (say && !known()?.k.startsWith('known')) { say.className = 'bm-pjsay'; say.innerHTML = ''; } else tell(); });
+    input.addEventListener('change', () => { const v = whole(input.value, o.quotes ? had.filter(x => x.quotes) : had); if (v && v !== input.value) { input.value = v; fire('input'); } setTimeout(tell, 0); });
     input.addEventListener('blur', () => setTimeout(tell, 130));
     if (say) { say.addEventListener('mousedown', e => e.preventDefault()); say.addEventListener('click', e => { const b = e.target.closest('[data-pjuse]'); if (!b) return; e.preventDefault(); e.stopPropagation(); input.value = keys(input.value).map(k => k === b.dataset.pjfor ? b.dataset.pjuse : k).join(' & '); fire('input'); fire('change'); tell(); }); }
     load().then(() => { tell(); if (document.activeElement === input) root.BMPick.show(input); });
