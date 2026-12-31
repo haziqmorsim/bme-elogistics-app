@@ -32,6 +32,8 @@ class Job(unittest.TestCase):
     def test_stops(self):
         d = QB.validate(self.doc(via=[{'kind': 'pick', 'place': 'Alpha Works, Kapar', 'x': 1}, {'kind': 'drop', 'place': ''}]))
         self.assertEqual(d['meta']['via'], [{'kind': 'pick', 'place': 'Alpha Works, Kapar'}, {'kind': 'drop', 'place': ''}])
+        own = QB.validate(self.doc(via=[{'kind': 'pick', 'place': 'A', 'own': True}, {'kind': 'pick', 'place': 'B', 'own': 'x'}]))      # 1D59: a route with a lorry of its own
+        self.assertEqual(own['meta']['via'], [{'kind': 'pick', 'place': 'A', 'own': True}, {'kind': 'pick', 'place': 'B'}])
         for bad in ('x', [1], [{'kind': 'z', 'place': 'A'}], [{'kind': 'pick', 'place': 'A' * 200}], [{'kind': 'pick', 'place': 'A'}] * 9):
             with self.assertRaises(ValueError):
                 QB.validate(self.doc(via=bad))
@@ -39,6 +41,7 @@ class Job(unittest.TestCase):
             QB.validate(self.doc(pickedSupplierId=5))
         note = WO.shipment_note({'direction': 'Local', 'origin': 'Boilermech, Subang', 'destination': 'Kulim', 'via': d['meta']['via'] + [{'kind': 'drop', 'place': 'Example Mill 2'}]})
         self.assertEqual(note.split('\n'), ['Boilermech, Subang → Kulim', 'Also pick up at: Alpha Works, Kapar', 'Also drop off at: Example Mill 2'])
+        self.assertNotIn('Also', WO.shipment_note({'direction': 'Local', 'origin': 'A', 'destination': 'B', 'via': own['meta']['via'][:1]}))
         self.assertNotIn('Also', WO.shipment_note({'direction': 'Export', 'origin': 'A', 'destination': 'B', 'via': d['meta']['via']}))
 
     def test_excel(self):

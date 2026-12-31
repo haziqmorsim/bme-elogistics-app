@@ -585,8 +585,11 @@
   /** the words of the towns that are known */
   const townWord = w => { if (!townSet) { townSet = new Set(); for (const r of root.BM_PLACES_DATA.p || []) for (const t of [r[0], ...(r[5] || [])]) for (const x of ownWords(t)) townSet.add(x); } return townSet.has(w); };
   /** where a lorry loads: one company in one town. Two companies of one town are two places, and so is one company in two towns */
+  const startWords = v => [...ownWords(v)].filter(w => !TRADE.test(w)), firm = L => L.some(w => !townWord(w));
+  /** two companies that each load at their own place, however close the towns are */
+  const apart = (a, b) => !!(root.BMQuoteFind && root.BM_PLACES_DATA) && firm(startWords(a)) && firm(startWords(b)) && !sameStart(a, b);
   function sameStart(a, b) {
-    const F = root.BMQuoteFind, own = v => [...ownWords(v)].filter(w => !TRADE.test(w)), A = own(a), B = own(b), both = A.filter(w => B.includes(w)), firm = L => L.some(w => !townWord(w));
+    const F = root.BMQuoteFind, A = startWords(a), B = startWords(b), both = A.filter(w => B.includes(w));
     if (firm(both)) return F.place(a, b) !== 0; return (both.length > 0 || F.one(a, b)) && !(firm(A) && firm(B));
   }
   function sameEnd(a, b, ga, gb, pa, pb, start) {
@@ -639,6 +642,6 @@
   }
   /** the quotation whose From and To say the most: the name the trip goes by */
   const fullest = rows => rows.slice().sort((a, b) => !!b.destinationGeo + !!b.originGeo - !!a.destinationGeo - !!a.originGeo || /,/.test(b.destination) + /,/.test(b.origin) - /,/.test(a.destination) - /,/.test(a.origin) || String(b.origin + b.destination).length - String(a.origin + a.destination).length)[0];
-  root.BMQuoteCalc = { factsOf, lorryWords, hardOf, softOf, bodyOf, bareIn, BARE, named, onlyCar, HARD, SOFT, softPairs, withBody, KIND_NAME, ODD, LOWS, oneLorry, oneSet, sizeName, fitSize, ownLoad, sizesIn, kindRows, lackingRows, kindOfRow, rowName, LORRY_SIZE, isBed, lowPair, awayOf, trips, yard, sameEnd, sameTrip, tripGroups, fullest, sstRate, airKg, noFx, forCargo, withFx, qty, perBox, amount, estimate, sections, unitWord, condWord, cargoOf, bucketOf, lorryClass, lorryOf, sameLorry, includedKinds, gaps, pctOn, BUCKETS, KINDS, UNIT_WORD, UNIT_HINT, COND_WORD, kindOf, LOADS, loads, forLoad, shippedLoads, quotedLoad, routeLoads, sameLoad, loadName, plainName, loadFam, loadOrder, isBoxLoad, boxes, boxesOf, vehicleOf, sameSize, feeName, unitOf, sizesOf, extras, together, linesFor };
+  root.BMQuoteCalc = { factsOf, lorryWords, hardOf, softOf, bodyOf, bareIn, BARE, named, onlyCar, HARD, SOFT, softPairs, withBody, KIND_NAME, ODD, LOWS, oneLorry, oneSet, sizeName, fitSize, ownLoad, sizesIn, kindRows, lackingRows, kindOfRow, rowName, LORRY_SIZE, isBed, lowPair, awayOf, trips, yard, apart, sameEnd, sameTrip, tripGroups, fullest, sstRate, airKg, noFx, forCargo, withFx, qty, perBox, amount, estimate, sections, unitWord, condWord, cargoOf, bucketOf, lorryClass, lorryOf, sameLorry, includedKinds, gaps, pctOn, BUCKETS, KINDS, UNIT_WORD, UNIT_HINT, COND_WORD, kindOf, LOADS, loads, forLoad, shippedLoads, quotedLoad, routeLoads, sameLoad, loadName, plainName, loadFam, loadOrder, isBoxLoad, boxes, boxesOf, vehicleOf, sameSize, feeName, unitOf, sizesOf, extras, together, linesFor };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.BMQuoteCalc;
 })(typeof window !== 'undefined' ? window : globalThis);

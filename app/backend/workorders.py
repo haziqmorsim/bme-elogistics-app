@@ -169,7 +169,7 @@ def shipment_note(meta):
     if _clean(meta.get('pickupCompany'), 160):          # 1D17: a Local job says which company the lorry loads at
         out.append('Pick up from: ' + _clean(meta.get('pickupCompany'), 160))
     for x in (meta.get('via') or []) if meta.get('direction') == 'Local' and isinstance(meta.get('via'), list) else []:   # 1D55: the stops on the way
-        if isinstance(x, dict) and _clean(x.get('place'), 160):
+        if isinstance(x, dict) and _clean(x.get('place'), 160) and x.get('own') is not True:      # 1D59: another lorry says it in its own row, when this supplier has it
             out.append(('Also drop off at: ' if x.get('kind') == 'drop' else 'Also pick up at: ') + _clean(x.get('place'), 160))
     size = []
     for k, unit in (('cbm', 'CBM'), ('weight', 'KG')):

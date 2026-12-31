@@ -1,0 +1,31 @@
+/* 1D59 (asked): another route ticked in a Local job has a lorry of its own with the price of that route, not the fee for a stop; one table at a time */
+'use strict';
+global.window = global; const fs = require('fs'), path = require('path'), W = path.join(__dirname, '../../web/'), read = f => fs.readFileSync(W + f, 'utf8');
+for (const f of ['bm_places_data.js', 'bm_smart_search.js', 'fee_names.js', 'fee_types.js', 'quote_record_calc.js', 'quote_aligner.js', 'project_no.js', 'quote_find.js', 'quote_same.js', 'local_quotes.js', 'job_stops.js', 'lorry_board.js']) require(W + f);
+let n = 0; const ok = (v, m) => { n++; if (!v) { console.error('FAIL', n, m || ''); process.exit(1); } }, eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m || ''} ${JSON.stringify(a)} <> ${JSON.stringify(b)}`);
+const LB = BMLorryBoard, V = BMJobStops, C = BMQuoteCalc, H = { normSup: s => String(s).toUpperCase() }, l = (type, rate, x) => ({ type, rate, uom: 'TRIP', ...x }), q = (id, supplier, origin, destination, lines, x) => ({ id, recordNo: 'Q-' + id, supplier, mode: 'Land', project: 'PB0958', origin, destination, lines, ...x });
+const main = [q('a', 'Quick 2 Go Logistic', 'Boilermech, Subang', 'Kulim, Kedah', [l('Low loader 30T, 45ft', 3300, { sst: true }), l('Additional pick up point', 150, { cond: 'if' })], { sstPercent: 6 }), q('b', 'Delta Haulage Example', 'Boilermech, Subang', 'Kulim, Kedah', [l('Low loader', 3250), l('Low loader from Alpha Works Meru', 3400), l('10T lorry from Alpha Works Meru', 2000)])].flatMap(C.trips);
+const kapar = [q('c', 'Gamma Heavy Lift Example', 'Beta Works, Kapar', 'Example Mill, Kulim', [l('Platform trailer', 3000, { sst: true })], { sstPercent: 6 })];
+const M = LB.build(main.filter(r => /Boilermech/.test(r.origin)).map(r => ({ r })), H), A = LB.build(main.filter(r => /Alpha/.test(r.origin)).map(r => ({ r })), H), K = LB.build(kapar.map(r => ({ r })), H);
+const B = LB.join([{ id: '', B: M }, { id: 'K', B: K, at: ' from Beta Works, Kapar', way: 'Beta Works, Kapar \u2192 Example Mill, Kulim' }, { id: 'A', B: A, at: ' from Alpha Works Meru', way: 'x' }]);
+eq(B.sups.map(s => [s.name, s.side]), [['Delta Haulage Example', false], ['Quick 2 Go Logistic', false], ['Gamma Heavy Lift Example', true]].filter(x => B.sups.some(s => s.name === x[0])).sort((a, b) => B.sups.findIndex(s => s.name === a[0]) - B.sups.findIndex(s => s.name === b[0])));
+const low = M.rows[0].k, on = K1 => ({ lorries: new Map(K1.map(k => [k, 1])), off: new Set(), via: null }), ctx = { trips: 2, max: 6, today: '2026-12-31', paper: id => String(id).split('~')[0], lineAt: () => 0 };
+eq(LB.going(B, on([])).map(s => s.name).includes('Gamma Heavy Lift Example'), false, 'a haulier of another route is not in the job before its lorry is ticked');
+let ch = LB.chosen(B, on([low, 'K|' + K.rows[0].k, 'A|' + A.rows.find(r => /low loader/i.test(r.name)).k]), ctx); eq(ch.types.map(t => t.name.replace(/^(Low loader)(?: \d+(?:T|ft))+/, '$1')).sort(), ['Low loader', 'Low loader from Alpha Works Meru', K.rows[0].name + ' from Beta Works, Kapar'].sort());
+const sup = s => ch.suppliers.find(x => x.name === s), rate = s => sup(s).cells.map(c => [c.rate, c.qty]);
+eq(rate('Gamma Heavy Lift Example'), [[3000, 2]]); eq(sup('Gamma Heavy Lift Example').sst, 360); eq(rate('Delta Haulage Example'), [[3250, 2], [3400, 2]], 'the price of that route, not the first one'); eq(rate('Quick 2 Go Logistic'), [[3300, 2]], 'the 150 for a stop is not used'); eq(sup('Quick 2 Go Logistic').sst, 396);
+ok(ch.types.every(t => !t.stop) && ch.types.filter(t => t.rt).every(t => t.way && t.lk)); ok(sup('Delta Haulage Example').cells[1].quote.route.startsWith('Alpha Works Meru'));
+// the table shows one route
+const X = { esc: s => String(s), money: v => Number(v).toFixed(2), trips: 1, max: 6 }; let h = LB.html(B, on([low, 'K|' + K.rows[0].k]), { ...X, rt: 'K' });
+ok(/3000\.00/.test(h) && !/3300\.00/.test(h) && !/Quick 2 Go/.test(h) && /This route/.test(h) && /3180\.00/.test(h)); h = LB.html(B, on([low]), { ...X, rt: '' }); ok(/This job/.test(h) && !/Gamma/.test(h) && /3498\.00/.test(h));
+h = LB.html(B, on([]), { ...X, rt: 'A' }); ok(/Tick the lorry for this route/.test(h) && (h.match(/data-lb-lorry/g) || []).length === 2); h = LB.html(B, on([]), { ...X, rt: 'K', sups: false, foot: false }); ok(!/data-lb-sup/.test(h) && /data-lb-lorry/.test(h));
+// more than a job can have: the only haulier for a lorry is not left out
+const many = LB.build(Array.from({ length: 7 }, (_, i) => ({ r: q('m' + i, 'Haulier ' + i, 'Boilermech, Subang', 'Kulim, Kedah', [l('Low loader', 3000 + i)]) })), H), J = LB.join([{ id: '', B: many }, { id: 'K', B: K, at: '' }]), U = LB.using(J, on([many.rows[0].k, 'K|' + K.rows[0].k]), 6).map(s => s.name); ok(U.length === 6 && U.includes('Gamma Heavy Lift Example') && U.includes('Haulier 0') && !U.includes('Haulier 6'));
+// the name of the lorry takes the others' beside it
+eq(LB.build(kapar.map(r => ({ r })), { ...H, beside: [q('z', 'Nova Freight Services', 'Boilermech, Subang', 'Kulim, Kedah', [l('Platform 30T, 45ft', 1)])] }).rows.length, 1);
+// the stops: a route with its own lorry is no stop of the other one
+eq(V.count([{ kind: 'pick', place: 'Beta Works, Kapar', own: true }, { kind: 'pick', place: 'Ipoh' }]), { pick: 1, drop: 0 }); eq(V.clean([{ kind: 'pick', place: 'A b', own: true, route: true }]), [{ kind: 'pick', place: 'A b', own: true }]);
+const w = { kind: 'pick', origin: 'Beta Works, Kapar', destination: 'Kulim', place: 'Beta Works, Kapar' }; eq([V.tail(w, 'pick'), V.tail(w, 'drop'), V.tail({ kind: 'drop', origin: 'S', destination: 'Ipoh', place: 'Ipoh' }, 'drop')], [' from Beta Works, Kapar', ', drop off at Beta Works, Kapar', ' to Ipoh']); ok(!V.kinds('Platform 45ft, drop off at Beta Works, Kapar').length);
+ok(C.apart('Alpha Works Meru', 'Beta Works, Kapar, Klang') && !C.apart('Kulim', 'Beta Works, Kapar') && !C.apart('Alpha Works Meru', 'Alpha Works, Meru'));
+const wb = read('quotation_workbench.js'); ok(/function sidePut\(/.test(wb) && /function sideDrop\(/.test(wb) && /function ownVia\(/.test(wb) && /if\(r\.stop\|\|r\.route\)continue/.test(wb)); ok(!/[\u3400-\u9fff]/.test(read('lorry_board.js')));
+console.log('V1D59 TESTS: ' + n + ' passed');

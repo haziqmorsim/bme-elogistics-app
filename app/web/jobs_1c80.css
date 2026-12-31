@@ -124,7 +124,7 @@ html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body .xl-foot .xl-tot
 .qs-wrap>.js-box{margin:12px 0 14px}
 .js-box p{margin:0}.js-box .js-h{color:#46536b}.js-box .js-h b{color:#1b2a44}
 .js-box i{font-style:normal}
-.js-ways{display:grid;max-width:760px;border:1px solid #cfdaf0;border-radius:12px;background:#fff;overflow:hidden}
+.js-ways{display:grid;max-width:980px;border:1px solid #cfdaf0;border-radius:12px;background:#fff;overflow:hidden}
 .js-way{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 14px;min-height:46px;box-sizing:border-box;padding:6px 14px}
 .js-way+.js-way{border-top:1px solid #dde5f4}
 .js-way.on{background:#eef4ff}
@@ -133,6 +133,11 @@ html body .js-box .js-way label span{min-width:0;overflow-wrap:anywhere}
 html body .js-box .js-way input[type="checkbox"]{flex:none;width:17px;height:17px;min-height:0;margin:0;padding:0;accent-color:#2457c5}
 .js-way em{padding:2px 10px;border-radius:7px;background:#2457c5;color:#fff;font-size:12.5px;font-style:normal;font-weight:600}
 .js-way small{color:#5a6780;font-size:12.5px}
+.js-way label small{display:block;font-weight:500}
+.js-way.now{box-shadow:inset 3px 0 0 #2457c5}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .js-box button.js-see{flex:none;width:112px!important;min-height:32px!important;margin:0!important;padding:4px 10px!important;border:1px solid #b9c7e4!important;border-radius:9px!important;background:#fff!important;box-shadow:none!important;color:#1f4fb5!important;font:inherit!important;font-size:13px!important;font-weight:600!important;cursor:pointer}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .js-box button.js-see[aria-pressed="true"]{border-color:#2457c5!important;background:#e2ebff!important;color:#1b469f!important}
+.js-below{padding:12px 14px;border:1px solid #cfdaf0;border-radius:12px;background:#f7faff}
 .js-seg{flex:none;display:inline-flex;border:1px solid #b9c7e4;border-radius:9px;overflow:hidden}
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .js-box .js-seg button{width:auto!important;min-width:0!important;min-height:32px!important;margin:0!important;padding:4px 13px!important;border:0!important;border-radius:0!important;background:#fff!important;box-shadow:none!important;color:#24324d!important;font:inherit!important;font-size:13px!important;font-weight:600!important;cursor:pointer}
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .js-box .js-seg button+button{border-left:1px solid #b9c7e4!important}
@@ -147,6 +152,9 @@ html body .js-box button:is(.js-add,.js-del):hover{border-color:#2456c7;backgrou
 .lb-t .lb-stop .lb-l b{font-weight:600}
 html[data-theme="dark"] .js-box{color:#e6edfb}html[data-theme="dark"] .js-box :is(.js-h,.js-sum,.js-way small){color:#b3c0d6}html[data-theme="dark"] .js-box :is(.js-h,.js-sum) b{color:#e6edfb}
 html[data-theme="dark"] .js-ways{border-color:#2c3f66;background:#111b30}html[data-theme="dark"] .js-way+.js-way{border-color:#24334f}html[data-theme="dark"] .js-way.on{background:#1a2947}
+html[data-theme="dark"] .js-way.now{box-shadow:inset 3px 0 0 #7da2f2}html[data-theme="dark"] .js-below{border-color:#2c3f66;background:#0f1a30}
+html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .js-box button.js-see{border-color:#3d5488!important;background:#17233b!important;color:#a9c4ff!important}
+html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .js-box button.js-see[aria-pressed="true"]{border-color:#7da2f2!important;background:#24386a!important;color:#fff!important}
 html[data-theme="dark"] .js-seg{border-color:#3d5488}
 html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .js-box .js-seg button{background:#17233b!important;color:#dbe6fb!important}
 html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .js-box .js-seg button+button{border-left-color:#3d5488!important}
@@ -154,7 +162,7 @@ html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c
 html[data-theme="dark"] body .js-box button:is(.js-add,.js-del){border-color:#3d5488;background:#17233b;color:#a9c4ff}
 html[data-theme="dark"] body .js-box button.js-del{color:#c3cde0}
 html[data-theme="dark"] body .js-box button:is(.js-add,.js-del):hover{border-color:#7da2f2;background:#1d2c4b}
-@media (max-width:560px){html body .js-box .js-way label{flex:1 1 100%}.js-way :is(.js-seg,em,small){margin-left:27px}}
+@media (max-width:560px){html body .js-box .js-way label{flex:1 1 100%}.js-way :is(.js-seg,em,.js-see),.js-way>small{margin-left:27px}}
 /* 1D55 · the supplier chosen for a Local job, as the manager sees it */
 #approvalPanel .pk-said{display:grid;justify-items:start;gap:5px;padding:12px 14px;border:1px solid #c5d3ee;border-radius:10px;background:#f5f8ff;color:#1b2a44;overflow-wrap:anywhere}
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body #quoteEditor #approvalPanel :is(.pk-said,#pickSupplierBox,.ap-field>label,.qx-final-why)[hidden]{display:none!important}

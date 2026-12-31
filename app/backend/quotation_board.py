@@ -397,7 +397,7 @@ def validate(doc):
     if meta.get('via') is not None:   # 1D55: the stops on the way of a Local job; one still being typed (no place yet) is kept, not a mistake
       via=meta['via']
       if not isinstance(via,list) or len(via)>8 or any(not isinstance(x,dict) or x.get('kind') not in ('pick','drop') or not isinstance(x.get('place',''),str) or len(x.get('place',''))>160 for x in via):raise ValueError('Invalid stops on the way')
-      meta['via']=[{'kind':x['kind'],'place':x.get('place','')} for x in via]
+      meta['via']=[{'kind':x['kind'],'place':x.get('place',''),**({'own':True} if x.get('own') is True else {})} for x in via]   # own (1D59): a route with a lorry and a price of its own
     if any(k in meta for k in ('jobs','stops','split')):   # 1C64: jobs on the trip and drops (see trip_jobs)
       import trip_jobs
       meta['stops']=trip_jobs.clean_stops(meta.get('stops'))
