@@ -39,7 +39,7 @@ S.list = [rec(1, 'Alpha Example Sdn Bhd', 'TOWN B', sizes(1000, 2000, 2100, [500
   rec(4, 'Delta Example', 'TOWN B', [fee('Ocean freight (40HC)', 1500), fee('THC (40HC)', 800)], { state: 'Expired', validUntil: at(-30) }), rec(5, 'Alpha Example', 'TOWN C', [fee('Ocean freight', 100, 'W/M')], { mode: 'LCL', cargo: { cbm: 2 } })];
 // 1D24: a line a load under its route (it was a column a load, crowded with many sizes)
 const cut = (cls) => h.split(new RegExp(`(?=<(?:section|div) class="${cls}[ "])`)).slice(1);
-let h = T.listPage(); const lines = to => { const r = cut('ql-r').find(x => x.includes(to)); return r ? r.split(/(?=<div class="ql-l[ "])/).slice(1).map(x => text(x).replace(/ until .*/, '')) : []; };
+let h = T.listPage(); const lines = to => { const r = cut('ql-r').find(x => x.includes(to)); return r ? r.split(/(?=<div class="ql-l[ "])/).slice(1).map(x => text(x).replace(/ Until .*/, '')) : []; };
 check('a line for each load the route has, LCL first, then the containers from the smallest: the lowest total and whose it is', J(lines('TOWN B')) === J(['LCL for 5 CBM 1 supplier RM 780.00 Gamma Example', '20ft 2 suppliers RM 1,580.00 Beta Example', '40ft 2 suppliers RM 2,980.00 Alpha Example', '40HC 2 suppliers RM 2,980.00 Beta Example']), lines('TOWN B'));
 check('each route once, only the loads it has', cut('ql-r').length === 2 && J(lines('TOWN C')) === J(['LCL for 2 CBM 1 supplier RM 200.00 Alpha Example']), lines('TOWN C'));
 S.kind = '40HC'; h = T.listPage(); check('one load picked: that line only; routes without it are not listed', J(lines('TOWN B')) === J(['40HC 2 suppliers RM 2,980.00 Beta Example']) && !lines('TOWN C').length, lines('TOWN B')); S.kind = '';

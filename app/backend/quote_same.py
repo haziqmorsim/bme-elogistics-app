@@ -75,6 +75,9 @@ def _paid(a, b):
 
 
 def of(a, b):
+    ra, rb = (a or {}).get('copyOf') or (a or {}).get('id'), (b or {}).get('copyOf') or (b or {}).get('id')
+    if ra and ra == rb:                                                     # 1D65: the copy of a quotation for another project is not "saved twice"
+        return ''
     if not a or not b or a.get('id') and a.get('id') == b.get('id') or b.get('id') in (a.get('apart') or []) or a.get('id') and a.get('id') in (b.get('apart') or []):
         return ''
     file = bool(_shas(a) & _shas(b))

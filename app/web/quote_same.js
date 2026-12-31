@@ -30,7 +30,9 @@
   }
   const paid = (a, b) => { const B = money(b); return B.length > 0 && money(a).some(m => B.some(n => Math.abs(m - n) < .051)); };
   function common(a, b) { const m = new Map(); for (const r of a) m.set(r, (m.get(r) || 0) + 1); let n = 0; for (const r of b) if (m.get(r)) { m.set(r, m.get(r) - 1); n++; } return n; }
+  const root0 = x => x && (x.copyOf || x.id) || '';
   function of(a, b) {
+    if (root0(a) && root0(a) === root0(b)) return '';            // 1D65: the copy of a quotation for another project is not "saved twice"
     if (!a || !b || a.id && a.id === b.id || (a.apart || []).includes(b.id) || (b.apart || []).includes(a.id)) return '';
     const S = new Set(shas(b)), file = shas(a).some(s => S.has(s)); if (!file && !alike(a.supplier, b.supplier)) return '';
     const A = rates(a), B = rates(b), n = common(A, B), less = Math.min(A.length, B.length), more = Math.max(A.length, B.length), all = more > 0 && n === more;

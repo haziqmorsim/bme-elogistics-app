@@ -28,20 +28,11 @@ class AlsoFor(unittest.TestCase):
     def tearDown(self):
         R.get, R._update = self.kept
 
-    def test_added_once(self):
-        got = R.share(['a', 'b', 'a'], ' pb 0999 ', True, ME)
-        self.assertEqual([x['alsoFor'] for x in got], [['PB0999'], ['PB0999']])
-        self.assertEqual(R.share(['a'], 'PB-0999', True, ME)[0]['alsoFor'], ['PB0999'])
-        self.assertEqual((self.db['a']['project'], self.db['a']['rev']), ('PB0958', 3))          # its own number stays, a form open on it can still be saved
-
-    def test_its_own_number_is_not_another(self):
-        self.assertNotIn('alsoFor', R.share(['b'], 'PB0960', True, ME)[0])
-
     def test_taken_off(self):
-        R.share(['a'], 'PB0999 & PB1000', True, ME)
+        self.db['a']['alsoFor'] = ['PB0999', 'PB1000']                                              # given before 1D65; now a copy is made (test_v1d65)
         self.assertEqual(R.share(['a'], 'pb0999', False, ME)[0]['alsoFor'], ['PB1000'])
         self.assertNotIn('alsoFor', R.share(['a'], 'PB1000', False, ME)[0])
-        self.assertEqual(self.log, ['ALSO_FOR', 'NOT_FOR', 'NOT_FOR'])
+        self.assertEqual(self.log, ['NOT_FOR', 'NOT_FOR'])
 
     def test_refused(self):
         for ids, no in (([], 'PB0999'), (['a'], ''), (['a'], 'mill'), ('a', 'PB0999')):
@@ -50,12 +41,6 @@ class AlsoFor(unittest.TestCase):
         with self.assertRaises(KeyError):
             R.share(['a', 'zz'], 'PB0999', True, ME)
         self.assertEqual(self.log, [])                                                          # one is not there: none is changed
-
-    def test_not_without_end(self):
-        with self.assertRaises(ValueError):
-            for n in range(30):
-                R.share(['a'], 'PB%04d' % (2000 + n), True, ME)
-        self.assertEqual(len(self.db['a']['alsoFor']), R.MAX_ALSO)
 
     def test_server_asks_for_edit_access(self):
         src = (APP / 'server.py').read_text(encoding='utf-8')

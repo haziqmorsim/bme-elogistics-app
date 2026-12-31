@@ -3743,6 +3743,9 @@ class Handler(SimpleHTTPRequestHandler):
                 if bm:
                     if not access.allowed(user,'quotedata','edit'):return self.respond(403,{'error':'Quote Data Edit access required'})
                     return self.respond(200,{'record':quote_records.undelete(bm.group(1),user) if bm.group(2)=='undelete' else quote_records.put_back(bm.group(1),req.get('at'),req.get('rev'),user)})
+                if url=='/api/quote-records/purge':   # 1D65 (asked): deleted ones out of the list for good
+                    if not access.allowed(user,'quotedata','edit'):return self.respond(403,{'error':'Quote Data Edit access required'})
+                    return self.respond(200,quote_records.purge(req.get('ids'),user))
                 if url=='/api/quote-records/delete-project':   # 1D64 (asked): a project number out of Quote Data; asked first (ask: true) what that does
                     if not access.allowed(user,'quotedata','edit'):return self.respond(403,{'error':'Quote Data Edit access required'})
                     used=self._quotes_used()
@@ -3754,6 +3757,7 @@ class Handler(SimpleHTTPRequestHandler):
                 dm=re.fullmatch(r'/api/quote-records/([a-fA-F0-9-]{36})/delete',url)   # 1C85: deleted for good (edit access)
                 if dm:   # a manager, the COO or an administrator only
                     if str((user or {}).get('role') or '').lower() not in ('admin','manager','coo'):return self.respond(403,{'error':'Only a manager, the COO or an administrator can delete a quote record'})
+                    if req.get('for'):return self.respond(200,{'record':quote_records.delete_for(dm.group(1),str(req['for']),user)})   # 1D65: for one of its projects only
                     return self.respond(200,quote_records.delete(dm.group(1),user))
                 am=re.fullmatch(r'/api/quote-records/([a-fA-F0-9-]{36})/(apart|merge)',url)   # 1D44: one quotation saved twice: two after all, or made one
                 if am:

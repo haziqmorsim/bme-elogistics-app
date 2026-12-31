@@ -135,9 +135,15 @@
     return out;
   }
   const RANK = { Valid: 0, Expired: 2, Withdrawn: 3 };
+  /** 1D65 · the copies of one quotation for several projects are offered once: the one of the job's project, else the first one. A copy whose prices were changed stands for itself */
+  function onceEach(L) {
+    const key = r => `${r.copyOf || r.paperId || r.id}|${norm(r.origin)}|${norm(r.destination)}|${r.state}|${(r.lines || []).map(l => `${l.type}:${l.rate}:${l.currency || ''}:${l.uom || ''}`).join(',')}`, best = new Map();
+    for (const x of L) { const k = key(x.r), b = best.get(k); if (!b || x.n > b.n || x.n === b.n && b.r.copyOf && !x.r.copyOf) best.set(k, x); }
+    return L.filter(x => best.get(key(x.r)) === x);
+  }
   function list(job, quotes) {
     const drop = strays(job, quotes);
-    return (quotes || []).map(r => ({ r, m: r.state === 'Withdrawn' || drop.has(r) ? null : of(job, r) })).filter(x => x.m).map(x => ({ r: x.r, ...x.m }))
+    return onceEach((quotes || []).map(r => ({ r, m: r.state === 'Withdrawn' || drop.has(r) ? null : of(job, r) })).filter(x => x.m).map(x => ({ r: x.r, ...x.m })))
       .sort((a, b) => b.n - a.n || (RANK[a.r.state] || 0) + !!a.r.future - (RANK[b.r.state] || 0) - !!b.r.future || String(b.r.quoteDate || b.r.createdAt || '').localeCompare(String(a.r.quoteDate || a.r.createdAt || '')));
   }
   /** the list of places, asked for once (it is not on every page from the beginning) */

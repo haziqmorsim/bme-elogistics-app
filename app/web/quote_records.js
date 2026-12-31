@@ -132,6 +132,15 @@
     if (k === 'soon') return 'Ends ' + inDays(n);
     return n == null ? 'Valid · no end date' : `Valid · ${n} days left`;
   }
+  /** 1D65 (asked: the dates easy to see) · until when, the same everywhere in the lists: the date, under it how long that still is, in the colour of its state */
+  function whenBox(x) {
+    const k = stKey(x), n = daysLeft(x), w = v => `${v} day${v === 1 ? '' : 's'}`, box = (t, a, d, s) => `<span class="ql-when t-${t}"><b>${a ? `<i>${a}</i> ` : ''}${d}</b>${s ? `<small>${s}</small>` : ''}</span>`;
+    if (k === 'withdrawn') return box('none', '', 'Withdrawn');
+    if (k === 'expired') return box('end', 'Ended', day(x.validUntil), n == null ? 'Expired' : `Expired ${n === -1 ? 'yesterday' : w(-n) + ' ago'}`);
+    if (k === 'future') { const s = dnum(x.validFrom) - dnum(todayIso()); return box('later', 'From', day(x.validFrom), `Starts ${inDays(s)}`); }
+    if (n == null) return box('none', '', 'No end date');
+    return box(k === 'soon' ? 'soon' : 'ok', 'Until', day(x.validUntil), k === 'soon' ? `Ends ${inDays(n)}` : `${w(n)} left`);
+  }
   const pill = (x, big) => `<span class="qr-pill st-${stKey(x)}${big ? ' big' : ''}">${esc(stWords(x))}</span>`;
   /** how far into its validity a quote is (0 – 100 %), for the small bars */
   function elapsed(x) { const s = dnum(startOf(x)), e = dnum(x.validUntil), t = dnum(todayIso()); if (s == null || e == null || e <= s) return x.state === 'Expired' ? 100 : null; return Math.max(0, Math.min(100, (t - s) / (e - s) * 100)); }
@@ -246,6 +255,13 @@
     for (const g of m.values()) g.rows.sort((a, b) => rankOf(a) - rankOf(b) || String(b.validUntil || '9').localeCompare(String(a.validUntil || '9')) || String(a.supplier).localeCompare(String(b.supplier)));
     return [...m.values()].sort((a, b) => b.rows.filter(isLive).length - a.rows.filter(isLive).length || b.rows.length - a.rows.length || `${a.origin}${a.destination}`.localeCompare(`${b.origin}${b.destination}`));
   }
+  /** 1D65 · the copies of one quotation (one for each project) are one supplier's one price: side by side with the others it stands once. keep: the one that is looked at.
+      A copy whose prices or dates were changed stands for itself */
+  function noKin(rows, keep) {
+    const key = y => `${y.copyOf || paperId(y.id)}|${y.validFrom || ''}|${y.validUntil || ''}|${y.state}|${(y.lines || []).map(l => `${l.type}:${l.rate}:${l.currency || ''}:${l.uom || ''}`).join(',')}`, at = new Map();
+    for (const y of rows) { const k = key(y), b = at.get(k); if (!b || y.id === keep || b.id !== keep && b.copyOf && !y.copyOf) at.set(k, y); }
+    return at.size === rows.length ? rows : rows.filter(y => at.get(key(y)) === y);
+  }
   const rankOf = x => ({ valid: 0, soon: 1, future: 2, expired: 3, withdrawn: 4 })[stKey(x)];
   /** what a quotation comes to: their own total when written, else the fees read for the cargo it was quoted for */
   function totalOf(x) {
@@ -320,8 +336,7 @@
   /** the last columns of a line: the price, whose it is (or which quotation), until when. c: the quotation, o.vs: how it stands is said */
   function lineEnd(g, c, o) {
     const x = c.y, k = stKey(x), f = figures(g), few = c.miss && c.miss.length ? `<small class="b t-soon" title="No price written for ${esc(missWords(c))}: the others charge it">fewer fees</small>` : '';
-    const until = k === 'expired' ? `<span class="u t-end">ended ${day(x.validUntil)}</span>` : k === 'withdrawn' ? '<span class="u ql-off">withdrawn</span>' : k === 'future' ? `<span class="u t-later">from ${day(x.validFrom)}</span>`
-      : x.validUntil ? `<span class="u${k === 'soon' ? ' t-soon' : ''}"><span class="ql-q">until </span>${day(x.validUntil)}<small class="b${k === 'soon' ? ' t-soon' : ''}">${untilWords(x)}</small></span>` : '<span class="u ql-off">no end date</span>';
+    const until = `<span class="u">${whenBox(x)}</span>`;
     const tip = f.sups > 1 && f.low && f.high && f.high.total > f.low.total ? ` title="${esc(`${f.sups} suppliers, ${rm(f.low.total)} to ${rm(f.high.total)}`)}"` : '';
     return `<span class="ql-n p"${tip}><b>${c.total == null ? '<span class="ql-off">no total</span>' : rm(c.total)}</b>${fxShort(c.fx)}${(o.vs ? standWords(standing(g, x.id)) : '') || few}</span><span class="w">${o.who}</span>${until}`;
   }
@@ -383,7 +398,7 @@
         <span class="r">${v.key === '-' ? `<span class="ql-mute">Saved before a number was needed${canEdit() ? '. Open to type them' : ''}</span>` : R.slice(0, 3).map(r => UI.route(r.origin, r.destination, r.end)).join('') + (R.length > 3 ? `<small class="b">and ${R.length - 3} more</small>` : '')}</span>
         <span class="s">${esc(sup.slice(0, 3).join(', '))}${sup.length > 3 ? ` and ${sup.length - 3} more` : ''}</span>
         ${loc ? `<span class="lo">${lorries(v)}</span>` : `<span class="ql-n t">${low ? `<b>${rm(low.t.v)}</b><small class="b">${esc(short(low.x.supplier))}</small>` : one ? `<b>${one.hi - one.v > .005 ? 'RM ' + whole(one.v) : rm(one.v)}</b>${one.hi - one.v > .005 ? `<small class="b">to ${whole(one.hi)}, by load</small>` : ''}` : `<span class="ql-off">—</span>${noLowest(U) ? `<small class="b">${noLowest(U)}</small>` : ''}`}</span>`}
-        <span class="v">${e ? `<span class="${isSoon(e) ? 't-soon' : ''}">${day(e.validUntil)}</span><small class="b${isSoon(e) ? ' t-soon' : ''}">${untilWords(e)}</small>` : `<span class="ql-off">${live.length ? 'no end date' : 'none valid'}</span>`}</span>${canEdit() ? `<span class="pd">${v.key === '-' ? '' : `<button type="button" class="ql-btn sm text danger" data-qpjdel="${esc(v.name)}" aria-label="Delete project ${esc(v.name)}">Delete</button>`}</span>` : ''}${GO}</div>`; }).join('')}
+        <span class="v">${e ? `${whenBox(e)}` : `<span class="ql-off">${live.length ? 'no end date' : 'none valid'}</span>`}</span>${canEdit() ? `<span class="pd">${v.key === '-' ? '' : `<button type="button" class="ql-btn sm text danger" data-qpjdel="${esc(v.name)}" aria-label="Delete project ${esc(v.name)}">Delete</button>`}</span>` : ''}${GO}</div>`; }).join('')}
       ${UI.pager(L.length, P.at, PER.projects, 'data-qpage', 'project')}</section>`;
   }
   /** a project on its own page: under each route what was quoted, by whom, for how much and until when */
@@ -411,7 +426,7 @@
     if (!D.length && !K.length) { toast(`${pj} has no quotation any more`); refresh(true); return; }
     document.getElementById('qrPjDel')?.remove(); const m = document.createElement('div'); m.className = 'qr-modal qr-app'; m.id = 'qrPjDel'; m.setAttribute('role', 'alertdialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'qrPjDelT');
     m.innerHTML = `<div class="qr-mbox"><h3 id="qrPjDelT">Delete ${pj} from Quote Data?</h3>
-      ${D.length ? `<p class="qr-msub"><b>${UI.count(D.length, 'quotation')} will be deleted.</b> Deleted by mistake? You can put ${D.length === 1 ? 'it' : 'them'} back for 60 days, under the list.</p>${nos(D)}` : ''}
+      ${D.length ? `<p class="qr-msub"><b>${UI.count(D.length, 'quotation')} will be deleted.</b> Deleted by mistake? You can put ${D.length === 1 ? 'it' : 'them'} back for 2 days, under the list.</p>${nos(D)}` : ''}
       ${K.length ? `<p class="qr-msub"><b>${UI.count(K.length, 'quotation')} will stay</b>, under ${esc(other.slice(0, 4).join(', '))}${other.length > 4 ? ` and ${other.length - 4} more` : ''}. Only the number ${pj} is taken off.</p>${nos(K)}` : ''}
       <p class="qr-msub">Your jobs are not changed.${may ? '' : ' Only a manager, the COO or an administrator can delete a quotation.'}</p>
       <div class="qr-dacts"><button type="button" class="qr-btn" data-pd="no">Keep it</button>${may ? `<button type="button" class="qr-btn primary danger" data-pd="yes">Delete ${pj}</button>` : ''}</div></div>`;
@@ -435,7 +450,7 @@
     return LQ().page({ list: p.rows, loc: S.loc, get at() { return S.at; }, set at(v) { S.at = v; } }, { head: head + type, esc, UI, rm, short, day, twice: canEdit() ? w => { const x = S.list.find(r => r.id === paperId(w.x.id)); const one = x && !(x.lines || []).some(l => l !== w.l && !(l.type === w.l.type && l.rate === w.l.rate) && !l.cond && Number(l.rate) > 0), at = !x ? -1 : one ? canDelete() ? 'all' : -1 : placeOf(x, w.l); return `<span class="ql-dupb">${peekBtn(x || w.x, 'ql-btn sm')}${at === -1 ? '' : delBtn(x, w.l, at)}</span>`; } : null, stKey, stWords, supKey, docLink, pjName, loadName: k => loadName(k), alsoFor, tripKey: wayKey, asks: askable, canJob: canJob() && !none, scanBtn: '', newBtn: '',
       from: x => none || pjKey(x) === p.key ? alsoFor(x).length ? `also for ${alsoFor(x).slice(0, 3).join(', ')}` : '' : `quoted for ${pjName(x.project) || 'no project'}`, share: canEdit() && !none ? { btn: shareBtn, html: shareHtml } : null,
       routeJob: g => canJob() && !none && g.rows.some(w => /valid|soon/.test(w.st) && w.rate) ? `<button type="button" class="ql-btn sm" data-locroute="${esc(g.key)}" title="A job with this project number and this route: every haulier side by side">Start a job</button>` : '',
-      askBtn: x => canEdit() && askable(x) && window.BMQuoteData ? `<small class="b"><button type="button" class="ql-link" data-qask="${esc(x.id)}">Ask for new rates</button></small>` : '' }) + restNote(p, rest);
+      when: whenBox, askBtn: x => canEdit() && askable(x) && window.BMQuoteData ? `<small class="b"><button type="button" class="ql-link" data-qask="${esc(x.id)}">Ask for new rates</button></small>` : '' }) + restNote(p, rest);
   }
   async function saveProject(id) {
     const x = S.list.find(r => r.id === id), i = host.querySelector(`[data-qpjset="${CSS.escape(id)}"]`), v = i ? i.value.trim() : ''; if (!x || S.busy) return; if (!v) { toast('Type the project number first', 'bad'); if (i) i.focus(); return; }
@@ -451,22 +466,24 @@
     const r = tripIn(p, L[0]), x = C().fullest(L), c = (L.find(y => (y.cargo || {}).cbm) || x).cargo || {}; if (!window.BMQuoteData.startJob({ ...x, direction: x.direction || (r && r.way !== 'Abroad' ? r.way : ''), project: p.name, want: { load: loadOn(x), ids: L.map(y => y.id), cbm: c.cbm || 0, kg: c.kg || 0 } })) toast('The Jobs page is not open to your account', 'bad');
   }
 
-  /* ── 1D49 (asked) · the quotations of an old project for a new project number: the number is typed once, and the new project has them too, here and in Start a job.
-     Nothing is scanned or copied; each stays one quotation ── */
+  /* ── 1D49, 1D65 (asked) · the quotations of an old project for a new project number: the number is typed once, and the new project gets a copy of each, with its own number.
+     What is deleted or changed in one project stays as it is in the other ── */
   const shareBtn = (at, ids) => `<button type="button" class="ql-btn sm" data-qshare="${esc(at)}" data-ids="${esc([...new Set(ids.map(paperId))].join(','))}" aria-expanded="${!!(S.share && S.share.at === at)}">Use for another project</button>`;
   function shareHtml(at) {
     const s = S.share; if (!s || s.at !== at) return ''; const n = s.ids.length, busy = S.busy === 'share' ? ' disabled' : '';
-    return `<div class="ql-share"><label class="ql-f"><span>New project number</span><input data-qshareno maxlength="60" autocomplete="off" placeholder="e.g. PB0999" value="${esc(s.no || '')}"></label><button type="button" class="ql-btn ql-main" data-qsharego=""${busy}>Save</button>${canStart() && canJob() && s.live ? `<button type="button" class="ql-btn" data-qsharego="job"${busy}>Save and start a job</button>` : ''}<button type="button" class="ql-link" data-qshareno1>Cancel</button><p>${n === 1 ? 'This quotation is' : `These ${n} quotations are`} then for that project too. You do not scan ${n === 1 ? 'it' : 'them'} again.</p></div>`;
+    return `<div class="ql-share"><label class="ql-f"><span>New project number</span><input data-qshareno maxlength="60" autocomplete="off" placeholder="e.g. PB0999" value="${esc(s.no || '')}"></label><button type="button" class="ql-btn ql-main" data-qsharego=""${busy}>Save</button>${canStart() && canJob() && s.live ? `<button type="button" class="ql-btn" data-qsharego="job"${busy}>Save and start a job</button>` : ''}<button type="button" class="ql-link" data-qshareno1>Cancel</button><p>That project gets its own copy of ${n === 1 ? 'this quotation' : `these ${n} quotations`}. Deleting or changing a copy does not touch the original.</p></div>`;
   }
   function openShare(at, ids) { S.share = S.share && S.share.at === at ? null : { at, ids, no: '', live: ids.some(i => isLive(S.list.find(x => x.id === i) || {})) }; const y = window.scrollY; render(); window.scrollTo(0, y); (host.querySelector('[data-qshareno]') || [...host.querySelectorAll('[data-qshare]')].find(b => b.dataset.qshare === at))?.focus({ preventScroll: true }); }
+  /** the numbers one quotation serves: two on one paper, or given before a copy was made of it. Deleted for one of them, it stays for the others */
+  const delFor = x => [...new Set([...String(x.project || '').split(/\s*[&,;]\s*/), ...(x.alsoFor || [])].filter(Boolean).map(pjName))];
   async function saveShare(then) {
     const s = S.share, i = host.querySelector('[data-qshareno]'), v = i ? pjName(i.value.trim()) : ''; if (!s || S.busy) return; s.no = v; if (!v || !/\d/.test(v) || PJ() && !PJ().keys(v).length) { toast('Type the new project number first, e.g. PB0999', 'bad'); if (i) i.focus(); return; }
     const all = s.ids.map(id => S.list.find(x => x.id === id)).filter(Boolean); if (all.length && all.every(x => pjKeys(x).includes(PJ() ? PJ().key(v) : v))) { toast(`${esc(v)} has ${all.length === 1 ? 'this quotation' : 'these quotations'} already`, 'bad'); if (i) i.focus(); return; }
     S.busy = 'share'; for (const b of host.querySelectorAll('[data-qsharego]')) b.disabled = true;
     try {
-      const d = await api('/api/quote-records/also', { body: { ids: s.ids, project: v } }), by = new Map((d.records || []).map(x => [x.id, x])); S.list = S.list.map(x => by.has(x.id) ? { ...x, ...by.get(x.id) } : x); useMark(); if (S.cur && by.has(S.cur.id)) S.cur = S.list.find(x => x.id === S.cur.id);
-      if (PJ() && PJ().forget) PJ().forget(); S.share = null; S.busy = ''; toast(`✓ ${esc(v)} has ${s.ids.length === 1 ? 'this quotation' : `these ${s.ids.length} quotations`} too`, 'good');
-      const k = PJ() ? PJ().key(v) : v, p = projectMap(S.list).get(k); if (then === 'job' && p) { const x = p.rows.flatMap(tripsOf).find(y => s.ids.includes(paperId(y.id)) && isLive(y)); if (x) { render(); return startProject(k, tripIn(p, x).key); } } if (p) openProj(k); else render();
+      const d = await api('/api/quote-records/also', { body: { ids: s.ids, project: v } }), made = d.records || [], ids = new Set(made.map(x => x.id)); S.list = [...made, ...S.list.filter(x => !ids.has(x.id))]; useMark();
+      if (PJ() && PJ().forget) PJ().forget(); S.share = null; S.busy = ''; toast(`✓ ${esc(v)} has its own copy of ${made.length === 1 ? 'the quotation' : `${made.length} quotations`}`, 'good');
+      const k = PJ() ? PJ().key(v) : v, p = projectMap(S.list).get(k); if (then === 'job' && p) { const x = p.rows.flatMap(tripsOf).find(y => (ids.has(paperId(y.id)) || s.ids.includes(paperId(y.id))) && isLive(y)); if (x) { render(); return startProject(k, tripIn(p, x).key); } } if (p) openProj(k); else render();
     } catch (e) { S.busy = ''; toast(esc(e.message), 'bad'); render(); }
   }
   /** a number typed by mistake is taken off again */
@@ -482,7 +499,7 @@
         return `<div class="ql-tr${S.lastSup === s.key ? ' was' : ''}" data-go data-qsup="${esc(s.key)}"><span class="a"><button type="button" class="ql-name" data-qsup="${esc(s.key)}">${esc(short(s.name))}</button>${f.where.length ? `<small class="b">${esc(f.where.slice(0, 3).join(', '))}${f.where.length > 3 ? ` and ${f.where.length - 3} more` : ''}</small>` : ''}${f.loads.length ? `<small class="b ql-mid">${loadsOf(f)}</small>` : ''}</span><span class="b0">${loadsOf(f) || '<span class="ql-off">—</span>'}</span>
           <span class="ql-n b1">${f.routes || '<span class="ql-off">0</span>'}<span class="ql-q"> route${f.routes === 1 ? '' : 's'}</span></span><span class="ql-n b2">${f.live.length || '<span class="ql-off">0</span>'}<span class="ql-q"> valid</span></span>
           <span class="ql-n b3">${f.low ? `<b class="t-ok">${f.low}</b> <small>of ${f.lines}</small>` : `<span class="ql-off">${f.lines ? `none <small>of ${f.lines}</small>` : '—'}</span>`}<span class="ql-q"> lowest</span></span>
-          <span class="b4">${e ? `<span class="${isSoon(e) ? 't-soon' : ''}">${day(e.validUntil)}</span><small class="b${isSoon(e) ? ' t-soon' : ''}">${untilWords(e)}</small>` : '<span class="ql-off">—</span>'}</span>
+          <span class="b4">${e ? `${whenBox(e)}` : '<span class="ql-off">—</span>'}</span>
           <span class="b5">${f.ask.length ? `<b>${f.ask.length}</b>${canEdit() && window.BMQuoteData ? ` <button type="button" class="ql-link" data-qaskall="${esc(s.key)}" title="One message to ${esc(short(s.name))} for all of them">Ask</button>` : ''}` : '<span class="ql-off">—</span>'}</span>${GO}</div>`; }).join('')}
       ${UI.pager(L.length, P.at, PER.suppliers, 'data-qpage', 'supplier')}</section>`;
   }
@@ -498,7 +515,7 @@
       <span class="r">${S.page === 'proj' && (S.proj === '-' || !inLoc()) ? (S.proj === '-' && canEdit() ? `<span class="ql-setpj"><input data-qpjset="${esc(x.id)}" list="qrProjectsL" maxlength="60" autocomplete="off" placeholder="e.g. PB0923" aria-label="Project number of ${esc(x.recordNo)}"><button type="button" class="ql-btn sm" data-qpjsave="${esc(x.id)}">Save</button></span>` : `${esc([x.mode, x.term].filter(Boolean).join(', ')) || (x.pol || x.pod ? '' : '<span class="ql-off">—</span>')}${ownRoute(x, trip) ? `<small class="b" title="From and To as this supplier writes them">${esc(ownRoute(x, trip))}</small>` : x.pol || x.pod ? `<small class="b">${esc(x.pol || '?')} to ${esc(x.pod || '?')}</small>` : ''}`) : (r ? UI.route(r.origin, r.destination, r.end) : '') + (alsoTo(x) ? `<small class="b">${esc(alsoTo(x))}</small>` : '') + (x.project ? `<small class="b">${esc(x.project)}</small>` : '')}</span>
       <span class="c">${esc(forWhat(x))}${cg ? `<small class="b">${esc(cg)}</small>` : ''}</span>
       <span class="ql-n t">${t ? `<b title="${t.how === 'the fees read' ? 'From the fees read' : 'Their own total'}">${up ? 'RM ' + whole(t.v) : rm(t.v)}</b>${up ? `<small class="b">to ${whole(t.hi)}, by load</small>` : /before/.test(t.how) ? '<small class="b">before SST</small>' : ''}${!up && t.paper ? `<small class="b t-soon" title="The supplier’s own total. It is not what its prices come to">their paper: <span class="nb">${rm(t.paper)}</span></small>` : ''}` : '<span class="ql-off">no total</span>' + fxShort(C() ? C().noFx(x) : [])}</span>
-      <span class="v"><span class="ql-pill t-${{ valid: 'ok', soon: 'soon', future: 'later', expired: 'end' }[k] || 'none'}">${esc(stWords(x).replace(' · ', ', '))}</span>${canEdit() && askable(x) && window.BMQuoteData ? `<small class="b"><button type="button" class="ql-link" data-qask="${esc(x.id)}" title="A message to ${esc(short(x.supplier))}, ready to send">Ask for new rates</button></small>` : ''}</span>${GO}</div>`;
+      <span class="v">${whenBox(x)}${canEdit() && askable(x) && window.BMQuoteData ? `<small class="b"><button type="button" class="ql-link" data-qask="${esc(x.id)}" title="A message to ${esc(short(x.supplier))}, ready to send">Ask for new rates</button></small>` : ''}</span>${GO}</div>`;
   }
   const QUOTE_HEAD = '<div class="ql-lh rec"><span>No.</span><span>Supplier</span><span>Route</span><span class="c">Cargo</span><span class="ql-n" title="Worked out from its prices, for the cargo it was quoted for">Comes to</span><span>Validity</span><span></span></div>';
   function allHtml(list) {
@@ -522,14 +539,24 @@
     if (S.loaded && !S.error && S.list.length && S.page === 'proj' && projectMap(S.list).has(S.proj)) { host.innerHTML = projectPage(projectMap(S.list).get(S.proj)) + goneHtml(S.proj); return; }
     host.innerHTML = listPage() + goneHtml(); wirePick();
   }
-  /* ── 1D55 (asked) · deleted by mistake: the quotations deleted lately stand under the list, each with a button that brings it back ── */
+  /* ── 1D55, 1D65 (asked) · the quotations deleted lately stand under the list for two days: put back, or deleted for good now. After the two days each is gone by itself ── */
+  const goneAt = x => Date.parse(x.until || '') || 0;
+  const goneIn = x => { const h = (goneAt(x) - Date.now()) / 36e5; return h <= 1 ? 'in less than an hour' : h < 24 ? `in ${Math.floor(h)} hour${h < 2 ? '' : 's'}` : h < 47 ? 'in 1 day' : 'in 2 days'; };
+  const goneList = pj => (S.gone || []).filter(x => (areaOf(x) === 'loc') === inLoc() && (!pj || pjKey(x) === pj) && (!x.until || goneAt(x) > Date.now()) && !S.list.some(y => y.id === x.id));
   function goneHtml(pj) {
-    if (!S.loaded || S.error || !canEdit()) return ''; const L = (S.gone || []).filter(x => (areaOf(x) === 'loc') === inLoc() && (!pj || pjKey(x) === pj) && !S.list.some(y => y.id === x.id)); if (!L.length) return '';
+    if (!S.loaded || S.error || !canEdit()) return ''; const L = goneList(pj); if (!L.length) return '';
     const price = x => (x.lines || []).filter(l => !l.cond && Number(l.rate) > 0), said = x => { const P = price(x); return P.slice(0, 5).map(l => `${esc(l.type)} <span class="nb">${rmRate(l.rate, l.currency)}</span>`).join(', ') + (P.length > 5 ? `, and ${P.length - 5} more` : ''); };
-    return `<div class="ql-note qr-gonebar"><span>${UI.count(L.length, 'quotation')} deleted lately.</span><button type="button" class="ql-link" data-qgone="open" aria-expanded="${!!S.goneOn}">${S.goneOn ? 'Close' : `Show ${L.length === 1 ? 'it' : 'them'}`}</button></div>${S.goneOn ? `<section class="ql-list qr-gone" aria-label="Deleted lately">${L.slice(0, 30).map(x => `<div class="qr-gonerow"><div><b>${esc(short(x.supplier))}</b> <span class="ql-mute">${esc([x.recordNo, x.quoteRef, pj ? '' : pjName(x.project)].filter(Boolean).join(', '))}</span><small class="b">${esc(x.origin)} → ${esc(x.destination)}</small><small class="b">${said(x)}</small><small class="b">Deleted on ${day(localDay(x.deletedAt))}${x.deletedBy ? ' by ' + esc(x.deletedBy) : ''}</small></div><span class="qr-goneb">${peekBtn(x, 'ql-btn sm')}<button type="button" class="ql-btn sm ql-main" data-qgone="back" data-id="${esc(x.id)}" ${S.busy === 'gone' ? 'disabled' : ''}>Put back</button></span></div>`).join('')}</section>` : ''}`;
+    const off = S.busy === 'gone' ? 'disabled' : '', it = L.length === 1 ? 'it' : 'them', may = canDelete();
+    const sure = (id, q) => `<span class="qr-delq" role="group" aria-label="${esc(q)}"><b>${esc(q)}</b><button type="button" class="ql-btn sm" data-qgone="no">Keep</button><button type="button" class="ql-btn sm danger" data-qgone="purge" data-id="${esc(id)}" ${off}>Delete for good</button></span>`;
+    return `<div class="ql-note qr-gonebar"><span><b>${UI.count(L.length, 'quotation')} deleted lately.</b> ${L.length === 1 ? 'It goes' : 'Each goes'} away for good 2 days after it was deleted.</span><button type="button" class="ql-link" data-qgone="open" aria-expanded="${!!S.goneOn}">${S.goneOn ? 'Close' : `Show ${it}`}</button></div>${S.goneOn ? `<section class="ql-list qr-gone" aria-label="Deleted lately">${may && L.length > 1 ? `<div class="qr-goneall">${S.goneAsk === '*' ? sure('*', `Delete all ${L.length} for good? They cannot be put back.`) : `<button type="button" class="ql-btn sm danger" data-qgone="ask" data-id="*" ${off}>Delete all ${L.length} for good</button>`}</div>` : ''}${L.slice(0, 30).map(x => `<div class="qr-gonerow"><div><b>${esc(short(x.supplier))}</b> <span class="ql-mute">${esc([x.recordNo, x.quoteRef, pj ? '' : pjName(x.project)].filter(Boolean).join(', '))}</span><small class="b">${esc(x.origin)} → ${esc(x.destination)}</small><small class="b">${said(x)}</small><small class="b">Deleted on ${day(localDay(x.deletedAt))}${x.deletedBy ? ' by ' + esc(x.deletedBy) : ''}${x.until ? `. <b class="t-soon">Gone for good ${goneIn(x)}</b>` : ''}</small></div>${S.goneAsk === x.id ? sure(x.id, 'Delete it for good? It cannot be put back.') : `<span class="qr-goneb">${peekBtn(x, 'ql-btn sm')}<button type="button" class="ql-btn sm ql-main" data-qgone="back" data-id="${esc(x.id)}" ${off}>Put back</button>${may ? `<button type="button" class="ql-btn sm danger" data-qgone="ask" data-id="${esc(x.id)}" ${off} aria-label="Delete ${esc(x.recordNo)} for good">Delete</button>` : ''}</span>`}</div>`).join('')}</section>` : ''}`;
   }
   async function goneDo(a, id) {
-    if (a === 'open') { S.goneOn = !S.goneOn; const y = window.scrollY; render(); window.scrollTo(0, y); return; }
+    const still = () => { const y = window.scrollY; render(); window.scrollTo(0, y); };
+    if (a === 'open') { S.goneOn = !S.goneOn; S.goneAsk = ''; return still(); }
+    if (a === 'ask' || a === 'no') { S.goneAsk = a === 'ask' ? id : ''; still(); if (S.goneAsk) host.querySelector('.qr-gone [data-qgone="no"]')?.focus(); return; }
+    if (a === 'purge') { if (S.busy) return; const ids = id === '*' ? goneList(S.page === 'proj' && !S.cur ? S.proj : '').map(x => x.id) : [id]; S.busy = 'gone';
+      try { await api('/api/quote-records/purge', { body: { ids } }); S.gone = (S.gone || []).filter(x => !ids.includes(x.id)); toast(`${ids.length === 1 ? 'It is' : 'They are'} deleted for good`, 'good'); } catch (e) { toast(esc(e.message), 'bad'); }
+      S.busy = ''; S.goneAsk = ''; return still(); }
     const x = (S.gone || []).find(q => q.id === id); if (!x || S.busy) return; S.busy = 'gone';
     try { const d = await api(`/api/quote-records/${encodeURIComponent(id)}/undelete`, { body: {} }); S.busy = ''; S.last = id; await refresh(true); render(); toast(`✓ ${esc(d.record.recordNo)} of ${esc(short(d.record.supplier))} is back`, 'good'); }
     catch (e) { S.busy = ''; render(); toast(esc(e.message), 'bad'); }
@@ -595,7 +622,7 @@
     const list = pre, kinds = [...new Set(mine.flatMap(loads1))].sort((a, b) => loadAt(a) - loadAt(b));
     const nP = projectRows(list).length, nS = new Set(list.map(x => supKey(x.supplier))).size, count = f => mine.filter(x => matches(x, f)).length, none = [...routeMap(mine).values()].filter(r => !r.valid).length;
     const states = [['Valid', 'Valid', 'ok'], ...(S.filter === 'Week' ? [['Week', 'Ending in 7 days', 'soon', 'From your To do list: the supplier has no newer quotation for the route']] : []), ['Soon', `Ending in ${SOON} days`, 'soon'], ['Ask', 'Ask for new rates', 'soon', `They end within ${SOON} days or ended in the last ${ASK_BACK}, and the supplier has no newer quotation for the route`], ['Future', 'Starting later', 'later'], ['Expired', 'Expired', 'end'], ['Twice', 'Saved twice', 'soon', 'The same quotation is in the list two times'], ['Withdrawn', 'Withdrawn', ''], ['', 'All', '', 'Every quotation, also expired and withdrawn ones']]
-      .map(([k, w, tone, t]) => [k, w, count(k), tone, t]).filter(([k, , n]) => n || k === 'Valid' || k === '' || k === S.filter);
+      .map(([k, w, tone, t]) => [k, w, count(k), tone, t]).filter(([k, , n]) => n || ['Valid', 'Soon', 'Expired', ''].includes(k) || k === S.filter);   // 1D65 (asked): valid, ending and expired are always there to choose
     if (none && (S.view === 'projects' || byR)) states.splice(-1, 0, ['Gone', 'None valid', none, 'end', 'Every quotation of these routes has ended']);
     const narrowed = S.q.trim() || S.kind;
     const tools = `<div class="ql-bar">${UI.views([['projects', 'Projects', nP], ['suppliers', loc ? 'Hauliers' : 'Suppliers', nS], ['all', 'All quotations', list.length]], S.view, 'data-qview')}</div>
@@ -684,7 +711,7 @@
         <span class="s"><button type="button" class="ql-name" data-qopen="${esc(y.id)}" title="Open the quotation">${esc(n)}</button><small class="b">${esc([y.recordNo, y.quoteRef, X.route.proj ? '' : y.project].filter(Boolean).join(', '))}</small>${ownRoute(y, X.route) ? `<small class="b" title="From and To as this supplier writes them">${esc(ownRoute(y, X.route))}</small>` : ''}${docLink(y) ? `<small class="b">${docLink(y)}</small>` : ''}${also.length ? `<small class="b">also for ${esc(loadWords(also))}</small>` : bare(y) ? '<small class="b">no size written</small>' : ''}</span>
         <span class="ql-n f" data-l="${esc(K.name)}">${main}</span>${K.rest ? `<span class="ql-n o" data-f="${esc(`${K.name} ${f ? rm(f) : inclCell(y, K.main) ? 'included' : '—'}`)}"${kinds ? ` title="${esc(kinds)}"` : ''}>${rest > 0 ? `<span class="nb">${rm(rest)}</span>` : '<span class="ql-off">—</span>'}${note ? `<small class="b">${note}</small>` : ''}</span>` : ''}
         <span class="ql-n t"><b>${c.total != null ? rm(c.total) : '<span class="ql-off">no total</span>'}</b>${fxShort(c.fx)}${(p => p ? `<small class="b t-soon" title="The supplier’s own total. It is not what its prices come to">their paper: <span class="nb">${rm(p)}</span></small>` : '')((total1(recOf1(y)) || {}).paper)}${out ? '<small class="b">left out</small>' : isLow ? `<small class="b t-ok">lowest</small>` : more ? `<small class="b">+${rm(more)}, ${Math.round(more / low * 100) || '&lt;1'}%</small>` : ''}${!K.rest && note ? `<small class="b">${note}</small>` : ''}</span>
-        <span class="v"><span class="ql-pill t-${{ valid: 'ok', soon: 'soon', future: 'later', expired: 'end' }[k] || 'none'}">${esc(stWords(y).replace(' · ', ', '))}</span>${k === 'valid' && y.validUntil ? `<small class="b">until ${day(y.validUntil)}</small>` : ''}${canEdit() && askable(recOf1(y)) && window.BMQuoteData ? `<small class="b"><button type="button" class="ql-link" data-qask="${esc(y.id)}" title="A message to ${esc(n)}, ready to send">Ask for new rates</button></small>` : ''}</span>${GO}</div>`; };
+        <span class="v">${whenBox(y)}${canEdit() && askable(recOf1(y)) && window.BMQuoteData ? `<small class="b"><button type="button" class="ql-link" data-qask="${esc(y.id)}" title="A message to ${esc(n)}, ready to send">Ask for new rates</button></small>` : ''}</span>${GO}</div>`; };
     const sst = all.some(c => c.e && c.e.sst > 0), say = noteLines(X);
     return `<section class="ql-list ql-rank${tick ? '' : ' one'}${K.rest ? '' : ' flat'}" aria-label="${esc(groupName(grp))}, supplier by supplier"><div class="ql-cap"><span><b>${esc(groupName(grp))}</b>${w ? `, for ${esc(w)}` : ''}${sst ? '. Totals with SST' : ''}.${tick ? '<span class="ql-wideonly"> Untick a supplier to leave it out.</span>' : ''}</span>${manyBar(grp, D ? D.cargo : X.cargo)}${hide.size ? `<button type="button" class="ql-link" data-qcxsupall>Put ${hide.size === 1 ? 'it' : `all ${hide.size}`} back</button>` : ''}${gone.length && gone.length < past.length ? endedBtn(gone) : ''}</div>
       <div class="ql-lh">${tick ? '<span></span>' : ''}<span>Supplier</span><span class="ql-n f">${esc(K.name)}</span>${K.rest ? '<span class="ql-n o">Other fees</span>' : ''}<span class="ql-n">Total</span><span>Validity</span><span></span></div>
@@ -915,10 +942,10 @@
    *  later (all of them with `every`), the suppliers left out. D: those compared; all: every one of the list, the ones left out last;
    *  past: every quotation of the comparison, ended: the ended ones that are not in the list */
   function routeContext(r, every) {
-    const GG = comparisons(r), g = GG.find(x => x.key === S.cxGroup) || S.kind && mostOf(GG.filter(x => isLoad(x.load, S.kind))) || mainOf(r), now = g.rows.filter(x => isLive(x) || isFuture(x)), key = r.key + '|' + g.key; S.cxGroup = g.key;
-    const grp = { ...g, rows: every || !now.length ? g.rows : now }, P = priced(g), hide = new Set((S.cxHide[key] || []).filter(k => g.rows.some(y => cxSup(y) === k))), on = grp.rows.filter(y => !hide.has(cxSup(y)));
+    const GG = comparisons(r), g = GG.find(x => x.key === S.cxGroup) || S.kind && mostOf(GG.filter(x => isLoad(x.load, S.kind))) || mainOf(r), whole1 = noKin(g.rows), now = whole1.filter(x => isLive(x) || isFuture(x)), key = r.key + '|' + g.key; S.cxGroup = g.key;
+    const grp = { ...g, rows: every || !now.length ? whole1 : now }, P = priced(g), hide = new Set((S.cxHide[key] || []).filter(k => g.rows.some(y => cxSup(y) === k))), on = grp.rows.filter(y => !hide.has(cxSup(y)));
     const D = on.length ? cxData({ ...grp, rows: on }, g.rows) : null, at = y => P.by.get(y.id), out = grp.rows.filter(y => hide.has(cxSup(y))).map(at).filter(Boolean).sort((a, b) => (a.total == null) - (b.total == null) || (a.total || 0) - (b.total || 0));
-    return { route: r, GG, grp, key, hide, D, all: [...(D ? D.cols : []), ...out], past: g.rows, cargo: P.cargo, ended: g.rows.filter(y => !grp.rows.includes(y) && y.state === 'Expired' && !hide.has(cxSup(y))).map(at).filter(Boolean) };
+    return { route: r, GG, grp, key, hide, D, all: [...(D ? D.cols : []), ...out], past: whole1, cargo: P.cargo, ended: whole1.filter(y => !grp.rows.includes(y) && y.state === 'Expired' && !hide.has(cxSup(y))).map(at).filter(Boolean) };
   }
   function setHide(key, set) { if (set.size) S.cxHide[key] = [...set]; else delete S.cxHide[key]; keep('bm.qr.cxhide', JSON.stringify(S.cxHide)); }
   /** the validity in a few words, beside its bar (1C87; 1D20: the words Lorry Quotes uses, the bar shows where it starts) */
@@ -985,7 +1012,7 @@
   }
   /** 1D22 · the comparison of every load of a route on one sheet: a supplier a row, a load a column */
   function loadsSheet(r, every) {
-    const GG = comparisons(r).map(g => ({ g, L: g.rows.filter(x => every || isLive(x) || isFuture(x)) })).filter(v => v.L.length), names = new Map(); for (const v of GG) for (const x of v.L) if (!names.has(supKey(x.supplier))) names.set(supKey(x.supplier), short(x.supplier));
+    const GG = comparisons(r).map(g => ({ g, L: noKin(g.rows).filter(x => every || isLive(x) || isFuture(x)) })).filter(v => v.L.length), names = new Map(); for (const v of GG) for (const x of v.L) if (!names.has(supKey(x.supplier))) names.set(supKey(x.supplier), short(x.supplier));
     if (GG.length < 2) return null;
     return { name: 'By load', title: `${r.origin} to ${r.destination}`, sub: 'What each supplier comes to for each load (RM, with SST)', wide: GG.length > 4, columns: [{ t: 'Supplier', w: 32 }, ...GG.map(v => ({ t: groupName(v.g) + (forWords(figures(v.g).cargo, v.g.load) ? '\n' + forWords(figures(v.g).cargo, v.g.load) : ''), w: 18, k: 'money' }))],
       rows: [...names].sort((a, b) => a[1].localeCompare(b[1])).map(([k, n]) => [n, ...GG.map(({ g, L }) => { const c = cellPick(g, new Set(L.filter(x => supKey(x.supplier) === k).map(x => x.id))), f = figures(g); return c && c.total != null ? { v: c.total, low: f.best.size > 1 && isLive(c.y) && c.total - f.low.total < .005 } : ''; })]),
@@ -1059,7 +1086,7 @@
   /** the other suppliers' quotations for the same load on the same route: what each comes to, by kind of fee, the lowest
    *  first (1D20: the same comparison as on the page of the route; the eight lowest, all of them there) */
   function compareHtml(x) {
-    const k0 = loadOn(x), T0 = tripOf(x), g = T0 && T0.mixed ? comparisons(T0).filter(v => idIn(v, x.id)).sort((a, b) => (b.load === k0) - (a.load === k0))[0] || groupFor(x, k0) : groupFor(x, k0), same = g ? g.rows.filter(y => y.id === x.id || isLive(y) || isFuture(y)) : [viewOf(x, k0)], link = (w, n) => `<button type="button" class="ql-link" data-qroute="${esc(T0 ? T0.key : routeKey(x))}" data-qg="${esc(g ? g.key : '')}">${w}</button>`;
+    const k0 = loadOn(x), T0 = tripOf(x), g = T0 && T0.mixed ? comparisons(T0).filter(v => idIn(v, x.id)).sort((a, b) => (b.load === k0) - (a.load === k0))[0] || groupFor(x, k0) : groupFor(x, k0), same = g ? noKin(g.rows.filter(y => y.id === x.id || isLive(y) || isFuture(y)), x.id) : [viewOf(x, k0)], link = (w, n) => `<button type="button" class="ql-link" data-qroute="${esc(T0 ? T0.key : routeKey(x))}" data-qg="${esc(g ? g.key : '')}">${w}</button>`;
     if (k0.includes('+')) return `<div class="qr-cmp none"><h4>Other suppliers on this route</h4><p>Click one load above to compare it with the other suppliers. ${link('Every quotation of the route')}</p></div>`;
     if (same.length < 2) return `<div class="qr-cmp none"><h4>Other suppliers on this route</h4><p>No other supplier has a quotation for ${esc(loads1(x).length > 1 && k0 !== 'LCL' || isBox(k0) ? k0 === 'CONT' ? 'a container' : 'a ' + loadName(k0, true).replace(/^[A-Z](?=[a-z])/, w => w.toLowerCase()) : k0 === 'LCL' ? 'LCL' : 'this cargo')} from ${esc(x.origin)} to ${esc(x.destination)} today. ${link('Every quotation of the route')}</p></div>`;
     const calc = C(); if (!calc) return '';
@@ -1231,7 +1258,7 @@
     const fact = (t, v) => v ? `<div><dt>${t}</dt><dd>${v}</dd></div>` : '';
     const ports = x.pol || x.pod ? `${esc(x.pol || '—')} <i aria-hidden="true">→</i> ${esc(x.pod || '—')}` : '';
     const cg = x.cargo || {};
-    return `${back}<div class="qr-dhead"><div class="qr-dtitle"><span class="qr-no">${esc(x.recordNo)}</span><h3>${esc(x.supplier)}</h3><div class="qr-droute"><span>${esc(x.origin)}</span><i aria-hidden="true">→</i><span>${esc(x.destination)}</span>${x.project ? `<em>${esc(x.project)}</em>` : ''}</div>${(x.alsoFor || []).length ? `<p class="qr-used">Also for ${x.alsoFor.map(n => `<b>${esc(pjName(n))}</b>${canEdit() ? ` <button type="button" class="qr-unlink" data-qshareoff="${esc(n)}" aria-label="${esc(pjName(n))}: take it off">Remove</button>` : ''}`).join(', ')}</p>` : ''}${(x.usedFor || []).length ? `<p class="qr-used">Used in ${esc(x.usedFor.slice(0, 6).map(u => u.job + (u.project ? ` (${pjName(u.project)})` : '')).join(', '))}${x.usedFor.length > 6 ? ` and ${x.usedFor.length - 6} more` : ''}</p>` : ''}</div>
+    return `${back}<div class="qr-dhead"><div class="qr-dtitle"><span class="qr-no">${esc(x.recordNo)}</span><h3>${esc(x.supplier)}</h3><div class="qr-droute"><span>${esc(x.origin)}</span><i aria-hidden="true">→</i><span>${esc(x.destination)}</span>${x.project ? `<em>${esc(x.project)}</em>` : ''}</div>${x.copiedFrom && x.copiedFrom.recordNo ? `<p class="qr-used">Copy of ${esc(x.copiedFrom.recordNo)}${x.copiedFrom.project ? ` (${esc(pjName(x.copiedFrom.project))})` : ''}</p>` : ''}${(x.alsoFor || []).length ? `<p class="qr-used">Also for ${x.alsoFor.map(n => `<b>${esc(pjName(n))}</b>${canEdit() ? ` <button type="button" class="qr-unlink" data-qshareoff="${esc(n)}" aria-label="${esc(pjName(n))}: take it off">Remove</button>` : ''}`).join(', ')}</p>` : ''}${(x.usedFor || []).length ? `<p class="qr-used">Used in ${esc(x.usedFor.slice(0, 6).map(u => u.job + (u.project ? ` (${pjName(u.project)})` : '')).join(', '))}${x.usedFor.length > 6 ? ` and ${x.usedFor.length - 6} more` : ''}</p>` : ''}</div>
       <div class="qr-dside">${pill(x, true)}<span class="qr-dgo">${docHtml(x)}${canEdit() && askable(x) && window.BMQuoteData ? `<button type="button" class="qr-btn sm" data-qask="${esc(x.id)}" aria-expanded="${S.ask === x.id}">Ask for new rates</button>` : ''}${canJob() && x.state === 'Valid' ? `<button type="button" class="qr-btn sm" data-qjob="${esc(x.id)}" title="Jobs › Start a job, with this route filled in and its quotations to pick from">Start a job</button>` : ''}${canEdit() && x.project ? shareBtn('rec|' + x.id, [x.id]).replace('ql-btn sm', 'qr-btn sm') : ''}</span></div></div>
       ${shareHtml('rec|' + x.id)}
       ${twinHtml(x)}${S.ask === x.id ? askHtml(x) : ''}
@@ -1245,7 +1272,7 @@
       ${x.notes ? `<p class="qr-notes">${esc(x.notes)}</p>` : ''}${x.terms ? `<details class="qr-terms"><summary>The supplier’s terms</summary><p>${esc(x.terms)}</p></details>` : ''}
       <div id="qrCmp">${compareHtml(x)}</div>
       ${historyHtml(x)}
-      ${S.delAsk === x.id ? `<div class="qr-delask" role="alertdialog" aria-labelledby="qrDelT"><b id="qrDelT">Delete ${esc(x.recordNo)}?</b><span>${esc(x.supplier)} · ${esc(x.origin)} → ${esc(x.destination)} — deleted by mistake, it can be put back under the list of Quote Data. Jobs that took a rate from it keep their rates. To stop offering it but keep it, use Withdraw.</span><div class="qr-dacts"><button type="button" class="qr-btn" data-qa="delno">Keep it</button><button type="button" class="qr-btn primary danger" data-qa="delyes" ${S.busy === 'del' ? 'disabled' : ''}>${S.busy === 'del' ? 'Deleting…' : 'Delete'}</button></div></div>` : ''}`;
+      ${S.delAsk === x.id ? `<div class="qr-delask" role="alertdialog" aria-labelledby="qrDelT"><b id="qrDelT">Delete ${esc(x.recordNo)}?</b><span>${esc(x.supplier)} · ${esc(x.origin)} → ${esc(x.destination)} — deleted by mistake, it can be put back for 2 days, under the list of Quote Data. Jobs that took a rate from it keep their rates. To stop offering it but keep it, use Withdraw.${delFor(x).length > 1 ? ` <b>It serves ${esc(delFor(x).join(' and '))}: choose which one to delete it for.</b>` : ''}</span><div class="qr-dacts"><button type="button" class="qr-btn" data-qa="delno">Keep it</button>${delFor(x).length > 1 ? delFor(x).map(n => `<button type="button" class="qr-btn danger" data-qa="delyes" data-sec="${esc(n)}" ${S.busy === 'del' ? 'disabled' : ''}>Delete for ${esc(n)} only</button>`).join('') : ''}<button type="button" class="qr-btn primary danger" data-qa="delyes" ${S.busy === 'del' ? 'disabled' : ''}>${S.busy === 'del' ? 'Deleting…' : delFor(x).length > 1 ? 'Delete for all' : 'Delete'}</button></div></div>` : ''}`;
   }
   // dates written in a quotation: 2026-12-31, 31/12/2026 (day first, as in Malaysia), 31 Dec 2026, Dec 31, 2026
   const MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
@@ -2103,7 +2130,7 @@
     if (a === 'delno') { S.delAsk = null; render(); return; }
     if (a === 'delyes' && S.cur && S.delAsk === S.cur.id) {
       const x0 = S.cur; S.busy = 'del'; render();
-      try { await api(`/api/quote-records/${encodeURIComponent(x0.id)}/delete`, { body: {} }); S.busy = ''; S.delAsk = null; await refresh(true); back(); toast(`${esc(x0.recordNo)} deleted`, 'good'); }
+      try { await api(`/api/quote-records/${encodeURIComponent(x0.id)}/delete`, { body: sec_ ? { for: sec_ } : {} }); S.busy = ''; S.delAsk = null; await refresh(true); back(); toast(sec_ ? `${esc(x0.recordNo)} is deleted for ${esc(sec_)}` : `${esc(x0.recordNo)} deleted`, 'good'); }
       catch (e) { S.busy = ''; render(); toast(esc(e.message), 'bad'); }
       return; }
     if (a === 'showother') { Object.assign(S, { filter: '', view: 'all', at: 0, fTouched: true }); render(); return; }

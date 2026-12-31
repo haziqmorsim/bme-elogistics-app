@@ -389,11 +389,19 @@ def put_back(rec_id, at, rev, actor):
     return _update(rec_id, actor, go, 'PUTBACK')
 
 
+KEEP_DELETED = 2      # 1D65 (asked): days a deleted quotation can be put back; then it is gone by itself
+
+
+def _gone_since():
+    return (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=KEEP_DELETED)).isoformat()
+
+
 def deleted(limit=100):
-    """1D55 (asked): the quotations deleted lately, from the audit log, the newest first. Those merged into another one or put back already are not listed."""
-    out, seen, since = [], set(), (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=60)).isoformat()
+    """1D55 (asked): the quotations deleted in the last two days, from the audit log, the newest first. Those merged into another one, put back or deleted for good
+    are not listed."""
+    out, seen, since = [], set(), _gone_since()
     with _conn() as c:
-        there = {r[0] for r in c.execute('SELECT id FROM bm_quote_records').fetchall()}
+        there = {r[0] for r in c.execute('SELECT id FROM bm_quote_records').fetchall()} | {r[0] for r in c.execute("SELECT entity_id FROM bm_change_audit WHERE entity_type='quote_record' AND action='PURGE' AND event_at>=?", (since,)).fetchall()}
         rows = c.execute("SELECT entity_id, event_at, actor_name, before_json, detail_json FROM bm_change_audit WHERE entity_type='quote_record' AND action='DELETE' AND event_at>=? ORDER BY id DESC LIMIT 400", (since,)).fetchall()
     for i, at, who, before, detail in rows:
         if i in there or i in seen or not before:
@@ -405,11 +413,24 @@ def deleted(limit=100):
             continue
         if not isinstance(rec, dict) or not rec.get('lines') or d.get('mergedInto'):
             continue
-        out.append({'id': i, 'deletedAt': at, 'deletedBy': who, **{k: rec.get(k) for k in ('recordNo', 'supplier', 'origin', 'destination', 'project', 'quoteRef', 'quoteDate', 'validUntil', 'mode', 'direction')},
+        out.append({'id': i, 'deletedAt': at, 'deletedBy': who, 'until': (datetime.datetime.fromisoformat(str(at).replace('Z', '+00:00')) + datetime.timedelta(days=KEEP_DELETED)).isoformat(), **{k: rec.get(k) for k in ('recordNo', 'supplier', 'origin', 'destination', 'project', 'quoteRef', 'quoteDate', 'validUntil', 'mode', 'direction')},
                     'lines': [{k: l.get(k) for k in ('type', 'rate', 'currency', 'uom', 'cond', 'alt')} for l in rec['lines'] if isinstance(l, dict)]})
         if len(out) >= limit:
             break
     return out
+
+
+def purge(ids, actor):
+    """1D65 (asked) · deleted for good, before the two days are over: not listed and not put back any more. Only what is in the list of the deleted ones."""
+    if str((actor or {}).get('role') or '').lower() not in ('admin', 'manager', 'coo'):
+        raise PermissionError('Only a manager, the COO or an administrator can delete a quote record')
+    there = {x['id']: x for x in deleted(400)}
+    ids = [i for i in dict.fromkeys(str(i) for i in (ids if isinstance(ids, list) else [])) if i in there]
+    with _conn() as c:
+        for i in ids:
+            audit_actor.log_event(c, 'quote_record', i, 'PURGE', actor, detail={'recordNo': there[i].get('recordNo'), 'supplier': there[i].get('supplier')})
+        c.commit()
+    return {'purged': ids}
 
 
 def undelete(rec_id, actor):
@@ -419,7 +440,9 @@ def undelete(rec_id, actor):
         if c.execute('SELECT 1 FROM bm_quote_records WHERE id=?', (rec_id,)).fetchone():
             c.rollback()
             return get(rec_id)                                  # clicked twice: it is there
-        row = c.execute("SELECT before_json, detail_json FROM bm_change_audit WHERE entity_type='quote_record' AND action='DELETE' AND entity_id=? ORDER BY id DESC LIMIT 1", (rec_id,)).fetchone()
+        row = c.execute("SELECT before_json, detail_json, event_at, id FROM bm_change_audit WHERE entity_type='quote_record' AND action='DELETE' AND entity_id=? ORDER BY id DESC LIMIT 1", (rec_id,)).fetchone()
+        if row and (str(row[2]) < _gone_since() or c.execute("SELECT 1 FROM bm_change_audit WHERE entity_type='quote_record' AND action='PURGE' AND entity_id=? AND id>?", (rec_id, row[3])).fetchone()):
+            row = None                                          # 1D65: two days are over, or it was deleted for good
         rec = json.loads(row[0]) if row and row[0] else None
         if not isinstance(rec, dict) or not rec.get('lines'):
             c.rollback()
@@ -481,8 +504,9 @@ MAX_ALSO = 20
 
 
 def share(ids, project, on, actor):
-    """1D49 (asked) · the quotations of an earlier project are for another project number too ("PB0999 ships the same way as PB0958"): both find them,
-    in Quote Data and in Start a job, and nothing is scanned or typed twice. on False: not for that number any more. Their own number stays."""
+    """1D65 (asked) · the quotations of an earlier project for another project number too ("PB0999 ships the same way as PB0958"): the other project gets a copy
+    of its own, with its own number and the same document. Deleting or changing one does not touch the other. -> the copies.
+    on False: a quotation that was made to serve two numbers before (1D49, alsoFor) is not for that number any more."""
     import project_no
     ids = list(dict.fromkeys(str(i) for i in (ids if isinstance(ids, list) else []) if i))[:60]
     nos = [p for p in project_no._pieces(_clean(project, 60)) if len(project_no._code(p)) >= 3 and any(ch.isdigit() for ch in p)]
@@ -490,23 +514,60 @@ def share(ids, project, on, actor):
         raise ValueError('Choose a quotation first')
     if not nos:
         raise ValueError('Type the project number, e.g. PB0999')
+    if len(nos) > MAX_ALSO:
+        raise ValueError('Up to %d project numbers at a time' % MAX_ALSO)
     if any(get(i) is None for i in ids):
         raise KeyError('Quote record not found')
+    if on:
+        return _copies(ids, nos, actor)
     out = []
     for i in ids:
         def go(rec):
-            had = [x for x in rec.get('alsoFor') or [] if isinstance(x, str)]
-            if on:
-                had += [n for n in nos if not project_no.same(n, rec.get('project')) and not any(project_no.same(n, x) for x in had)]
-                if len(had) > MAX_ALSO:
-                    raise ValueError('A quotation can be for up to %d other project numbers' % MAX_ALSO)
-            else:
-                had = [x for x in had if not any(project_no.same(n, x) for n in nos)]
-            rec['alsoFor'] = had
-            if not had:
-                rec.pop('alsoFor')
-        out.append(_update(i, actor, go, 'ALSO_FOR' if on else 'NOT_FOR'))
+            had = [x for x in rec.get('alsoFor') or [] if isinstance(x, str) and not any(project_no.same(n, x) for n in nos)]
+            rec.pop('alsoFor', None)
+            if had:
+                rec['alsoFor'] = had
+        out.append(_update(i, actor, go, 'NOT_FOR'))
     return out
+
+
+NOT_COPIED = ('id', 'updatedAt', 'state', 'future', 'files', 'alsoFor', 'notForJobs', 'apart', 'replacedByNo', 'replacedById', 'savedTab')
+
+
+def _copies(ids, nos, actor):
+    """each quotation once more for each number, all or none. One that is for the number already, or has its copy there, is not copied a second time."""
+    import project_no
+    import quote_documents
+    now, who, made = _now(), audit_actor.actor_name(actor), []
+    with _conn() as c:
+        c.execute('BEGIN IMMEDIATE')
+        rows = _all(c)
+        by = {r['id']: r for r in rows}
+        for no in nos:
+            for i in ids:
+                src = by.get(i)
+                if src is None:
+                    c.rollback()
+                    raise KeyError('Quote record not found')
+                root = src.get('copyOf') or i
+                kin = [src] + [r for r in rows if r['id'] == root or r.get('copyOf') == root]
+                if any(project_no.same(no, n) for r in kin if r is src or not r.get('withdrawn') for n in [r.get('project'), *(r.get('alsoFor') or [])] if n):
+                    continue
+                rec = {k: v for k, v in json.loads(json.dumps(src)).items() if k not in NOT_COPIED}
+                new = str(uuid.uuid4())
+                rec.update({'recordNo': next_number(rows), 'project': no, 'copyOf': root, 'copiedFrom': {'recordNo': src.get('recordNo'), 'project': src.get('project')},
+                            'createdAt': now, 'createdBy': who, 'createdByUserId': (actor or {}).get('id'), 'updatedBy': who, 'rev': 1, 'revAt': now, 'revBy': who})
+                c.execute('INSERT INTO bm_quote_records(id,payload,created_at,updated_at) VALUES(?,?,?,?)', (new, json.dumps(rec, ensure_ascii=False), now, now))
+                audit_actor.log_event(c, 'quote_record', new, 'COPY', actor, after=rec, detail={'recordNo': rec['recordNo'], 'from': src.get('recordNo'), 'project': no})
+                rows.append({**rec, 'id': new})
+                made.append((i, new, src.get('source') or {}))
+        if not made:
+            c.rollback()
+            raise ValueError('%s has %s already' % (' and '.join(nos), 'this quotation' if len(ids) == 1 else 'these quotations'))
+        c.commit()
+    for i, new, source in made:
+        quote_documents.back('record', new, quote_documents.of('record', i), source, actor)
+    return [get(new) for _, new, _ in made]
 
 
 def project_plan(project, used=None):
@@ -987,6 +1048,30 @@ def merge(keep_id, copy_id, actor):
         c.commit()
     quote_documents.move('record', copy_id, keep_id)
     return get(keep_id)
+
+
+def delete_for(rec_id, project, actor):
+    """1D65 (asked) · a quotation that serves several numbers (1D49, or two numbers on one paper) deleted for one of them: it stays for the others."""
+    import project_no
+    if str((actor or {}).get('role') or '').lower() not in ('admin', 'manager', 'coo'):
+        raise PermissionError('Only a manager, the COO or an administrator can delete a quote record')
+
+    def go(rec):
+        own = [p for p in project_no._pieces(rec.get('project') or '')]
+        also = [x for x in rec.get('alsoFor') or [] if isinstance(x, str)]
+        left = [p for p in own if not project_no.same(p, project)]
+        more = [x for x in also if not project_no.same(x, project)]
+        if len(left) + len(more) == len(own) + len(also):
+            raise KeyError('This quotation is not for %s any more' % project)
+        if not left and not more:
+            raise ValueError('It is for this project only. Delete the quotation')
+        rec['project'] = ' & '.join(left) or more[0]
+        more = [x for x in more if not project_no.same(x, rec['project'])]
+        rec.pop('alsoFor', None)
+        if more:
+            rec['alsoFor'] = more
+        rec.update({'rev': _rev(rec.get('rev')) + 1 if _rev(rec.get('rev')) >= 0 else 1, 'revAt': _now(), 'revBy': audit_actor.actor_name(actor)})
+    return _update(rec_id, actor, go, 'NOT_FOR')
 
 
 def delete(rec_id, actor):
