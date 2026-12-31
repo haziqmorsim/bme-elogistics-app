@@ -2349,6 +2349,7 @@ class Handler(SimpleHTTPRequestHandler):
             import quote_records
             return self.respond(200,{'records':quote_records.deleted()})
         if url=='/api/quote-records/used':   # 1D48: the jobs that took a price of a quotation, and for which project: {quotation: [{project, job}]}
+            import quote_records
             used=self._quotes_used();off={r['id']:r['notForJobs'] for r in quote_records.listing() if r.get('notForJobs')}
             return self.respond(200,{'used':{k:[{**u,'project':''} if u['job'] in off.get(k,()) else u for u in v] for k,v in used.items()}})   # 1D64: its project was deleted from Quote Data
         if url=='/api/quote-records/warm':   # 1D44: the readers loaded before the first quotation comes
