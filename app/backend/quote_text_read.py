@@ -5130,6 +5130,11 @@ def best(blob, name='', ai=True):
     return mine
 
 
+def quote_project_clean(v):
+    import quote_project
+    return quote_project.clean(v)
+
+
 def project_said(doc, name=''):
     """1D63 · our project number, wherever the paper, its subject or the name of its file has it"""
     import quote_project
@@ -5175,7 +5180,7 @@ def read(blob, name='', doc=None):
             rec['unsure'] = said
     import quote_lorry
     quote_lorry.name_the_lorry(rec, doc.get('_words'))
-    rec['project'] = project_said(doc, name) or rec.get('project') or ''                 # 1D63
+    rec['project'] = project_said(doc, name) or quote_project_clean(rec.get('project'))      # 1D63 · 1D64: a number, never an address
     if scan and rec.get('quoteRef'):
         other = ref_doubt(doc, rec['quoteRef'])
         if other:

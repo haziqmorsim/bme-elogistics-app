@@ -888,13 +888,13 @@ html body .qr-app .qr-cx-t tr.ex td small.qr-cx-fees{display:block;-webkit-line-
 .qr-app .qr-same.hard b{color:var(--qr-exp)}
 .qr-app .qr-same p{margin:3px 0 0;font-size:12.5px;line-height:1.5;color:var(--qr-muted);overflow-wrap:anywhere}
 .qr-app .qr-same-b{display:flex;flex-wrap:wrap;gap:8px}
-#qrTwice.qr-modal{position:fixed;inset:0;z-index:2147482000;display:grid;place-items:center;padding:20px;background:rgba(2,6,23,.58)}
-#qrTwice .qr-mbox{width:min(520px,100%);box-sizing:border-box;padding:22px;border-radius:16px;background:var(--v-s1,#fff);color:inherit}
-#qrTwice h3{margin:0 0 8px;font-size:17px;overflow-wrap:anywhere}
-#qrTwice .qr-msub{margin:0 0 6px;font-size:13px;line-height:1.5}
-#qrTwice .qr-dacts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:16px}
-html[data-theme="dark"] #qrTwice .qr-mbox{background:#0f1b2d;color:#e2e8f0;border:1px solid #334155}
-@media (max-width:560px){.qr-app .qr-same-b,#qrTwice .qr-dacts{width:100%}.qr-app .qr-same-b>.qr-btn,#qrTwice .qr-dacts>.qr-btn{flex:1 1 100%}}
+:is(#qrTwice,#qrPjDel).qr-modal{position:fixed;inset:0;z-index:2147482000;display:grid;place-items:center;padding:20px;background:rgba(2,6,23,.58)}
+:is(#qrTwice,#qrPjDel) .qr-mbox{width:min(520px,100%);box-sizing:border-box;padding:22px;border-radius:16px;background:var(--v-s1,#fff);color:inherit}
+:is(#qrTwice,#qrPjDel) h3{margin:0 0 8px;font-size:17px;overflow-wrap:anywhere}
+:is(#qrTwice,#qrPjDel) .qr-msub{margin:0 0 6px;font-size:13px;line-height:1.5}
+:is(#qrTwice,#qrPjDel) .qr-dacts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:16px}
+html[data-theme="dark"] :is(#qrTwice,#qrPjDel) .qr-mbox{background:#0f1b2d;color:#e2e8f0;border:1px solid #334155}
+@media (max-width:560px){.qr-app .qr-same-b,:is(#qrTwice,#qrPjDel) .qr-dacts{width:100%}.qr-app .qr-same-b>.qr-btn,:is(#qrTwice,#qrPjDel) .qr-dacts>.qr-btn{flex:1 1 100%}}
 @media (min-width:640px){.qr-app .qr-grid>.qr-f:has([name="supplier"]){grid-column:span 2}}
 .qr-app .qr-same .nb{white-space:nowrap}
 .qr-app .qr-grid{align-items:start}.qr-app .qr-f{align-content:start}
@@ -970,3 +970,7 @@ html body .qr-app .ql-dupb :is(.qr-hide,.ql-btn){float:none;margin:0;padding:3px
 .qr-app .ql-dupb .qr-delq{float:none;margin:0}
 @media (max-width:560px){html body .qr-app .qr-hide{padding:4px 11px}}
 @media (max-width:560px){.qr-app .qr-rates-t .qr-fn{display:block}html body .qr-app .qr-rates-t :is(.qr-hide,.qr-delq){float:none;margin:6px 6px 0 0}.qr-app .qr-rates-t .qr-delq .qr-hide{margin:0 0 0 4px}}
+/* 1D64 · deleting a project from Quote Data */
+#qrPjDel .qr-mbox{max-height:calc(100vh - 40px);overflow-y:auto}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #qrPjDel .qr-btn.primary.danger{background:#be123c!important;border-color:#be123c!important;color:#fff!important}
+.qr-pjl{margin:4px 0 12px;padding-left:20px;max-height:26vh;overflow-y:auto;overflow-wrap:anywhere;font-size:13.5px}.qr-pjl li{margin:3px 0}.qr-pjl small{font-size:13px;opacity:.8}

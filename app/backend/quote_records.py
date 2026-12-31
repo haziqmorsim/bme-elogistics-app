@@ -509,6 +509,61 @@ def share(ids, project, on, actor):
     return out
 
 
+def project_plan(project, used=None):
+    """1D64 (asked: how do I delete a project?) · what happens to each quotation when a project number is deleted from Quote Data:
+    a quotation of this project only is deleted; one that is for another project too stays there, only this number is taken off it.
+    -> {'project', 'delete': [...], 'keep': [... 'for': the numbers it stays with], 'jobs': [the jobs of this project, not touched]}"""
+    import project_no
+    pj = project_no.shown(_clean(project, 60))
+    if not project_no.keys(pj):
+        raise ValueError('Which project?')
+    is_it = lambda n: project_no.same(n, pj)                                   # noqa: E731
+    gone, stay, jobs = [], [], {}
+    for r in listing():
+        own = [p for p in project_no._pieces(r.get('project') or '')]
+        also = [x for x in r.get('alsoFor') or [] if isinstance(x, str)]
+        took = [u for u in (used or {}).get(r['id']) or [] if u.get('project') and is_it(u['project'])]
+        mine = any(is_it(p) for p in own)
+        if not (mine or any(is_it(x) for x in also) or took):
+            continue
+        for u in took:
+            jobs[u['job']] = 1
+        left = list(dict.fromkeys([p for p in own if not is_it(p)] + [x for x in also if not is_it(x)]))
+        row = {'id': r['id'], 'recordNo': r.get('recordNo'), 'supplier': r.get('supplier'), 'rev': _rev(r.get('rev'))}
+        if left:
+            stay.append({**row, 'for': left, 'jobs': [u['job'] for u in took]})
+        else:
+            gone.append(row)
+    return {'project': pj, 'delete': gone, 'keep': stay, 'jobs': sorted(jobs)}
+
+
+def delete_project(project, expect, actor, used=None):
+    """1D64 · the project number deleted from Quote Data, exactly as the person was shown (expect: the ids to delete); something changed meanwhile: asked again.
+    The deleted quotations can be put back, as any other. The jobs are not touched."""
+    import project_no
+    plan = project_plan(project, used)
+    if not plan['delete'] and not plan['keep']:
+        raise KeyError('Quote record not found')
+    if not isinstance(expect, list) or sorted(str(x) for x in expect) != sorted(x['id'] for x in plan['delete']):
+        raise Conflict('The quotations of %s have changed meanwhile. Look at them again first.' % plan['project'], {})
+    if plan['delete'] and str((actor or {}).get('role') or '').lower() not in ('admin', 'manager', 'coo'):
+        raise PermissionError('Only a manager, the COO or an administrator can delete a quote record')
+    for x in plan['keep']:
+        def go(rec, x=x):
+            rec['project'] = ' & '.join(p for p in project_no._pieces(rec.get('project') or '') if not project_no.same(p, plan['project'])) or x['for'][0]
+            also = [n for n in rec.get('alsoFor') or [] if not project_no.same(n, plan['project']) and not project_no.same(n, rec['project'])]
+            rec.pop('alsoFor', None)
+            if also:
+                rec['alsoFor'] = also
+            if x['jobs']:                                                       # a job of this project keeps its price, the quotation is not listed under the project for it
+                rec['notForJobs'] = list(dict.fromkeys(list(rec.get('notForJobs') or []) + x['jobs']))[:40]
+            rec.update({'rev': _rev(rec.get('rev')) + 1 if _rev(rec.get('rev')) >= 0 else 1, 'revAt': _now(), 'revBy': audit_actor.actor_name(actor)})
+        _update(x['id'], actor, go, 'NOT_FOR')
+    for x in plan['delete']:
+        delete(x['id'], actor)
+    return {'project': plan['project'], 'deleted': len(plan['delete']), 'kept': len(plan['keep'])}
+
+
 def _slips(v):
     """1D41 · what the supplier worked out wrong on its paper: [{'type', 'paper', 'right', 'rate', 'say'}]."""
     out = []

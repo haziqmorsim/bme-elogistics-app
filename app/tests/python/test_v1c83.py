@@ -83,10 +83,10 @@ doc = {'version': 59, 'quotationNumber': 'Q-9', 'meta': {'project': 'PB1234', 't
 ws = load_workbook(BytesIO(X.make_excel(doc))).active
 cells = {(c.row, c.column): c.value for r in ws.iter_rows() for c in r if c.value is not None}
 labels = {v: k for k, v in cells.items() if isinstance(v, str)}
-gt, svc, tot = labels.get('GRAND TOTAL (MYR)'), labels.get('FUMIGATION & INSURANCE (MYR) · OTHER SUPPLIERS'), labels.get('GRAND TOTAL INCL. FUMIGATION & INSURANCE (MYR)')
+gt, svc, tot = labels.get('GRAND TOTAL (MYR)'), labels.get('OTHER SERVICES (MYR) · OTHER SUPPLIERS'), labels.get('GRAND TOTAL INCL. OTHER SERVICES (MYR)')
 check('Excel: the trips, the services listed, and the grand total incl. them for every supplier', cells.get((8, 6)) == 'No. of trips' and cells.get((8, 8)) == 3 and gt and svc and tot
       and cells.get((tot[0], 10)) == '=J%d+J%d' % (gt[0], svc[0]) and cells.get((tot[0], 16)) == '=P%d+P%d' % (gt[0], svc[0]) and 420.5 in cells.values() and 350 in cells.values(), cells)
-check('Excel without services: as before (no extra rows)', 'FUMIGATION & INSURANCE (MYR) · OTHER SUPPLIERS' not in [c.value for r in load_workbook(BytesIO(X.make_excel(dict(doc, services=[])))).active.iter_rows() for c in r])
+check('Excel without services: as before (no extra rows)', 'OTHER SERVICES (MYR) · OTHER SUPPLIERS' not in [c.value for r in load_workbook(BytesIO(X.make_excel(dict(doc, services=[])))).active.iter_rows() for c in r])
 
 # ── Analysis: lines everywhere, the grand total at the top ──────────────────────────────────────────────────
 check('Analysis: every cell has its lines (rows and columns)', 'html body .ja .ja-table th,html body .ja .ja-table td{border-right:1px solid var(--ja-line2);border-bottom:1px solid var(--ja-line2)}' in jacss)

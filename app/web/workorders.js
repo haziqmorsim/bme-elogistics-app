@@ -776,7 +776,7 @@ function supplierDialog(id,list){
 /* 1C85 · a job gives work to several suppliers — the forwarder chosen and each fumigation / insurance supplier: each has a
    work order of its own (never two suppliers on one). The list: every supplier, what it was quoted, its work order. */
 function jobSuppliersDialog(id,number,list){
-  const kind=k=>k==='service'?'Fumigation / insurance':k==='quoted'?'Forwarder (quoted)':'Forwarder';
+  const kind=k=>k==='service'?'Other service':k==='quoted'?'Forwarder (quoted)':'Forwarder';
   const ov=sheet(`Work orders of ${number||'the job'} — one for each supplier`,`<p class="wo-muted">Each supplier gets its own work order with only its own lines.</p>
     <div class="wo-qlist wo-sups">${list.map(s=>{const live=(s.workOrders||[]).find(w=>w.status!=='Cancelled');
       return `<button type="button" class="wo-qrow" ${live?`data-openwo="${esc(live.id)}"`:`data-sup="${esc(s.id)}"`}><div class="wo-qrow-top"><b>${esc(s.name)}</b><span class="wo-chip ${s.kind==='service'?'draft':'issued'}">${kind(s.kind)}</span>${live?`<span class="wo-qchip">${esc(live.woNo)} · ${esc(live.status)}</span>`:''}</div>

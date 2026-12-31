@@ -1020,7 +1020,7 @@ def _from_service(doc, actor, key, number):
     """1C85: the work order of one service supplier of a job (fumigation, insurance …): its own lines only."""
     g = next((x for x in service_suppliers(doc) if x['id'] == key), None)
     if not g:
-        raise ValueError('%s has no fumigation / insurance supplier “%s” any more' % (number or 'The job', key[4:]))
+        raise ValueError('%s has no other service supplier “%s” any more' % (number or 'The job', key[4:]))
     if not g['lines']:
         raise ValueError('%s: no complete line for %s (%s)' % (number or 'The job', g['name'], '; '.join(x['why'] for x in g['left'][:3])))
     meta = doc.get('meta') or {}

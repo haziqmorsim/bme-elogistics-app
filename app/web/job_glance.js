@@ -33,7 +33,7 @@ function html(o){
  const rows=rank(o.suppliers,o.chosen);if(!rows.length)return '';
  const ROOM=4,top=shown(rows,ROOM),max=Math.max(...rows.map(r=>r.amount)),{esc}=o,more=rows.length-top.length;
  const facts=(o.facts||[]).filter(f=>f&&f.text).map(f=>`<span${f.bad?' class="bad"':''}>${esc(f.text)}</span>`).join('');
- const notes=[{text:rows.some(r=>r.uneven)?'Not every supplier priced the same fees — check the scope':'',go:'comparisonPanel'},...(o.notes||[])].filter(n=>n&&n.text).map(n=>`<button type="button" class="note" data-glance="${esc(n.go)}">${esc(n.text)}</button>`).join('');
+ const notes=(o.notes||[]).filter(n=>n&&n.text).map(n=>`<button type="button" class="note" data-glance="${esc(n.go)}">${esc(n.text)}</button>`).join('');
  return `<div class="top"><div><h2>${esc(o.title||'At a glance')}</h2>${facts?`<p>${facts}</p>`:''}</div><button type="button" data-glance="comparisonPanel">Compare totals</button></div>`+
   `<ol>${top.map(r=>lineHtml(r,max,o)).join('')}</ol>`+
   `${more||notes||o.foot?`<div class="foot">${more?`<button type="button" class="note plain" data-glance="comparisonPanel">${more} more supplier${more===1?'':'s'}</button>`:''}${notes}${o.foot?`<span>${esc(o.foot)}</span>`:''}</div>`:''}`}

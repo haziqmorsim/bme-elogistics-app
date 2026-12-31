@@ -868,3 +868,9 @@ html body :is(.ql,#q#q#q#q#q#q) button.ql-locfold.ql-locfold{grid-template-colum
 :is(.ql,#q#q#q#q#q#q) details.ql-locx ul{margin-top:8px}
 :is(.ql,#q#q#q#q#q#q) .ql-till{white-space:nowrap;font-size:13.5px;color:var(--c-ink3)}
 :is(.ql,#q#q#q#q#q#q) .ql-locbar .ql-f.st.lorry{flex:0 1 300px;margin-left:0}
+/* 1D64 · a project deleted from the list */
+:is(.ql,#q#q#q#q#q#q) .ql-projd{--cols:minmax(0,1fr) minmax(0,1.9fr) minmax(0,1.3fr) 128px 132px 76px 16px}
+:is(.ql,#q#q#q#q#q#q) .ql-projd.ql-projl{--cols:minmax(0,1fr) minmax(0,1.8fr) minmax(0,1.2fr) minmax(0,1.3fr) 128px 76px 16px}
+:is(.ql[data-w="m"],#q#q#q#q#q#q) .ql-projd{--cols:minmax(0,.9fr) minmax(0,1.6fr) minmax(0,1fr) 104px 104px 74px 16px}
+:is(.ql[data-w="m"],#q#q#q#q#q#q) .ql-projd.ql-projl{--cols:minmax(0,.9fr) minmax(0,1.5fr) minmax(0,1fr) minmax(0,1.1fr) 104px 74px 16px}
+:is(.ql[data-w="s"],#q#q#q#q#q#q) .ql-projd .ql-tr>.pd{grid-column:1/4;grid-row:5;justify-self:start}

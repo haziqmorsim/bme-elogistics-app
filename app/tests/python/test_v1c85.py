@@ -100,7 +100,7 @@ check('… the scenario\'s own fee given by a whole quotation is unticked', 'fun
 
 # ── Analysis ──────────────────────────────────────────────────────────────────────────────────────────────
 check('Analysis: Job sections | Fumigation & insurance — other suppliers compared there, not in the forwarders\' columns',
-      'data-ja-group' in ja and 'function svcView(svc)' in ja and 'Fumigation &amp; insurance' in ja or 'Fumigation & insurance' in ja)
+      'data-ja-group' in ja and 'function svcView(svc)' in ja and "'Other services'" in ja)
 check('the grand total is the last line and does not cover what is above it', 'html body .ja .ja-table tfoot tr.ja-grand>*{position:static;' in jacss)
 check('the services table keeps the place of the cursor when it is drawn again', 'let svcDrawn=' in wb and 'n.focus();try{n.setSelectionRange(k.s,k.e)}' in wb)
 

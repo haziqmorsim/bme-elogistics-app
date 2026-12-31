@@ -3582,7 +3582,7 @@ function qsFeesHtml(sc){
  const off=QS.lorryOff||new Set();
  let h=secs.map(x=>`<div class="qs-sec"><div class="qs-sec-head">${esc(x.sec.name)}</div>${x.fees.map(y=>lab(x.si+':'+y.fi,y.f,off.has(x.si+':'+y.fi)?'<em class="qs-lqtag" title="Unticked: the quotes of the route above give this rate — tick it to keep it as well">'+(sc.key==='local'?'one per lorry above':'from the quotes')+'</em>':y.f.share==null?'':`<em title="Share of past ${esc(sc.label)} jobs with this fee">${y.f.share}%</em>`)).join('')}</div>`).join('');
  if(mineFee.length)h+=`<div class="qs-sec"><div class="qs-sec-head">Your fees</div>${mineFee.map(mineRow).join('')}</div>`;
- if(svc.length||mineSvc.length)h+=`<div class="qs-sec qs-svc"><div class="qs-sec-head">Fumigation &amp; insurance <span>other suppliers · not in the comparison</span></div>
+ if(svc.length||mineSvc.length)h+=`<div class="qs-sec qs-svc"><div class="qs-sec-head">Other services <span>other suppliers · not in the comparison</span></div>
    <p class="qs-svc-note">Quoted by their own supplier, not by the forwarders above — kept out of the comparison and added to every supplier's grand total.</p>
    ${svc.map(y=>lab(y.si+':'+y.fi,y.f,`<em>${y.f.share}%</em>`)).join('')}${mineSvc.map(mineRow).join('')}</div>`;
  if(!h)h=`<p class="qt-muted qs-nofees">${sc?'':'An empty worksheet: '}type the fees below — or add them later in the worksheet with + Add fee.</p>`;
@@ -3665,7 +3665,7 @@ function qtRenderBlank(){
     ${eqChips?`<div class="qs-chips small">${eqChips}</div>`:''}
     <p class="qt-muted qs-note">QTY is filled in for you: fees charged per container take the container count, per CBM fees take the CBM, per trip fees take the number of trips, per set / B/L fees take 1. You only type the rates.</p>`}
    </div>
-   <div class="qs-col qs-fees"><div class="qs-step"><b></b> Fees <small id="qsFeeCount">${sc?qsTickedText(sc,fc.n):`${fc.n} typed`}${fc.v?` · ${fc.v} fumigation / insurance`:''}</small>${sc?`<span class="qs-fee-tools"><button type="button" class="qt-link" data-qs-all="1">Tick all</button> · <button type="button" class="qt-link" data-qs-all="common">Usual only</button> · <button type="button" class="qt-link" data-qs-all="0">None</button></span>`:''}</div>
+   <div class="qs-col qs-fees"><div class="qs-step"><b></b> Fees <small id="qsFeeCount">${sc?qsTickedText(sc,fc.n):`${fc.n} typed`}${fc.v?` · ${fc.v} other service${fc.v===1?'':'s'}`:''}</small>${sc?`<span class="qs-fee-tools"><button type="button" class="qt-link" data-qs-all="1">Tick all</button> · <button type="button" class="qt-link" data-qs-all="common">Usual only</button> · <button type="button" class="qt-link" data-qs-all="0">None</button></span>`:''}</div>
     <div class="qs-fee-list" id="qsFeeList">${qsFeesHtml(sc)}</div>
     <div class="qs-fee-add" role="group" aria-label="Add a fee"><input id="qsFeeName" list="qsFeeNames" placeholder="Type a fee — e.g. ${local?'Waiting time, Extra drop':'Port handling, Fumigation'}" autocomplete="off" aria-label="Fee name"><input id="qsFeeUom" list="allUoms" placeholder="UOM" autocomplete="off" aria-label="Unit (UOM)"><button type="button" class="qt-link" data-qs-fee-add>+ Add</button>
      <datalist id="qsFeeNames">${qsKnownFees().map(f=>`<option value="${esc(f.name)}"${f.uom?` label="${esc(f.uom)}"`:''}>`).join('')}</datalist></div>
@@ -3763,7 +3763,7 @@ function qtRenderBlank(){
  body.querySelector('[data-qs-fee-add]')?.addEventListener('click',addFee);
  qsFigureField($('#qtBCbm'));qsFigureField($('#qtBWeight'),true);
  $('#qsFeeList')?.addEventListener('change',e=>{const cb=e.target.closest('[data-qs-fee]');if(!cb)return;cb.checked?QS.fees.add(cb.dataset.qsFee):QS.fees.delete(cb.dataset.qsFee);QS.lorryOff&&QS.lorryOff.delete(cb.dataset.qsFee);const sc2=qsScenario();const f2=qsFeeCount(sc2);const n=$('#qsFeeCount');
-  if(n)n.textContent=(sc2?qsTickedText(sc2,f2.n):`${f2.n} typed`)+(f2.v?` · ${f2.v} fumigation / insurance`:'');qsFootText()});
+  if(n)n.textContent=(sc2?qsTickedText(sc2,f2.n):`${f2.n} typed`)+(f2.v?` · ${f2.v} other service${f2.v===1?'':'s'}`:'');qsFootText()});
  qsFootText();
  body.scrollTop=scrollTop;
  if(!keep.p&&![keep.c,keep.site,QS.dir==='Import'?keep.o:keep.d].some(v=>String(v||'').trim()))setTimeout(()=>qsFirst(),30);   // 1D45: not when only the place is typed
@@ -3774,7 +3774,7 @@ function qsEqRowsRefresh(){const box=$('#qsEqRows');if(box){box.innerHTML=qsEqRo
 function qsFootText(){const el=$('#qsFoot');if(!el)return;const sc=qsScenario();const f=qsFeeCount(sc);const LP=window.BMJobLorryPick;
  {const btn=$('[data-qt-create-blank]');if(btn&&!btn.disabled)btn.textContent=sc||QS.sups.length||QS.myFees.length||qsItemText()||(LP&&LP.active())?'Create job →':'Create blank job →'}
  const lp=LP&&LP.active()?LP.chosen():null;const lr=lp?lp.types.length:0;const cols=Math.max(2,QS.sups.length);
- const bits=[];if(f.n)bits.push(`${f.n} fee${f.n===1?'':'s'}`);if(lr&&!lp.suppliers.length)bits.push(`${lr} fee${lr===1?'':'s'} for what you typed in step 2`);else if(lr)bits.push(`${lr} fee${lr===1?'':'s'} from the quotes of the route (${lp.suppliers.length} supplier${lp.suppliers.length===1?'':'s'} filled in)`);if(f.v)bits.push(`${f.v} fumigation / insurance outside the comparison`);
+ const bits=[];if(f.n)bits.push(`${f.n} fee${f.n===1?'':'s'}`);if(lr&&!lp.suppliers.length)bits.push(`${lr} fee${lr===1?'':'s'} for what you typed in step 2`);else if(lr)bits.push(`${lr} fee${lr===1?'':'s'} from the quotes of the route (${lp.suppliers.length} supplier${lp.suppliers.length===1?'':'s'} filled in)`);if(f.v)bits.push(`${f.v} other service${f.v===1?'':'s'} outside the comparison`);
  el.textContent=bits.length?bits.join(' · ')+` · ${cols} supplier columns`:(QS.sups.length?`${cols} supplier columns, no fees yet`:'An empty worksheet with 3 supplier columns')}
 function qsClick(b){
  if(b.dataset.qsPick!==undefined){qsPick(b.dataset.qsPick);return true;}
@@ -4029,7 +4029,7 @@ function qsLorryDedupe(){const LP=window.BMJobLorryPick,sc=qsScenario();if(!LP||
  // what is no longer given by the quotes comes back
  for(const k of [...QS.lorryOff]){const [si,fi]=k.split(':').map(Number);const f=sc.sections[si]?.fees[fi];if(!f||!qsIsQuoteFee(f,kinds,fams)){QS.lorryOff.delete(k);QS.fees.add(k);n++}}
  if(kinds.size){for(const k of [...QS.fees]){const [si,fi]=k.split(':').map(Number);const f=sc.sections[si]?.fees[fi];if(f&&qsIsQuoteFee(f,kinds,fams)){QS.fees.delete(k);QS.lorryOff.add(k);n++}}}
- if(n){const list=$('#qsFeeList');if(list)list.innerHTML=qsFeesHtml(sc);const f2=qsFeeCount(sc);const c=$('#qsFeeCount');if(c)c.textContent=qsTickedText(sc,f2.n)+(f2.v?` · ${f2.v} fumigation / insurance`:'');qsFootText()}}
+ if(n){const list=$('#qsFeeList');if(list)list.innerHTML=qsFeesHtml(sc);const f2=qsFeeCount(sc);const c=$('#qsFeeCount');if(c)c.textContent=qsTickedText(sc,f2.n)+(f2.v?` · ${f2.v} other service${f2.v===1?'':'s'}`:'');qsFootText()}}
 let qsTrips='';
 /** asked once: the quotations, or the lorry, nobody ticked */
 function qsAsk(){
@@ -4253,7 +4253,7 @@ const QX_SVC_MAX=20;
 /** 1C89 · what is kept beside the comparison, in words: fumigation & insurance (as before), the lorry from a haulier
  *  ("Lorry transport"), or both */
 function svcWords(list){const L=Array.isArray(list)?list:(doc&&Array.isArray(doc.services)?doc.services:[]);const k=new Set(L.map(x=>x&&x.kind||'Other service'));
- const lorry=k.has('Lorry transport'),fi=[...k].some(x=>x!=='Lorry transport');return lorry&&fi?'Lorry transport, fumigation & insurance':lorry?'Lorry transport':'Fumigation & insurance'}
+ const lorry=k.has('Lorry transport'),fi=[...k].some(x=>x!=='Lorry transport');return lorry&&fi?'Lorry transport and other services':lorry?'Lorry transport':'Other services'}   // 1D64 (asked): not only fumigation and insurance
 function svcList(){if(!doc)return [];if(!Array.isArray(doc.services))doc.services=[];return doc.services}
 function svcAmount(x){const r=rateAmount(x&&x.rate);const q=amount(String(x&&x.qty!=null&&String(x.qty).trim()!==''?x.qty:'1').replace(/,/g,'').trim());
  return r&&r.currency!=='USD'&&r.value>=0&&q!==null&&q>0?round(r.value*q):null}
@@ -4277,7 +4277,7 @@ function qxServicesRender(){try{svcDrawn=svcSig()}catch(_){}
   host.addEventListener('input',svcInput);host.addEventListener('change',svcInput);host.addEventListener('click',svcClick)}
  const locked=cantEdit();const L=svcList();const inCmp=svcInComparison();
  const sups=(doc.suppliers||[]).map(s=>String(s.name||'').trim()).filter(Boolean);
- if(!L.length&&!inCmp.length){host.className='qx-svc shut';host.innerHTML=locked?'':`<span class="qx-svc-lead"><b>${jobDir(doc.meta)==='Local'?'Insurance':'Fumigation &amp; insurance'}</b> — quoted by other suppliers? Keep them out of the comparison:</span>${jobDir(doc.meta)==='Local'?'':'<button type="button" data-svc-add="Fumigation">+ Fumigation</button>'}<button type="button" data-svc-add="Insurance">+ Insurance</button><button type="button" data-svc-add="Other service">+ Other</button>`;host.hidden=locked;return}
+ if(!L.length&&!inCmp.length){host.className='qx-svc shut';host.innerHTML=locked?'':`<span class="qx-svc-lead"><b>Other services</b> such as ${jobDir(doc.meta)==='Local'?'insurance or a permit':'fumigation, insurance or a survey'}, from another supplier? They are kept out of the comparison:</span>${jobDir(doc.meta)==='Local'?'':'<button type="button" data-svc-add="Fumigation">+ Fumigation</button>'}<button type="button" data-svc-add="Insurance">+ Insurance</button><button type="button" data-svc-add="Other service">+ Other</button>`;host.hidden=locked;return}
  host.hidden=false;host.className='qx-svc';
  const kinds=['Fumigation','Insurance','Other service',...(L.some(x=>x.kind==='Lorry transport')?['Lorry transport']:[])];
  const row=(x,i)=>{const a=svcAmount(x);const prev=x.prevRate&&!String(x.rate||'').trim()?` placeholder="${esc(x.prevRate)}" title="Last time: ${esc(x.prevRate)} — type the new rate"`:' placeholder="0.00"';
@@ -4289,7 +4289,7 @@ function qxServicesRender(){try{svcDrawn=svcSig()}catch(_){}
    <td><input data-svc-i="${i}" data-svc-f="uom" value="${esc(x.uom||'')}" list="allUoms" placeholder="UOM" aria-label="UOM of service ${i+1}" ${locked?'disabled':''}></td>
    <td class="num amt" data-svc-amt="${i}">${a===null?'—':MONEY(a)}${svcCounted(x)?'':`<small class="qx-svc-alt">not counted${locked?'':` · <button type="button" class="qx-svc-usebtn" data-svc-use="${i}" title="Count this supplier's ${esc(String(x.kind||'service').toLowerCase())} instead">use this</button>`}</small>`}</td>
    <td>${locked?'':`<button type="button" class="qx-svc-x" data-svc-del="${i}" aria-label="Remove ${esc(x.name||x.kind||'service')}">×</button>`}</td></tr>`};
- const move=inCmp.length&&!locked?`<div class="qx-svc-move" role="status"><span><b>${inCmp.length} fee${inCmp.length===1?' is':'s are'} fumigation / insurance in the comparison</b> — ${inCmp.slice(0,4).map(x=>esc(String(x.r.name||'').split('\n')[0])).join(', ')}${inCmp.length>4?' …':''}. Usually another supplier quotes them, not the forwarders compared above.</span><button type="button" class="primary" data-svc-move>Move ${inCmp.length===1?'it':'them'} out of the comparison</button></div>`:'';
+ const move=inCmp.length&&!locked?`<div class="qx-svc-move" role="status"><span><b>${inCmp.length} fee${inCmp.length===1?'':'s'} in the comparison ${inCmp.length===1?'is an other service':'are other services'}</b> — ${inCmp.slice(0,4).map(x=>esc(String(x.r.name||'').split('\n')[0])).join(', ')}${inCmp.length>4?' …':''}. Usually another supplier quotes them, not the forwarders compared above.</span><button type="button" class="primary" data-svc-move>Move ${inCmp.length===1?'it':'them'} out of the comparison</button></div>`:'';
  host.innerHTML=`<div class="qx-svc-head"><div><h3 id="qxSvcTitle">${esc(svcWords(L))} <small>other suppliers · not in the comparison</small></h3><p>Quoted by their own supplier, not by the forwarders compared above — added to every supplier's total as the grand total.${L.some(x=>x.kind==='Lorry transport')?' Two hauliers quoting the lorry: the lowest is counted — “use this” counts another.':''}</p></div>
   ${locked?'':`<div class="qx-svc-adds">${jobDir(doc.meta)==='Local'?'':'<button type="button" data-svc-add="Fumigation">+ Fumigation</button>'}<button type="button" data-svc-add="Insurance">+ Insurance</button><button type="button" data-svc-add="Other service">+ Other</button></div>`}</div>
   ${move}

@@ -205,7 +205,7 @@ def make_excel(doc):
         # 1C89: a haulier's lorry beside the comparison ("Lorry transport") is said so — fumigation & insurance as before
         kinds={str(x.get('kind') or 'Other service') for x in services}
         lorry=('Lorry transport' in kinds);fi=any(k!='Lorry transport' for k in kinds)
-        what='LORRY TRANSPORT, FUMIGATION & INSURANCE' if lorry and fi else 'LORRY TRANSPORT' if lorry else 'FUMIGATION & INSURANCE'
+        what='LORRY TRANSPORT AND OTHER SERVICES' if lorry and fi else 'LORRY TRANSPORT' if lorry else 'OTHER SERVICES'   # 1D64 (asked)
         for r,label in ((svc_r,what+' (MYR) · OTHER SUPPLIERS'),(tot_r,'GRAND TOTAL INCL. '+what+' (MYR)')):
             ws.merge_cells(start_row=r,start_column=1,end_row=r,end_column=5)
             heading(ws.cell(r,1,label),bg=NAVY if r==tot_r else 'FFF4DE',color=WHITE if r==tot_r else INK)

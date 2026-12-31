@@ -1088,6 +1088,14 @@ class Handler(SimpleHTTPRequestHandler):
 
     def __init__(self,*args,**kwargs):
         super().__init__(*args,directory=str(WEB),**kwargs)
+    def _quotes_used(self):
+        """the jobs that took a price of a quotation: {quotation: [{job, project}]}, the newest first"""
+        used={}
+        _COST_HISTORY_CACHE['at']=-1e9   # 1D49: a job made a moment ago counts (one small query tells whether anything changed)
+        for e in cost_history_entries():
+            if e.get('source')=='quotation' and e.get('quoteId') and e.get('ref'):used.setdefault(e['quoteId'],{})[e['ref']]=str(e.get('project') or '')
+        return {k:[{'job':str(job_numbers.display(n) or n),'project':p} for n,p in sorted(v.items(),reverse=True)][:12] for k,v in used.items()}
+
     def _tell_replaced(self,kind,rec,user):
         """1C85 · a supplier's quotation was replaced: the managers and the COO get the bell and an e-mail (who, what, why)."""
         try:
@@ -2341,11 +2349,8 @@ class Handler(SimpleHTTPRequestHandler):
             import quote_records
             return self.respond(200,{'records':quote_records.deleted()})
         if url=='/api/quote-records/used':   # 1D48: the jobs that took a price of a quotation, and for which project: {quotation: [{project, job}]}
-            used={}
-            _COST_HISTORY_CACHE['at']=-1e9   # 1D49: a job made a moment ago counts (one small query tells whether anything changed)
-            for e in cost_history_entries():
-                if e.get('source')=='quotation' and e.get('quoteId') and e.get('ref'):used.setdefault(e['quoteId'],{})[e['ref']]=str(e.get('project') or '')
-            return self.respond(200,{'used':{k:[{'job':str(job_numbers.display(n) or n),'project':p} for n,p in sorted(v.items(),reverse=True)][:12] for k,v in used.items()}})
+            used=self._quotes_used();off={r['id']:r['notForJobs'] for r in quote_records.listing() if r.get('notForJobs')}
+            return self.respond(200,{'used':{k:[{**u,'project':''} if u['job'] in off.get(k,()) else u for u in v] for k,v in used.items()}})   # 1D64: its project was deleted from Quote Data
         if url=='/api/quote-records/warm':   # 1D44: the readers loaded before the first quotation comes
             import ai_quote_read
             return self.respond(200,{'seconds':ai_quote_read.warm()})
@@ -3738,6 +3743,10 @@ class Handler(SimpleHTTPRequestHandler):
                 if bm:
                     if not access.allowed(user,'quotedata','edit'):return self.respond(403,{'error':'Quote Data Edit access required'})
                     return self.respond(200,{'record':quote_records.undelete(bm.group(1),user) if bm.group(2)=='undelete' else quote_records.put_back(bm.group(1),req.get('at'),req.get('rev'),user)})
+                if url=='/api/quote-records/delete-project':   # 1D64 (asked): a project number out of Quote Data; asked first (ask: true) what that does
+                    if not access.allowed(user,'quotedata','edit'):return self.respond(403,{'error':'Quote Data Edit access required'})
+                    used=self._quotes_used()
+                    return self.respond(200,quote_records.project_plan(req.get('project'),used) if req.get('ask') else quote_records.delete_project(req.get('project'),req.get('ids'),user,used))
                 fm=re.fullmatch(r'/api/quote-records/([a-fA-F0-9-]{36})/deletefee',url)   # 1D57: one fee, or some, out of a quotation
                 if fm:
                     if not access.allowed(user,'quotedata','edit'):return self.respond(403,{'error':'Quote Data Edit access required'})

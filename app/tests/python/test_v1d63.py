@@ -18,12 +18,14 @@ def check(what, ok, info=''):
 
 
 for line, want in [('Project : PB0958', 'PB0958'), ('PROJECT NO : PB-0958', 'PB0958'), ('Project Code: pb0958', 'PB0958'), ('Project : Example Mill (PB0958)', 'PB0958'), ('Project : Example Mill, Kulim - PB 0958', 'PB0958'), ('Proj. No : ST0099', 'ST0099'),
-                   ('Your Ref : PB0958', 'PB0958'), ('Customer Ref : ST-0099', 'ST0099'), ('RE: QUOTATION FOR SHIPMENT TO SURABAYA (PB0958)', 'PB0958'), ('PO No : PO26-0099', 'PO26-0099'), ('P/O No. PO26-0099', 'PO26-0099'), ('PO No : 4500012345', '4500012345'), ('Projek : PB0958', 'PB0958'),
+                   ('Your Ref : PB0958', 'PB0958'), ('Customer Ref : ST-0099', 'ST0099'), ('RE: QUOTATION FOR SHIPMENT TO SURABAYA (PB0958)', 'PB0958'), ('PO No : PO26-0099', 'PO26-0099'), ('P/O No. PO26-0099', 'PO26-0099'), ('PO No : 26-0099', 'PO26-0099'), ('Project No : MT 0099', 'MT0099'), ('Project : MT0099', 'MT0099'), ('Projek : PB0958', 'PB0958'),
                    ('Project : PBO958', 'PB0958'), ('Project No : BM2601', 'BM2601'), ('Project : PB0958 & PB0959', 'PB0958 & PB0959'), ('Project : PB0958/0959', 'PB0958 & PB0959'), ('Project | : PB0958', 'PB0958'), ('Cargo for PB0958, 5000 kg', 'PB0958')]:
     got = Q.find([line])
     check(line, project_no.key(got) == project_no.key(want), got)
-for line in ['Our Ref : QT-26120', 'Tel : 03-5161 2233', 'Account No : PB 123456', 'Vessel : MP 1234 STAR', 'SST No : B16-1809-32000123', 'waiting ST 100 per hour', 'weight MP 1234 kg', 'P.O. Box 12345 Kuala Lumpur', 'Project site : Kulim', 'Project No.: 12 months', 'Rate ST 1500.00']:
+for line in ['Our Ref : QT-26120', 'Tel : 03-5161 2233', 'Account No : PB 123456', 'Vessel : MP 1234 STAR', 'SST No : B16-1809-32000123', 'waiting ST 100 per hour', 'weight MP 1234 kg', 'P.O. Box 12345 Kuala Lumpur', 'Project site : Kulim', 'Project No.: 12 months', 'Rate ST 1500.00', 'PO No : 4500012345', 'Project : PT 1234 Kulim', 'Project : Lot 5678 Jalan Example', 'Project : Example Mill, 09000 Kulim', 'Project address : 12345 Kulim', 'rate per MT 1200', 'Project : PLO 456']:
     check('no number: ' + line, Q.find([line]) == '', Q.find([line]))
+for v, want in [('LOT 1234, JALAN EXAMPLE', ''), ('KILANG SAWIT KULIM', ''), ('PT 1234 MUKIM KULIM', ''), ('42000 KULIM, KEDAH', ''), ('4500012345', ''), ('PB 0958', 'PB0958'), ('ST0099 / EXAMPLE MILL', 'ST0099'), ('MP0099T', 'MP0099T'), ('MT 0099', 'MT0099'), ('PO26-0099', 'PO26-0099'), ('PB0958 & PB0959', 'PB0958 & PB0959'), ('', ''), (None, '')]:
+    check('1D64 the field holds a number, never an address: %s' % v, Q.clean(v) == want, Q.clean(v))
 check('the subject and the name of the file', Q.find([], 'RE: RFQ PB0958 door to door') == 'PB0958' and Q.find([], '', ['nova_PB-0958_rev1.pdf']) == 'PB0958' and Q.find([], '', ['PB0958&PB0959.pdf']) == 'PB0958 & PB0959')
 check('what stands beside "Project" is surer than the name of the file', Q.find(['Project : PB0958'], '', ['PB0940.pdf']) == 'PB0958')
 check('two different numbers in the text: left to the person', Q.find(['cargo of PB0958', 'as for PB0940 before']) == '')

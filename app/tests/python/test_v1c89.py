@@ -35,7 +35,7 @@ leg = [{'kind': 'Lorry transport', 'name': 'Transportation — 3T lorry', 'suppl
        {'kind': 'Fumigation', 'name': 'Fumigation', 'supplier': 'Example Pest Control', 'rate': '150', 'qty': '1', 'uom': 'LOT'}]
 validate = getattr(QB, 'validate', None)
 src_qb = read('backend/quotation_board.py')
-check('the services check names the lorry transport', 'Up to 20 lines beside the comparison (lorry transport, fumigation, insurance)' in src_qb
+check('the services check names the lorry transport', 'Up to 20 lines beside the comparison (lorry transport and other services)' in src_qb
       and "raise ValueError('Invalid line beside the comparison')" in src_qb)
 if validate:
     try:
@@ -58,7 +58,7 @@ if validate:
 # ── the Excel export names what is beside the comparison ─────────────────────────────────────────────────────────────
 import quotation_excel_export as QX
 src_x = read('backend/quotation_excel_export.py')
-check('the export says LORRY TRANSPORT, FUMIGATION & INSURANCE or each alone', "'LORRY TRANSPORT, FUMIGATION & INSURANCE' if lorry and fi else 'LORRY TRANSPORT' if lorry else 'FUMIGATION & INSURANCE'" in src_x)
+check('the export says LORRY TRANSPORT, FUMIGATION & INSURANCE or each alone', "'LORRY TRANSPORT AND OTHER SERVICES' if lorry and fi else 'LORRY TRANSPORT' if lorry else 'OTHER SERVICES'" in src_x)
 try:
     import openpyxl
     doc = dict(base, services=leg[:2])

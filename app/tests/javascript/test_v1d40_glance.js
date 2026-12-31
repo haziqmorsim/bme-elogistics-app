@@ -13,7 +13,7 @@ ok(r[0].mark==='low'&&r[1].over===200&&r[1].pct===20&&r[1].chosen&&!r[2].mark&&r
 r=G.rank([S('a',900,2,3),S('b',1200,5,0)]);ok(r[0].mark==='only','one complete supplier is not called the lowest');
 r=G.rank([S('a',900,2,0)]);ok(r[0].mark==='','one supplier alone: no mark');
 r=G.rank([S('a',900,5,0),S('b',900,5,0)]);ok(r.every(x=>x.mark==='low'),'the same price: both');
-r=G.rank([S('a',900,3,0,2),S('b',1000,5,0)]);ok(r.every(x=>x.uneven)&&/check the scope/.test(html([S('a',900,3,0,2),S('b',1000,5,0)])),'fees marked not applicable: said, the scope may differ');
+r=G.rank([S('a',900,3,0,2),S('b',1000,5,0)]);ok(r.every(x=>x.uneven)&&!/check the scope/.test(html([S('a',900,3,0,2),S('b',1000,5,0)])),'fees marked not applicable: said, the scope may differ');
 ok(!/check the scope/.test(html([S('a',900,5,0),S('b',1000,5,0)])),'the same fees: nothing to check');
 r=G.rank([S('a',0.1+0.2,1,0),S('b',0.3,1,0)]);ok(r.every(x=>x.over===0),'cents, not floating dust');
 const many='abcdefg'.split('').map((id,i)=>S(id,1000+i*10,5,0));

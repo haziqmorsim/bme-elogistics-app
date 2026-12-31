@@ -306,13 +306,14 @@ function groupsOf(){const secs=(doc().sections||[]).filter(s=>(s.rows||[]).lengt
 /** a group's heading row: its name across the table (1C84: its total is under its fees — secTotal) */
 /** 1C89 · what is beside the comparison, in words: fumigation & insurance, a haulier's lorry ("Lorry transport"), or both */
 function svcWords(svc){const k=new Set((svc||[]).map(x=>x&&x.kind||'Other service'));const lorry=k.has('Lorry transport'),fi=[...k].some(x=>x!=='Lorry transport');
-  return lorry&&fi?'Lorry transport, fumigation & insurance':lorry?'Lorry transport':'Fumigation & insurance'}
+  return lorry&&fi?'Lorry transport and other services':lorry?'Lorry transport':'Other services'}   // 1D64 (asked): not only fumigation and insurance
 /** 1C85 · Fumigation & insurance (and other services), quoted by their own suppliers: by kind, every supplier's price
  *  side by side — the lowest marked, the one the job counts said (the lowest unless another was chosen); "Use" picks it */
 function svcView(svc){
-  if(!svc.length)return `<div class="ja-svcv-empty"><b>No fumigation or insurance quoted yet</b><span>They are quoted by their own suppliers, not by the forwarders compared here. Add them in the job under the comparison (+ Fumigation, + Insurance) — every supplier's price is compared here.</span></div>`;
+  if(!svc.length)return `<div class="ja-svcv-empty"><b>No other service yet</b><span>Fumigation, insurance, a survey and the like come from their own suppliers, not from the forwarders compared here. Add them in the job, under its table. Their prices are compared here.</span></div>`;
   const can=canEdit()&&!locked();const kinds=new Map();
-  svc.forEach((x,i)=>{const k=x.kind||'Other service';if(!kinds.has(k))kinds.set(k,[]);kinds.get(k).push({x,i,a:api.svcAmount?api.svcAmount(x):null,used:api.svcCounted?api.svcCounted(x):true})});
+  const named=new Map(),kindOf=x=>{const k=x.kind||'Other service',n=String(x.name||'').replace(/\s+/g,' ').trim(),id=n.toUpperCase().replace(/[^A-Z0-9]/g,'');if(k!=='Other service'||!id)return k;if(!named.has(id))named.set(id,n);return named.get(id)};   // 1D64: a survey and a permit are two services, each compared with its own kind
+  svc.forEach((x,i)=>{const k=kindOf(x);if(!kinds.has(k))kinds.set(k,[]);kinds.get(k).push({x,i,a:api.svcAmount?api.svcAmount(x):null,used:api.svcCounted?api.svcCounted(x):true})});
   const order=['Lorry transport','Fumigation','Insurance','Other service'];const rank=k=>{const i=order.indexOf(k);return i<0?order.length:i};const K=[...kinds].sort((a,b)=>rank(a[0])-rank(b[0]));
   let sum=0;
   const blocks=K.map(([k,rows])=>{const pr=rows.filter(r=>r.a!=null);const lo=pr.length>1?Math.min(...pr.map(r=>r.a)):null;const many=new Set(rows.map(r=>String(r.x.supplier||'').trim().toUpperCase())).size>1;

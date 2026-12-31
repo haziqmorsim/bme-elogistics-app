@@ -436,7 +436,7 @@ def validate(doc):
     # 1C89: and a haulier's lorry (Lorry transport) when the forwarders compared do not carry it
     svc=doc.get('services')
     if svc is not None:
-        if not isinstance(svc,list) or len(svc)>20:raise ValueError('Up to 20 lines beside the comparison (lorry transport, fumigation, insurance)')
+        if not isinstance(svc,list) or len(svc)>20:raise ValueError('Up to 20 lines beside the comparison (lorry transport and other services)')
         for x in svc:
             if not isinstance(x,dict):raise ValueError('Invalid line beside the comparison')
             for k,v in x.items():

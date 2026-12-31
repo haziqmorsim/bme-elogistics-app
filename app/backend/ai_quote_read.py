@@ -346,7 +346,7 @@ its rates may be in a table, in the text or in a picture). Return ONLY one JSON 
  "validityDays": number or null,
  "mode": "LCL"|"FCL"|"Land"|"Air"|"Conventional"|"Courier"|"Other", "direction": "Export"|"Import"|"Domestic",
  "term": "e.g. Door to door, DAP, CIF Port Klang, FOT", "origin": "pick-up place or port", "destination": "delivery place or port",
- "pol": "port of loading", "pod": "port of discharge", "project": "BoilerMech project / PO / ST number if written",
+ "pol": "port of loading", "pod": "port of discharge", "project": "BoilerMech's project number only, such as PB0958, ST0099, MP0099T, MT0099 or PO26-0099. Never an address, a site or a mill. \"\" when no such number is written",
  "consignee": "who receives it", "contact": "BoilerMech person addressed", "payment": "credit term",
  "cargo": {"pkgs": str, "kg": number or null, "cbm": number or null, "text": "cargo description / dimensions"},
  "sstPercent": number or null, "sstNote": "what the SST is charged on, when that is only a part of the price",
@@ -801,7 +801,8 @@ def read_saving(blob, name='', later=False, split=False):
             return said(mine, False)
         raise
     quote_lorry.name_the_lorry(got['record'], (own or {}).get('text') or ((mine or {}).get('record') or {}).get('_text') or '')      # 1D47: "Lorry RM 3,300" of a paper that says low loader
-    if not str(got['record'].get('project') or '').strip():              # 1D63: the paper has it and the model did not say it, or only the name of the file does
+    got['record']['project'] = QT.quote_project_clean(got['record'].get('project'))      # 1D64 (asked): PB0958, ST0099 …, never an address or a site
+    if not got['record']['project']:                                     # 1D63: the paper has it and the model did not say it, or only the name of the file does
         import quote_project
         doc = (own or {}).get('doc') or {}
         got['record']['project'] = QT.project_said(doc, name) or quote_project.find((own or {}).get('text') or '', doc.get('subject'), [name])
