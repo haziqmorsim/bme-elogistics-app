@@ -36,7 +36,7 @@ CASES = [
     ('Storage charges', 'DAY', '', 'port'), ('Detention', 'DAY', '', 'port'), ('Demurrage', 'DAY', '', 'port'), ('Seal', 'CONT', '', 'port'),
     ('Gate charges', 'UNIT', '', 'port'), ('Lift on / lift off', 'CONT', '', 'port'), ('Stevedoring', 'LOT', '', 'port'), ('Removal charges', 'W/M', '', 'port'),
     ('Wharfage', 'TON', '', 'port'), ('Caj pengendalian', 'SET', '', 'port'), ('Simpanan gudang', 'DAY', '', 'port'), ('Container unstuffing', 'CONT', '', 'port'),
-    ('Handling charges', 'UNIT', '', 'port'), ('Attendance fee', 'SHPT', '', 'port'),
+    ('Handling charges', 'UNIT', '', 'port'), ('Attendance fee', 'SHPT', '', 'docs'),
     ('Customs clearance', 'SET', '', 'docs'), ('K1 declaration', 'SET', '', 'docs'), ('Forwarding fee', 'SHPT', '', 'docs'), ('Documentation fee', 'BL', '', 'docs'),
     ('B/L fee', 'BL', '', 'docs'), ('Bill of lading', 'BL', '', 'docs'), ('D/O fee', 'SET', '', 'docs'), ('Delivery order', 'SET', '', 'docs'), ('EDI fee', 'SET', '', 'docs'),
     ('SMK fee', 'SHPT', '', 'docs'), ('Permit application', 'SET', '', 'docs'), ('MITI / MICCI submission fee', 'SET', '', 'docs'), ('Agency fee', 'SHPT', '', 'docs'),
@@ -64,7 +64,7 @@ def js_kinds(rows):
     if not node:
         return None
     prog = ("const fs=require('fs'),vm=require('vm'),path=require('path');const W={};W.window=W;const c=vm.createContext(W);"
-            "for(const f of ['fee_names.js','quote_aligner.js','quote_record_calc.js'])vm.runInContext(fs.readFileSync(path.join(process.argv[1],'web',f),'utf8'),c);"
+            "for(const f of ['fee_names.js','fee_types.js','quote_aligner.js','quote_record_calc.js'])vm.runInContext(fs.readFileSync(path.join(process.argv[1],'web',f),'utf8'),c);"
             "const rows=JSON.parse(fs.readFileSync(0,'utf8'));process.stdout.write(JSON.stringify(rows.map(r=>W.BMQuoteCalc.bucketOf(r.l,r.rec))))")
     p = subprocess.run([node, '-e', prog, ROOT], input=json.dumps(rows), capture_output=True, text=True, encoding='utf-8')
     if p.returncode:

@@ -43,7 +43,7 @@ FAMILIES = [(k, re.compile(p, _F)) for k, p in (
     ('CFS_LCL', r'\b(cfs|lcl\s+(handling|charges?|fee)|consolidation|devanning|deconsol\w*)\b'),
     ('STUFFING', r'\b(stuffing|unstuffing|stuff|loading\s+labou?r|lashing|securing|dunnage|choking|packing|crating|shoring)\b'),
     ('CRANE', r'\b(crane|forklift|rigging|riggers?|lifting|heavy\s+lift|hiab)\b'),
-    ('STORAGE', r'\b(storage|warehous\w*|demurrage|(?<!truck\s)detention|rental)\b'),
+    ('STORAGE', r'\b(storage|warehous\w*|demurrage|(?<!truck\s)(?<!lorry\s)(?<!trailer\s)(?<!vehicle\s)detention|(?<!truck\s)(?<!lorry\s)(?<!trailer\s)(?<!crane\s)(?<!forklift\s)(?<!vehicle\s)(?<!loader\s)rental)\b'),
     ('FUMIGATION', r'\b(fumigat\w*|ispm|phyto\w*)\b'),
     ('INSURANCE', r'\binsurance\b'),
     ('PERMIT_ESCORT', r'\b(permit|escort|police|route\s+survey|over\s*-?\s*(dimension|width|length|size|height)|oog|odc|jpj)\b'),
@@ -71,7 +71,28 @@ def family(text):
         return 'HAULAGE'
     if _HAUL_FUEL.search(s):   # 1D32: the lorry's fuel, not the ship's bunker
         return 'HAULAGE'
-    return next((k for k, rx in FAMILIES if rx.search(s)), '')
+    return next((k for k, rx in FAMILIES if rx.search(s)), '') or _OF_TYPE.get(_type_of(text), '')
+
+
+# 1D62: a name no family knows, by the kind of fee it is (as OF_TYPE of quote_aligner.js and TYPE_KIND of quote_record_calc.js): "HAWB" is a paper, "FCZ" a port's charge
+_OF_TYPE = {t: f for f, types in {
+    'OCEAN_FREIGHT': 'OCEAN_FREIGHT', 'AIR_FREIGHT': 'AIR_FREIGHT', 'THC': 'THC', 'BILL_OF_LADING': 'BILL_OF_LADING TELEX', 'DELIVERY_ORDER': 'DELIVERY_ORDER', 'DOCUMENTATION': 'DOCUMENTATION SMK', 'SEAL': 'SEAL',
+    'VGM': 'VGM', 'EDI': 'EDI AMS ENS ISF MANIFEST', 'CUSTOMS': 'CUSTOMS_CLEARANCE CUSTOMS_DECLARATION CUSTOMS_EXAMINATION FORWARDING', 'HANDLING_ADMIN': 'AGENCY HANDLING ADMIN', 'CFS_LCL': 'LCL_HANDLING',
+    'PORT_CHARGES': 'PORT_CHARGES JETTY', 'HAULAGE': 'TRANSPORT', 'FUMIGATION': 'FUMIGATION ISPM PHYTOSANITARY', 'INSURANCE': 'INSURANCE', 'GATE_DEPOT': 'LIFT_ON_OFF DEPOT_GATE GATE_PASS',
+    'STORAGE': 'STORAGE DETENTION DEMURRAGE', 'WAITING': 'WAITING', 'STUFFING': 'STUFFING LASHING PACKING', 'CRANE': 'CRANE FORKLIFT', 'BUNKER': 'BAF FAF EMERGENCY_SURCHARGE', 'RATE_RESTORATION': 'RATE_RESTORATION',
+    'CHANNEL': 'CHANNEL_MAINTENANCE', 'WAR_CONGESTION': 'CONGESTION WAR_RISK ISPS', 'PEAK_GRI': 'GRI PEAK_SEASON', 'ADJUSTMENT': 'CAF TAF', 'RECOVERY': 'COST_RECOVERY', 'CMC': 'CONTAINER_MAINTENANCE',
+    'CLEANING': 'CONTAINER_CLEANING', 'PERMIT_ESCORT': 'PERMIT ESCORT', 'TOLL': 'TOLL', 'TAX': 'VAT', 'COURIER': 'COURIER', 'SURVEY_INSPECTION': 'SURVEY'}.items() for t in types.split()}
+_TYPE_KIND = {t: k for k, types in {
+    'freight': 'IMBALANCE CANAL EMISSION EMERGENCY_SURCHARGE DG_SURCHARGE FREIGHT_RATE_SURCHARGE SABAH_SURCHARGE ALL_IN', 'port': 'AIRPORT FOB_PACKAGE LOCAL_CHARGES LOCAL_CONTAINER_HANDLING BREAKBULK WAREHOUSE_HANDLING FREE_ZONE',
+    'docs': 'AIR_WAYBILL CERTIFICATE_OF_ORIGIN CERTIFICATE_OF_CONFORMITY IMPORT_DUTY DG_SUBMISSION CARGO_TRACKING_NOTE', 'haul': 'EXTRA_DROP SHUNTING LOADING_UNLOADING REMOTE_AREA'}.items() for t in types.split()}
+
+
+def _type_of(text):
+    try:
+        import fee_map
+        return fee_map.classify(text).primary
+    except Exception:   # noqa: BLE001
+        return ''
 
 
 _FAM = {'freight': re.compile(r'^(OCEAN_FREIGHT|AIR_FREIGHT|BUNKER|LSF|LSS|RATE_RESTORATION|CMC|CHANNEL|RECOVERY|THC_INCREASE|ECRS|ADJUSTMENT|WAR_CONGESTION|PEAK_GRI|VGM)$'),
@@ -105,7 +126,7 @@ _BARE_FEET = re.compile(r"^\s*(\d\s*x\s*)?\d{1,3}(\.\d)?\s*-?\s*(tonners?|footer
 _PORT_W = re.compile(r'stevedor|tally|lashing', _F)
 _OTHERS = re.compile(r'^\s*(any\s+)?(other|others|misc\w*|sundr\w*|lain-lain)\b|\bincidental\s+charges?\b', _F)
 _AGENCY = re.compile(r'\bagency\s+(fee|charges?)\b|customs?\s+agent|ejen', _F)
-_FREIGHT_W = re.compile(r'\b(ocean|sea|air|coastal|barge|marine)\s+freight\b|^\s*freight\b', _F)
+_FREIGHT_W = re.compile(r'\b(ocean|sea|air|coastal|barge|marine)\s+freight\b|^\s*freight\b(?!\s+forward)', _F)
 _ESCORT = re.compile(r'escort\s+(vehicle|car)|pilot\s+(vehicle|car)', _F)
 _PERMIT = re.compile(r'\b(permit|lesen|licen[cs]e)\b', _F)
 
@@ -150,9 +171,18 @@ def kind(line, rec=None):
         return 'haul'
     if _PERMIT.search(t):
         return 'docs'
+    ty = _type_of(t)
+    if ty in ('OOG', 'OVERLENGTH', 'OVERWEIGHT'):
+        return 'haul' if (rec or {}).get('mode') == 'Land' else 'freight'
+    if ty == 'AGENCY':
+        return 'docs'
+    if ty == 'TOLL':
+        return 'haul'
     for k in ('freight', 'port', 'docs', 'haul'):
         if _FAM[k].search(f):
             return k
+    if ty in _TYPE_KIND:
+        return _TYPE_KIND[ty]
     if W_HAUL.search(t):
         return 'haul'
     if W_DOCS.search(t):

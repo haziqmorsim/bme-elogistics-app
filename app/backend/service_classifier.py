@@ -36,12 +36,12 @@ TYPE_CODE = {
     'BILL_OF_LADING': ('04A', '06A'), 'AIR_WAYBILL': ('04A', '06A'), 'MANIFEST': ('04A', '06A'), 'DOCUMENTATION': ('04A', '06A'),
     'EFC': ('04A', '06A'), 'DELIVERY_ORDER': ('06A', '06A'),
     'FUMIGATION': ('03C', '03C'), 'SURVEY': ('04E', '06C'),
-    'DETENTION': ('03A', '03A'), 'DEMURRAGE': ('03A', '03A'), 'STORAGE': ('03A', '03A'), 'WAITING': ('02G', '07A'),
+    'DETENTION': ('03A', '03A'), 'DEMURRAGE': ('03A', '03A'), 'STORAGE': ('03A', '03A'), 'WAITING': ('02G', '07A'), 'CANCELLATION': ('02G', '07A'),
     'STUFFING': ('03B', '03B'), 'LOADING_UNLOADING': ('03B', '08A'), 'CRANE': ('04F', '08A'),
     'FORKLIFT': ('03B', '08A'), 'LASHING': ('01A', '01A'), 'PACKING': ('01A', '01A'),
     'AIR_FREIGHT': ('05A', '05A'), 'OCEAN_FREIGHT': ('05A', '05A'),
     # 1D33
-    'CANAL': ('05B', '05B'), 'EMISSION': ('05B', '05B'), 'AMS': ('04A', '06A'), 'ENS': ('04A', '06A'), 'ISF': ('04A', '06A'), 'CARGO_TRACKING_NOTE': ('04A', '06A'),
+    'CANAL': ('05B', '05B'), 'EMISSION': ('05B', '05B'), 'AMS': ('04A', '06A'), 'ENS': ('04A', '06A'), 'ISF': ('04A', '06A'), 'CARGO_TRACKING_NOTE': ('04A', '06A'), 'CERTIFICATE_OF_CONFORMITY': ('04A', '06A'),
     'CERTIFICATE_OF_ORIGIN': ('04A', '06A'), 'COURIER': ('04A', '06A'), 'PHYTOSANITARY': ('03C', '03C'), 'ISPM': ('03C', '03C'), 'OOG_INSPECTION': ('04E', '06C'),
     'EXTRA_DROP': ('02G', '07A'), 'SHUNTING': ('02G', '07A'), 'WAREHOUSE_HANDLING': ('03B', '08A'),
     # 1C58

@@ -24,14 +24,14 @@ import fee_names
 # (type, label, pattern) — checked in this order on the standard spelling (fee_names.standard) of the fee words.
 # More specific charges come before the general ones they contain ("THC rate increase" before "THC").
 TYPES = (
-    ('REMOTE_AREA', 'Outskirt / remote area surcharge', r'\bOUTSKIRT\b|\bREMOTE\s+AREA\b|\bOUT\s+OF\s+TOWN\b|\bOUTSTATION\b'),
+    ('REMOTE_AREA', 'Outskirt / remote area surcharge', r'\bOUTSKIRT\b|\bREMOTE\s+AREA\b|\bOUT\s+OF\s+(?:TOWN|AREA)\b|\bOUTSTATION\b'),
     ('ADDITIONAL_JOB', 'Call-out / additional job', r'\bCALL\s*-?\s*OUT\b|\bADDITIONAL\s+(?:JOB|WORK)\b'),
-    ('AIRPORT', 'Airport fee', r'\bAIRPORT\s+(?:FEES?|CHARG\w*|TAX|HANDLING|TERMINAL|SURCHARGE)\b'),
-    ('FREE_ZONE', 'Free zone (FCZ / FTZ) fee', r'\bFCZ\b|\bFTZ\b|\bFREE\s+(?:(?:COMMERCIAL|TRADE|INDUSTRIAL)\s+)?ZONE\b|\bZB\s*-?\s*[12]\b'),
+    ('AIRPORT', 'Airport fee', r'\b(?:AIRPORT|KLIA)\s+(?:FEES?|CHARG\w*|TAX|HANDLING|TERMINAL|SURCHARGE)\b'),
+    ('FREE_ZONE', 'Free zone (FCZ / FTZ) fee', r'\bFCZ\b|\bFTZ\b|\bFREE\s+(?:(?:COMMERCIAL|TRADE|INDUSTRIAL)\s+)?ZONE\b|\bZB\s*-?\s*[12]\b|\bZB\s+FORMS?\b'),
     ('BREAKBULK', 'Breakbulk handling', r'\bBREAK\s*-?\s*BULK\b'),
-    ('TOLL', 'Toll / parking', r'\bTOLLS?\b|\bPARKING\b'),
+    ('TOLL', 'Toll / parking', r'\bTOLLS?\b|(?<!OVERNIGHT )\bPARKING\b'),
     ('THC_RATE_INCREASE', 'THC rate increase', r'\b(?:THC|TERMINAL\s+HANDLING(?:\s+CHARG\w*)?)\s+RATE\s+INCREASE\b'),
-    ('RATE_RESTORATION', 'Rate restoration surcharge', r'\bRATE\s+RESTORATION\b|\bRRS?\b(?=.*SURCHARGE)|^RR$|(?<=[/+&,])\s*RR\b|\bRR\s*(?=[/+&,])'),
+    ('RATE_RESTORATION', 'Rate restoration surcharge', r'\bRATE\s+RESTORATION\b|\bRRS?\b(?=.*SURCHARGE)|^\s*RRS?\b(?=\s*(?:$|[-(@]|\d|SURCHARGE|CHARGE|FEE))|(?<=[/+&,])\s*RR\b|\bRR\s*(?=[/+&,])'),
     ('FREIGHT_RATE_SURCHARGE', 'Freight rate surcharge', r'\bFREIGHT\s+(?:RATE\s+)?SURCHARGES?\b'),   # 1C67: "Freight surcharge" too (not the freight itself)
     ('HAULAGE_RECOVERY', 'Haulage recovery surcharge', r'\b(?:HAULAGE|HUALAGE|TRANSPORT)\s+RECOVERY\b'),
     ('AGENCY_RECOVERY', 'Agency recovery cost', r'\bAGENCY\s+RECOVERY\b'),
@@ -44,37 +44,37 @@ TYPES = (
     ('LOW_SULPHUR_ANY', 'Low sulphur surcharge', r'\bLOW\s+SUL(?:PH|F)UR\b'),
     ('BAF', 'Bunker adjustment factor', r'\bBAF\b|\bBUNKER\b|\bBUC\b|\bNBF\b'),
     ('TAF', 'Transport adjustment factor', r'\bTRANSPORT\s+ADJUSTMENT\s+FACTOR\b|\bTAF\b'),
-    ('FAF', 'Fuel adjustment factor', r'\bFAF\b|\bFUEL\s+(?:ADJUSTMENT|SURCHARGE|LEVY)\b|\bDIESEL\s+(?:SURCHARGE|ADJUSTMENT|LEVY)\b|\bFSC\b'),
+    ('FAF', 'Fuel adjustment factor', r'\bFAF\b|\bFUEL\s+(?:ADJUSTMENT|SURCHARGES?|LEVY)\b|\bDIESEL\s+(?:SURCHARGES?|ADJUSTMENT|LEVY)\b|\bFSC\b'),
     ('CAF', 'Currency adjustment factor', r'\bCAF\b|\bCURRENCY\s+ADJUSTMENT\b'),
     ('GRI', 'General rate increase', r'\bGRI\b|\bGENERAL\s+RATE\s+INCREASE\b'),
     ('PEAK_SEASON', 'Peak season surcharge', r'\bPSS\b|\bPEAK\s+SEASON\b'),
     ('WAR_RISK', 'War risk surcharge', r'\bWRS\b|\bWAR\s+RISK\b'),
     ('CONGESTION', 'Congestion surcharge', r'\bCONGESTION\b|\bPCS\s+(?:SURCHARGE|CHARG\w*|FEES?)\b|^\s*PCS\s*$'),
     ('ISPS', 'ISPS / security surcharge', r'\bISPS\b|(?<!IMPORTER )\bSECURITY\s+(?:SURCHARGE|FEES?|CHARG\w*)\b|\bCARRIER\s+SECURITY\b|\bPORT\s+(?:FACILITY\s+)?SECURITY\b|\bCSF\b'),
-    ('IMBALANCE', 'Container imbalance surcharge', r'\bCIC\b|\bEIS\b|\bCIS\s+(?:SURCHARGE|CHARG\w*|FEES?)\b|^\s*CIS\s*$|\b(?:CONTAINER|EQUIPMENT)\s+IMBALANCE\b'),
+    ('IMBALANCE', 'Container imbalance surcharge', r'\bCIC\b|\bEIS\b|\bCIS\s+(?:SURCHARGE|CHARG\w*|FEES?)\b|^\s*CIS\s*$|\b(?:CONTAINER|EQUIPMENT)\s+IMBALANCE\b|^\s*EIC\s*(?:SURCHARGE|CHARG\w*|FEES?)?\s*$'),
     # 1D32: the carrier's canal and emission charges, the cargo filings of the arrival country, the certificate of origin …
     ('CANAL', 'Canal surcharge (Suez / Panama)', r'\b(?:SUEZ|PANAMA)\s+(?:CANAL|SURCHARGE)\b|\bCANAL\s+(?:SURCHARGE|TRANSIT|FEES?|CHARG\w*)\b|^\s*SCS\b\s*(?:SURCHARGES?|CHARGES?|FEES?)?(?=\s*(?:$|[-:;(@*]|,\s|/\s*\d|\d|X\s|PER\s|SUBJECT\s|FOR\s|AT\s|FROM\s))'),
     ('EMISSION', 'Emission surcharge (EU ETS / ECA)', r'\bETS\b|\bFUEL\s*EU\b|\bECA\b|\bEMISSIONS?\b|\bCARBON\s+(?:SURCHARGE|TAX|LEVY)\b'),
     ('SABAH_SURCHARGE', 'Sabah surcharge', r'\bSABAH\s+(?:PORT\s+)?SURCHARGE\b'),
     ('COST_RECOVERY', 'Operation cost recovery surcharge', r'\b(?:OP[AE]RATION(?:AL)?\s+)?COST\s+RECOVERY\b|^\s*OCRS?\b\s*(?:SURCHARGES?|CHARGES?|FEES?)?(?=\s*(?:$|[-:;(@*]|,\s|/\s*\d|\d|X\s|PER\s|SUBJECT\s|FOR\s|AT\s|FROM\s))'),   # 1C67: "OCR" alone
-    ('OVERLENGTH', 'Overlength surcharge', r'\bOVER\s*LENG(?:TH|HT)\b|\bLONG\s+LENG(?:TH|HT)\b'),
-    ('OVERWEIGHT', 'Overweight surcharge', r'\bOVER\s*WEIGHT\b|\bHEAVY\s*(?:LIFT|WEIGHT|CARGO)\s+(?:SURCHARGE|CHARG\w*)\b|\bOWS\b'),
+    ('OVERLENGTH', 'Overlength surcharge', r'\bOVER\s*LENG(?:TH|HT)\b|\bLONG\s+LENG(?:TH|HT)\b|\bEXTRA\s+LENGTH\b|\bLENGTHY\b'),
+    ('OVERWEIGHT', 'Overweight surcharge', r'\bOVER\s*WEIGHT\b|\bHEAVY\s*(?:LIFT|WEIGHT|CARGO)\s+(?:SURCHARGE|CHARG\w*)\b|\bOWS\b|^\s*HEAVY\s*(?:LIFT|CARGO)\s*$'),
     # 1C64b: "INS charges for OOG", "OOG inspection / surveyor certificate": the inspection of the out-of-gauge cargo
     ('OOG_INSPECTION', 'OOG inspection / survey', r'\b(?:OOG|OUT\s+OF\s+GAUGE)\s+(?:INSPECTION|SURVEY\w*)\b|\bINSPECTION\b(?=.*\b(?:OOG|OUT\s+OF\s+GAUGE)\b)'),
-    ('OOG', 'Out of gauge (OOG) surcharge', r'\bOOG\b|\bOUT\s+OF\s+GAUGE\b|\bOVER\s*(?:WIDTH|HEIGHT|DIMENSION)\b'),
-    ('DG_SUBMISSION', 'DG submission / port approval', r'\bDG\s+(?:SUBMISSION|APPROVAL|DECLARATION|PERMIT)\b|\bLPK\b|\bLEMBAGA\s+PELABUHAN\b'),
+    ('OOG', 'Out of gauge (OOG) surcharge', r'\bOOG\b|\bOUT\s+OF\s+GAUGE\b|\bODC\b|\bOVER\s*(?:WIDTH|HEIGHT|DIMENSION)\b'),
+    ('DG_SUBMISSION', 'DG submission / port approval', r'\bDG\s+(?:SUBMISSION|APPROVAL|DECLARATION|PERMIT)\b|\bLPK\b(?!\s+(?:PORT|TARIFF))|\bLEMBAGA\s+PELABUHAN\b'),
     ('DG_SURVEY', 'DG survey / inspection', r'\bDG\s+(?:SURVEY\w*|CARGO\s+INSPECTION|INSPECTION)\b'),
     ('DG_SURCHARGE', 'DG surcharge', r'\bDG\s+(?:SURCHARGE|FEE|CHARG\w*)\b|\bDANGEROUS\s+GOODS?\s+SURCHARGE\b|\bIMO\s+SURCHARGE\b'),
-    ('CONTAINER_MAINTENANCE', 'Container maintenance (CMC)', r'\bCMC\b|\bCONTAINER\s+MAINT[AE]N[AE]NCE\b'),
-    ('CHANNEL_MAINTENANCE', 'Channel maintenance', r'\bCHANNEL\s+MAINT[AE]N[AE]NCE\b'),
-    ('CONTAINER_CLEANING', 'Container cleaning / ARC', r'\bCLEANING\b|\bWASHING\b|\bARC\b'),
+    ('CONTAINER_MAINTENANCE', 'Container maintenance (CMC)', r'\bCMC\b|\b(?:CONTAINER|EQUIPMENT)\s+MAINT[AE]N[AE]NCE\b'),
+    ('CHANNEL_MAINTENANCE', 'Channel maintenance', r'\bCHANNEL\s+MAINT[AE]N[AE]NCE\b|\bDREDGING\b'),
+    ('CONTAINER_CLEANING', 'Container cleaning / ARC', r'\bCLEANING\b|\bWASHING\b|\bARC\b|\bDIRTY\s+CONTAINERS?\b'),
     # 1C64b: the cargo tracking note West African ports ask for (Côte d'Ivoire "BSC", ECTN) — one per B/L
-    ('CARGO_TRACKING_NOTE', 'Cargo tracking note (ECTN / BSC)', r'\bECTN\b|\bBSC\b|\bCARGO\s+TRACKING\s+NOTE\b|\bBORDEREAU\b'),
+    ('CARGO_TRACKING_NOTE', 'Cargo tracking note (ECTN / BSC)', r'\bECTN\b|\bBE?SC\b|^\s*CTN\s+(?:FEES?|CHARG\w*|APPLICATION)|\bCARGO\s+TRACKING\s+NOTE\b|\bBORDEREAU\b'),
     ('SEAL', 'Container seal', r'\bSEAL(?:S|ING)?\b'),
-    ('VGM', 'VGM / SOLAS weighing', r'\bVGM\b|\bSOLAS\b|\bSOLAR\s+(?:CHARG\w*|FEES?)\b|\bVERIFIED\s+GROSS\s+MASS\b|\bWEIGH(?:T|ING)?\s*BRIDGE\b|\bWEIGHING\b'),
+    ('VGM', 'VGM / SOLAS weighing', r'\bVGM\b|\bSOLAS\b|\bSOLAR\s+(?:CHARG\w*|FEES?)\b|\bVERIFIED\s+GROSS\s+MASS\b|\bWEIGH(?:T|ING)?\s*BRIDGE\b|\bWEIGHING\b|\bWEIGHT\s+CERTIFICATE\b'),
     ('TELEX', 'Telex / surrender release', r'\bTELEX\b|\bSURRENDER\w*\b|\bEXPRESS\s+RELEASE\b'),
     ('SMK', 'SMK (customs e-declaration)', r'\bSMK\b'),
-    ('EDI', 'EDI / Dagang Net', r'\bEDI\b|\bELECTRONIC\s+DATA\b|\bDAGANG\s*NET\b|\bE\s*-\s*DECLARATION\b'),
+    ('EDI', 'EDI / Dagang Net', r'\bEDI\b|\bELECTRONIC\s+DATA\b|\bDAGANG\s*NET\b|\bE\s*-\s*DECLARATION\b|\bU\s*-?\s*CUSTOMS\b'),
     ('AIR_WAYBILL', 'Air waybill (AWB)', r'\b[HM]?\s?AWB\b|\bAIR\s*-?\s*WAY\s*-?\s*BILL\b'),
     ('BILL_OF_LADING', 'Bill of lading (B/L)', r'\bB\s*[/-]\s*L\b|\bBL\b|\bBILL\s+OF\s+LADING\b|\bBOL\b|\bSEA\s*WAY\s*BILL\b|\bHOUSE\s+B/L\b|\bMASTER\s+B/L\b'),
     ('DELIVERY_ORDER', 'Delivery order (D/O)', r'\bD\s*/\s*O\b|\bDELIVERY\s+ORDER\b|\bOF\s+DO\b'),
@@ -83,16 +83,17 @@ TYPES = (
     ('ISF', 'ISF cargo filing (USA)', r'\bISF\b|\bIMPORTER\s+SECURITY\b'),
     ('MANIFEST', 'Manifest', r'\bMANIFEST\b'),
     ('EFC', 'EFC', r'\bE\s*[/.-]?\s*F\s*[/.-]?\s*C\b'),
-    ('GATE_PASS', 'Gate pass', r'\bGATE\s+PASS\b'),
+    ('GATE_PASS', 'Gate pass', r'\b(?:GATE|PORT|ENTRY)\s+PASS\b'),
     ('JETTY', 'Jetty charges', r'\bJETTY\b'),
-    ('CUSTOMS_EXAMINATION', 'Customs examination / inspection', r'\bEXAMIN\w*\b|\bCUSTOMS?\s+(?:INSPECTION|ATTENDANCE)\b|\bEXAM\b|\b(?:CUSTOMS?|CONTAINER|CARGO)\s+SCAN\w*\b|\bX\s*-?\s*RAY\b|\bSSR\b|\bATTENDANCE\b'),
-    ('CUSTOMS_DECLARATION', 'Customs declaration (K1 / K2 / K8)', r'\bDECLARATION\b|\bK[12389]\b(?!\s+(?:[A-Z]+\s+){0,2}CLEARANCE)(?<!CLEARANCE K[12389])(?<!CLEARANCE \(K[12389])|\bCUSTOMS?\s+FORMS?\b'),
+    ('CUSTOMS_EXAMINATION', 'Customs examination / inspection', r'\bEXAMIN\w*\b|\bCUSTOMS?\s+(?:PHYSICAL\s+)?(?:INSPECTION|ATTENDANCE|CHECK\w*)\b|\bEXAM\b|\b(?:CUSTOMS?|CONTAINER|CARGO)\s+SCAN\w*\b|\bX\s*-?\s*RAY\b|\bSSR\b|\bATTENDANCE\b'),
+    ('CUSTOMS_DECLARATION', 'Customs declaration (K1 / K2 / K8)', r'\bDECLARATION\b|\bK1A\b|\bK[12389]\b(?!\s+(?:[A-Z]+\s+){0,2}CLEARANCE)(?<!CLEARANCE K[12389])(?<!CLEARANCE FEE K[12389])(?<!CLEARANCE FEES K[12389])(?<!CLEARANCE CHARGES K[12389])(?<!CLEARANCE \(K[12389])|\bCUSTOMS?\s+FORMS?\b'),
     ('CUSTOMS_CLEARANCE', 'Customs clearance / brokerage', r'\bCUSTOMS?\s+(?:CLEARANCE|CLEARING|BROKER\w*|FORMALIT\w*|ENTRY|PROCESSING)\b|\bBROKERAGE\b|\bCLEARANCE\b'),
-    ('IMPORT_DUTY', 'Import duty / tax', r'\bIMPORT\s+(?:DUTY|TAX(?:ES)?)\b|\bDUT(?:Y|IES)\b'),
+    ('IMPORT_DUTY', 'Import duty / tax', r'\bIMPORT\s+(?:DUTY|TAX(?:ES)?)\b|\bDUT(?:Y|IES)\b(?!\s+DRAW\s*-?\s*BACK)'),
     ('VAT', 'VAT / GST / sales tax', r'\bVAT\b|\bGST\b|\bSST\b|\b(?:SALES|SERVICES?)\s+TAX\b|\bPPN\b|^\s*TAX(?=\s*(?:$|[-:;(@*]|,\s|/\s*\d|\d|X\s|PER\s|SUBJECT\s|FOR\s|AT\s|FROM\s))|\bTAX\s+CODE\b'),
-    ('INSURANCE', 'Insurance', r'\bINSURANCE\b|\bINS\b|\bPREMIUM\b'),
+    ('INSURANCE', 'Insurance', r'\bINSURANCE\b|\b(?:MARINE|CARGO)\s+POLICY\b|\bINS\b|\bPREMIUM\b'),
     ('PHYTOSANITARY', 'Phytosanitary certificate', r'\bPHYTO\w*\b'),
     ('CERTIFICATE_OF_ORIGIN', 'Certificate of origin (C/O)', r'\bCERTIFICATE\s+OF\s+ORIGIN\b|\bCOO\b|\bC\s*/\s*O\s+(?:APPLICATION|FEES?|CHARG\w*|CERTIFICATE|ENDORSE\w*|FORM)\b|^\s*C\s*/\s*O\b(?=\s*(?:$|[-:;(@*]|,\s|/\s*\d|\d|X\s|PER\s|SUBJECT\s|FOR\s|AT\s|FROM\s))|(?<!CUSTOMS )\bFORM\s+(?:D|E|AI|AJ|AK|AANZ|AHK|RCEP|MJEPA|MPCEPA)\b'),
+    ('CERTIFICATE_OF_CONFORMITY', 'Certificate of conformity (COC)', r'\bCERTIFICATE\s+OF\s+CONFORMITY\b|^\s*COC\b\s*(?:FEES?|CHARG\w*|APPLICATION|INSPECTION|CERTIFICATE)?\s*$'),   # 1D62
     ('EXTRA_DROP', 'Extra drop', r'\bEXTRA\s+DROP\b'),
     ('ISPM', 'ISPM-15 certificate', r'(?:\bISPM\b|\bHEAT\s+TREAT\w*\b)(?!.*\bFUMIGAT)'),
     ('FUMIGATION', 'Fumigation', r'\bFUMIGAT\w*\b'),
@@ -111,17 +112,17 @@ TYPES = (
     ('LOADING_UNLOADING', 'Loading / unloading labour', r'\b(?:UN)?LOADING\b|\bLABOU?R\b|\bRIGGERS?\b|\bMANPOWER\b|\bWORKERS\b|\bSTEVEDOR\w*\b'),
     ('CRANE', 'Crane hire', r'\bCRANES?\b|\bCRAN(?:AGE|GE)\b|\bHIAB\b'),
     ('FORKLIFT', 'Forklift', r'\bFORK\s*LIFTS?\b'),
-    ('LASHING', 'Lashing / securing', r'\bLASHING\b|\bSECURING\b|\bCHOCKING\b|\bDUNNAGE\b'),
-    ('PACKING', 'Packing / crating', r'\bPACKING\b|\bPALLETI[SZ]\w*\b|\bCRATING\b|\bWOODEN\s+(?:CASE|CRATE|BOX)\w*\b|\bRE\s*-?\s*PACKING\b|\b(?:SHRINK\s*-?\s*)?WRAP(?:PING)?\b|^\s*PALLETS?\b\s*(?:CHARG\w*|FEES?|COSTS?)?(?=\s*(?:$|[-:;(@*]|,\s|/\s*\d|\d|X\s|PER\s|SUBJECT\s|FOR\s|AT\s|FROM\s))'),
+    ('LASHING', 'Lashing / securing', r'\bLASHING\b|\bSECURING\b|\bCHO(?:C)?KING\b|\bDUNNAGE\b|\bSTRAPPING\b'),
+    ('PACKING', 'Packing / crating', r'\bPACKING\b|^\s*PACKAGING\b|\bPALLETI[SZ]\w*\b|\bCRATING\b|\bWOODEN\s+(?:CASE|CRATE|BOX)\w*\b|\bRE\s*-?\s*PACKING\b|\b(?:SHRINK\s*-?\s*)?WRAP(?:PING)?\b|^\s*PALLETS?\b\s*(?:CHARG\w*|FEES?|COSTS?)?(?=\s*(?:$|[-:;(@*]|,\s|/\s*\d|\d|X\s|PER\s|SUBJECT\s|FOR\s|AT\s|FROM\s))'),
     ('THC', 'Terminal handling (THC)', r'\bTHC\b|\bTERMINAL\s+HANDLING\b|\bTERMINAL\s+CHARG\w*\b'),
     # 1C64d: "Local container handling" (CLS RM 6 / CBM) sits beside "LCL handling" (RM 130 / CBM) in the same quotation
     ('LOCAL_CONTAINER_HANDLING', 'Local container handling (LCHC)', r'\bLOCAL\s+CONTAINER\s+HANDLING\b|\bLCHC\b'),
-    ('LCL_HANDLING', 'LCL / CFS handling', r'\b(?:LOCAL\s+)?L\.?\s?C\.?\s?L\.?\s*(?:HANDLING|CHARG\w*)|\bCFS\b|\bCONTAINER\s+FREIGHT\s+STATION\b'),
+    ('LCL_HANDLING', 'LCL / CFS handling', r'\b(?:LOCAL\s+)?L\.?\s?C\.?\s?L\.?\s*(?:HANDLING|CHARG\w*)|\bCFS\b|\bCONTAINER\s+FREIGHT\s+STATION\b|\bCONSOLIDATION\b'),
     ('PORT_CHARGES', 'Port charges / port dues', r'\bPORT\s+(?:CHARG\w*|DUES?|FEES?|TARIFFS?|HANDLING)\b|\bWHARFAGE\b|\bWHARF\s+(?:CHARG\w*|FEES?|DUES?)\b'),
     ('LOCAL_CHARGES', 'Local charges', r'\bLOCAL\s+CHARG\w*\b|^\s*(?:ORIGIN|DEST(?:INATION)?|EXPORT|IMPORT|POL|POD)\s+CHARG\w*\s*$'),
     ('WAREHOUSE_HANDLING', 'Warehouse handling', r'\bWAREHOUSE\s+HANDLING\b'),
     ('HANDLING', 'Handling', r'\bHANDLING\b|\bHANDLE\b'),
-    ('STORAGE', 'Storage / warehouse', r'\bST(?:OR|RO)AGE\b|\bWAREHOUS\w*\b'),
+    ('STORAGE', 'Storage / warehouse', r'\bST(?:OR|RO)AGE\b|\bSTORE\s+RENT\w*\b|\bWAREHOUS\w*\b(?!\s+(?:LIFT\w*|(?:UN)?LOADING|(?:UN)?STUFFING|LABOU?R|MANPOWER|CRANE|FORKLIFT)\b)'),
     ('ESCORT', 'Escort', r'\bESCORT\b|\bPILOT\s+(?:CARS?|VEHICLES?)\b'),
     ('PERMIT', 'Permit', r'\bPERMIT\b|\bJPJ\b|\bAPAD\b'),
     ('AIR_FREIGHT', 'Air freight', r'\bAIR\s*FREIGHT\b|\bAIR\s+CARGO\b'),
@@ -134,13 +135,14 @@ TYPES = (
      r'|\bPRIME\s+MOVER\b|\bFLAT\s*-?\s*BED\w*\b|\bSELF\s*-?\s*LOADERS?\b|\bTILT\s*-?\s*(?:TRAY|BED)S?\b|\bTIPPERS?\b|\bHIAB\s+\d+\s*-?\s*T(?:ON(?:NE)?S?)?\b|\b\d+\s*-?\s*T(?:ON(?:NE)?S?)?\s+HIAB\b|\bMULTI\s*-?\s*AXLES?\b|\b(?:STEP|DROP)\s*-?\s*DECKS?\b|\b\d+\s*-?\s*T(?:ON(?:NE)?S?)?\s+VANS?\b|\bVANS?\s+\d|\bSIDE\s*-?\s*(?:LOADER|LIFTER)\b|\bCURTAIN\s*-?\s*SIDERS?\b|\bLAST\s+MILE\b|\bDELIVER(?:Y|IES|ED)\b|\bPICK\s*-?\s*UP\b|\bCOLLECTION\b|\bCARTAGE\b|\bDRAYAGE\b|\bINLAND\b|\bDOUBLE\s+AXLE\b'
      r'|\bROAD\s+FREIGHT\b|\bINLAND\s+FREIGHT\b|\bLINE\s*-?\s*HAUL\b|\bLAND\s+(?:FREIGHT|TRANSPORT)\b'
      r'|\bLAND\s+TO\s+LAND\b|\bPORT\s+TO\s+(?:SITE|DOOR|FACTORY|WAREHOUSE)\b|\b(?:FACTORY|SITE|DOOR|WAREHOUSE)\s+TO\s+(?:PORT|JETTY|SITE|DOOR|WAREHOUSE)\b'),
-    ('SHUNTING', 'Shunting / yard transfer', r'\bSHUNT\w*\b|\bTRANSFER\s+TO\s+(?:THE\s+)?YARD\b|\bYARD\s+TRANSFER\b'),
+    ('SHUNTING', 'Shunting / yard transfer', r'\bSHUNT\w*\b|\bTRANSFER\s+TO\s+(?:THE\s+)?YARD\b|\bYARD\s+TRANSFER\b|^\s*(?:CONTAINER\s+|YARD\s+)?SHIFTING\b'),
     ('COURIER', 'Courier', r'\bCOURIER\b|\bDHL\b|\bFEDEX\b|\bPOSTAGE\b'),
     ('DISBURSEMENT', 'Disbursement', r'\bDISBURSEMENTS?\b|\bADVANCE\s+PAYMENT\b'),
     ('CARGO_VALUE', 'Cargo value (not a fee)', r'^\s*CARGO\s+VALUE\s*$|\bVALUE\s+OF\s+(?:THE\s+)?(?:CARGO|GOODS)\b'),
     ('FOB_PACKAGE', 'FOB / port package', r'\bFOB\b'),
-    ('ALL_IN', 'All-in / lump sum', r'\bALL\s*-?\s*IN\b|\bLUMP\s+SUM\b|\bPACKAGE\s+(?:PRICE|RATE)\b|^\s*PACKAGE\s*$'),
+    ('ALL_IN', 'All-in / lump sum', r'\bALL\s*-?\s*IN\b|\bLUMP\s+SUM\b|\bPACKAGE\s+(?:PRICE|RATE)\b|\bALL\s*-?\s*INCLUSIVE\b|^\s*(?:\d[\d.]*\s*)?INCLUSIVE\s+(?:FEES?|CHARG\w*|RATES?|PRICES?)\b|^\s*PACKAGE\s*$'),
     ('ADMIN', 'Administration fee', r'^\s*PROCESSING\s*(?:FEES?|CHARG\w*)?\s*$|^\s*ADMIN\b\s*(?:FEES?|CHARG\w*|COSTS?)?(?=\s*(?:$|[-:;(@*]|,\s|/\s*\d|\d|X\s|PER\s|SUBJECT\s|FOR\s|AT\s|FROM\s))'),
+    ('CANCELLATION', 'Cancellation', r'\bCANCEL(?:L?ATIONS?|LED)?\b|\bFUTILE\s+TRIP\b|\bDEAD\s*-?\s*FREIGHT\b'),   # 1D62
     ('OTHER', 'Other / service charges', r'^(?:OTHER|MISC\w*\.?|SUNDRY|SERVICE)\s+(?:CHARG\w*|FEES?|COSTS?|ITEMS?)(?=\s*(?:$|[-:;(@*]|,\s|/\s*\d|\d|X\s|PER\s|SUBJECT\s|FOR\s|AT\s|FROM\s))|^\s*(?:OTHERS|MISC\.?)\s*$|\bMISCELLANEOUS\b|\bSUNDRIES\b'),
 )
 LABEL = {k: label for k, label, _ in TYPES}
@@ -204,6 +206,12 @@ _ROUTE_END = re.compile(r"\s+(?:-\s*)?(?:\d{1,2}\s*['’′]?\s*(?:GP|HC|HQ|FT|F
                         r"|-\s*(?:20|40|45)\b).*$")
 # "POD, Abidjan", "Port of discharge: Abidjan": the word for the end of the route is not part of the place
 _END_WORD = re.compile(r"^(?:POD|POL|PORT\s+OF\s+(?:DISCHARGE|LOADING|DESTINATION|ORIGIN)|DESTINATION|ORIGIN)\s*[,:\-]?\s+")
+# words that go with a kind of fee and make it no other charge
+_OWN_WORDS = {'VGM': {'CERTIFICATE', 'CERTIFICATES'}, 'ISPM': {'CERTIFICATE', 'CERTIFICATES'},
+              'CERTIFICATE_OF_ORIGIN': {'APPLICATION', 'CERTIFICATE', 'CERTIFICATES'}, 'CERTIFICATE_OF_CONFORMITY': {'APPLICATION', 'CERTIFICATE'}, 'PERMIT': {'APPLICATION'}}
+_PLACE_TYPES = {'STORAGE', 'JETTY', 'LCL_HANDLING', 'PACKING', 'WAREHOUSE_HANDLING', 'AIRPORT', 'FREE_ZONE'}      # words that also end the name of a place
+_INCLUDES = re.compile(r'\bINCL(?:UD(?:ED|ING|ES)|USIVE)?\b\.?\s+(?:OF\s+|FROM\s+)?')
+_PURPOSE = re.compile(r'\bTO\s+(?:LOAD|UNLOAD|LIFT|CARRY|HOIST|HANDLE)\b[^+;,]*')
 _NOT_A_PLACE = re.compile(r'^\s*(?:CARRY|LOAD|UNLOAD|DELIVER|PICK|COLLECT|MOVE|SHIFT|TRANSFER|LIFT|SUPPLY|PROVIDE|BE|THE\s+SITE\s+FOR)\b')
 
 
@@ -245,13 +253,21 @@ def _route(text):
     if m:
         left, right = s[:m.start()], s[m.end():]
         # "Transport BSB to Soon Hoe Packing": the fee name, then the start of the route
-        hit = None
-        for _, rx in _RX:
+        hit = own = None
+        for kind, rx in _RX:
             for h in rx.finditer(left):
                 if hit is None or h.end() > hit:
                     hit = h.end()
+                # 1D62: "Ocean freight, Port Klang Private Jetty to …", "Transportation - Example warehouse to …": the jetty and the warehouse are where it starts
+                if (kind not in _PLACE_TYPES or re.match(r'\s*(?:CHARGES?|FEES?|HANDLING)\b', left[h.end():])) and (own is None or h.end() > own):
+                    own = h.end()
+        hit = own or hit
+        # 1D62: "Transport ex Port Klang warehouse to the mill": what follows "ex" is where it starts, a warehouse there is no storage fee
+        ex = re.search(r'\s(?:EX|FROM)\s', left)
+        if ex and any(rx.search(left[:ex.start()]) for _, rx in _RX):
+            return left[:ex.start()], _place(left[ex.end():]), _place(right)
         if hit is not None:
-            return left[:hit], _place(left[hit:]), _place(right)
+            return left[:hit], _place(re.sub(r'^\s*\([^)]*\)[\s,:;-]*', ' ', left[hit:])), _place(right)
         # 1C67: "Port Klang to Bintulu ocean freight" — the route first, the fee name at the end of it
         tail = None
         if '·' not in right:
@@ -286,6 +302,10 @@ def classify(text):
     # "Import custom clearance … / per B/L"); "DO + EDI fee" is the D/O fee with the EDI
     s = re.sub(r'(?:/\s*)?\b(?:PER|EACH|/)\s*(?:B\s*/\s*L|BL)\b(?!\s*(?:FEES?|CHARGES?)\b)', ' ', s)
     s = re.sub(r'\bDO\s*(?=[+&/]|\s+(?:FEES?|CHARGES?)\b)', 'D/O ', s)
+    # 1D62: "Crane hire to load OOG cargo onto flat rack": what the crane is for is no other fee, nor its size
+    work = _PURPOSE.search(s)
+    if work and _types(s[:work.start()])[0]:
+        s = s[:work.start()] + ' ' + s[work.end():]
     fee_part, origin, destination = _route(s)
     # equipment
     containers = set()
@@ -326,10 +346,16 @@ def classify(text):
     part = re.sub(r'\bTRANSPORT\w*\s*\(\s*SEA\s*\)', ' SEA FREIGHT ', fee_part)
     part = re.sub(r'\(\s*(LSS|LSF)\s*\)', r' \1 ', part)   # 1C64d: "Low sulphur surcharge (LSS)" names which one
     part = re.sub(r'\([^)]*\)', ' ', part)
-    part = re.sub(r"\bAT\s+(?!RM\b|\d)[A-Z'’ .]+?(?=$|[-+,/;:]|\s+(?:AND|WITH)\s)", ' ', part)
+    part = re.sub(r"\bAT\s+(?!RM\b|\d)[A-Z'’ .]+?(?=$|[-+,/;:]|\s+(?:AND|WITH)\s|\s+\d)", ' ', part)
     # "INS charges for OOG", "BAF surcharge for mobile crane": what comes after FOR only qualifies the fee
     head = re.split(r'\bFOR\b', part, maxsplit=1)[0]
     types, taken = _types(head if _types(head)[0] else part)
+    # 1D62: "Ocean freight incl. local charges at POL": the freight first, then what is in it
+    inside = _INCLUDES.search(part)
+    if inside and not re.search(r'\b(?:NOT|EXCL\w*)\s+INCL', part) and _types(part[:inside.start()])[0]:
+        types, taken = _types(part[:inside.start()])
+        more, _ = _types(part[inside.end():])
+        types += [t for t in more if t not in types and t not in ('HANDLING', 'OTHER')]
     if not types and part != s:
         # the fee word may sit behind the route split ("Direct loading to vessel") — but never inside a place name
         placed = set(re.findall(r'[A-Z]+', origin + ' ' + destination))
@@ -347,12 +373,16 @@ def classify(text):
             types = ['TRANSPORT']
     # "… + unloading at site": the part after a "+" is another fee of the same line (a bundle)
     if types:
-        for extra in re.findall(r'\+\s*([^+]+)', s):
+        for extra in re.findall(r'\+\s*([^+]+)', re.sub(r'\([^)]*\)', ' ', s)):
             more, _ = _types(re.sub(r"\bAT\s+[A-Z'’ .]+$", ' ', extra))
             types += [t for t in more if t not in types]
     if not types and origin and destination and (vehicle or re.search(
             r'\b(?:CARGO|LL|LOW\s+LOADER|FLATBED\w*|PLATFORM|SELF\s+LOADER|LAND\s+TRANSPORT)\s*/|\b[A-Z]{1,3}\s?\d{3,4}\b|\(\d{2}\s*FT\)', s)):
         types = ['TRANSPORT']          # an Excel land-transport row: "A · place to B · place · CARGO / 20T/40FT · DO …"
+    # 1D62: "Lump sum transportation, stuffing, lashing …": a price for a list of works is all of them, wherever a route is written
+    if types and s.count(',') >= 1 and re.match(r'\s*LUMP\s+SUM\b', s):
+        more, _ = _types(re.sub(r'\([^)]*\)', ' ', s))
+        types += [t for t in more if t not in types and t not in ('HANDLING', 'OTHER', 'OOG', 'JETTY', 'STORAGE')]
     # 1C64b: "Ocean freight … INCLUDED EBS" is the freight with the EBS in it — a bundle, not the bare freight
     if types:
         for inc in re.findall(r'\bINCL(?:UDED|UDING|USIVE)?\.?\s+(?:OF\s+)?([A-Z/&, ]{2,40}?)(?=\s+-|\s+\d|$|\s*[(,;])', s):
@@ -365,8 +395,11 @@ def classify(text):
         types = list(dict.fromkeys(custom + list(types)))
     if types[:1] == ['IMPORT_DUTY']:
         side = ''                      # 1D46: a duty is always the import's: "Duty" and "Import duty" are one fee
-    words = tuple(w for w in re.findall(r'[A-Z]{3,}', taken) if w not in _NOISE)
-    return Fee(tuple(types), side, dg, frozenset(containers), tuple(vehicle), origin, destination, words, _which_end(s) if set(types) & {'LOADING_UNLOADING', 'LIFT_ON_OFF', 'STUFFING'} else '')
+    own = _OWN_WORDS.get(types[0], ()) if types else ()       # 1D62: "VGM certificate" is the VGM, "Form D application" the certificate of origin
+    words = tuple(w for w in re.findall(r'[A-Z]{3,}', taken) if w not in _NOISE and w not in own)
+    dg = dg or types[:1] == ['DG_SUBMISSION']      # 1D62: the port's approval is only asked for dangerous goods
+    return Fee(tuple(types), side, dg, frozenset(containers), tuple(vehicle), origin, destination, words, _which_end(s) if set(types) & {'LOADING_UNLOADING', 'LIFT_ON_OFF', 'STUFFING'}
+               else (re.findall(r'\bSUEZ\b|\bPANAMA\b', s) or [''])[0].lower() if types[:1] == ['CANAL'] else '')      # 1D62: two canals, two charges
 
 
 def _which_end(s):
@@ -404,6 +437,8 @@ def _types(text):
         if key == 'DOCUMENTATION' and re.search(r'\bCOURIER\s+(?:OF\s+|FOR\s+)?(?:THE\s+)?(?:\w+\s+)?DOC|\bDOC\w*\s+COURIER\b', taken) \
                 or key == 'DOCUMENTATION' and 'BILL_OF_LADING' in types and re.search(r'\b(?:B\s*[/-]?\s*L|BILL\s+OF\s+LADING)\s+DOC', text):
             continue
+        if key in ('LASHING', 'PACKING') and 'FUMIGATION' in types and re.search(r'\bFUMIGAT\w*\s+(?:(?:OF|FOR)\s+)?(?:THE\s+)?WOOD', text):
+            continue                   # 1D62: "Fumigation wooden chocking": the wood is what is fumigated
         types.append(key)
         # a short name and the same name in full ("EBS / Emergency Bunker Surcharge") are said once
         taken = rx.sub(' ', taken) if key in _TWICE else taken[:m.start()] + ' ' + taken[m.end():]
@@ -416,6 +451,8 @@ def _types(text):
         types.remove('HANDLING')       # "VGM handling", "forklift handling" are that fee
     if len(types) > 1 and 'OTHER' in types:
         types.remove('OTHER')          # "Service fee per BSC" is that fee
+    if len(types) > 1 and 'ADMIN' in types and not re.search(r'\bADMIN', text):
+        types.remove('ADMIN')          # 1D62: "B/L processing fee" is the B/L fee
     if len(types) > 1:
         sec = [t for t in types if t in _SECONDARY]
         if sec and len(sec) < len(types):

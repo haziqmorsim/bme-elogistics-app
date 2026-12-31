@@ -1457,6 +1457,10 @@ def corroborate_row_amounts(fee):
  if tail and re.search(r'(?<![\d,.])'+tail.group(1)+r',\d{3}(?:\.\d+)?\s*[A-Z]',raw):fee['description']=desc[:tail.start()].rstrip()
  norm=re.sub(r'(?<=\d),(?=\d{2}(?:\D|$))','.',raw)          # 230,00 -> 230.00 (comma decimal)
  norm=re.sub(r'(?<=\d),(?=\d{3}(?:\D|$))','',norm)          # 1,300.00 -> 1300.00
+ # 1D62: "4  Container detention  4  USD 135.00": the number of the line before the fee's first word is no "4 containers"
+ _at=norm.upper().find(re.sub(r'(?<=\d),(?=\d{3}(?:\D|$))','',str(fee.get('originalOcrDescription') or desc)).upper()[:24].strip()) if len(desc)>=4 else -1
+ _own=norm[_at:_at+len(desc)] if _at>0 and re.match(r'(?i)(?:UN|UNITS?|SETS?|TRIPS?|JOBS?|LOTS?|KGS?|WEEKS?|CNTR|CONTAINERS?)\b',norm[_at:]) else ''
+ if _own:norm=norm[:_at]+re.sub(r'\S','~',_own)+norm[_at+len(_own):]
  m=re.search(r'(?<![\d.])(\d{1,5}(?:\.\d{1,4})?)\s*(UN|UNITS?|SETS?|TRIPS?|JOBS?|LOTS?|W/?M|CBM|M3|KGS?|WK|WEEKS?|SHP|CNTR|CONTAINERS?)\b\s*=?\s*(?:(MYR|USD|SGD|EUR|RM)\s*(\d+(?:\.\d{1,6})?))?',norm,re.I)
  if not m:
   # CNC-style: "6.0000 RM 650.000 1.000000 3,900.00" (qty, currency, unit price, exchange rate, amount)

@@ -56,7 +56,7 @@ def _classify(text):
 
 
 # what is charged beside a trip is told apart only among a haulier's charges: "Bunker adjustment factor" is the BAF, "Fuel surcharge" the FSC, "Demurrage" the "Demmurage"
-_HAULIER = {'', 'TRANSPORT', 'CRANE', 'FORKLIFT', 'WAITING', 'EXTRA_DROP', 'TOLL', 'ESCORT', 'PERMIT', 'LOADING_UNLOADING', 'LASHING', 'SHUNTING', 'ADDITIONAL_JOB', 'OTHER'}
+_HAULIER = {'', 'TRANSPORT', 'CRANE', 'FORKLIFT', 'WAITING', 'EXTRA_DROP', 'TOLL', 'ESCORT', 'PERMIT', 'LOADING_UNLOADING', 'LASHING', 'SHUNTING', 'ADDITIONAL_JOB', 'CANCELLATION', 'OTHER'}
 
 
 def _beside(name):
@@ -219,7 +219,7 @@ def _extra_of(e, text):
 
 
 # a fee whose kind already says what it is: "Off-loading" is the unloading, "Idling" the waiting, "Chocking" the lashing
-_TOLD = {'LOADING_UNLOADING', 'WAITING', 'LASHING', 'PERMIT', 'ESCORT', 'EXTRA_DROP', 'SHUNTING'}
+_TOLD = {'LOADING_UNLOADING', 'WAITING', 'LASHING', 'PERMIT', 'ESCORT', 'EXTRA_DROP', 'SHUNTING', 'CANCELLATION'}
 _CLEARING = {'CUSTOMS_CLEARANCE', 'CUSTOMS_DECLARATION', 'PERMIT'}
 
 

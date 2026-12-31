@@ -45,7 +45,7 @@ const FAMILIES=[
  ['CFS_LCL',/\b(cfs|lcl\s+(handling|charges?|fee)|consolidation|devanning|deconsol\w*)\b/i],
  ['STUFFING',/\b(stuffing|unstuffing|stuff|loading\s+labou?r|lashing|securing|dunnage|choking|packing|crating|shoring)\b/i],
  ['CRANE',/\b(crane|forklift|rigging|riggers?|lifting|heavy\s+lift|hiab)\b/i],
- ['STORAGE',/\b(storage|warehous\w*|demurrage|(?<!(?:truck|lorry|trailer|vehicle)\s)detention|rental)\b/i],
+ ['STORAGE',/\b(storage|warehous\w*|demurrage|(?<!(?:truck|lorry|trailer|vehicle)\s)detention|(?<!(?:truck|lorry|trailer|crane|forklift|vehicle|loader)\s)rental)\b/i],
  ['FUMIGATION',/\b(fumigat\w*|ispm|phyto\w*)\b/i],
  ['INSURANCE',/\binsurance\b/i],
  ['PERMIT_ESCORT',/\b(permit|escort|police|route\s+survey|over\s*-?\s*(dimension|width|length|size|height)|oog|odc|jpj)\b/i],
@@ -68,7 +68,7 @@ const FAMILY_LABEL={TAX:'Tax',THC_INCREASE:'THC increase',LSF:'Low-sulphur fuel 
 const OF_TYPE={};for(const [f,L] of Object.entries({OCEAN_FREIGHT:'OCEAN_FREIGHT',AIR_FREIGHT:'AIR_FREIGHT',THC:'THC',BILL_OF_LADING:'BILL_OF_LADING TELEX',DELIVERY_ORDER:'DELIVERY_ORDER',DOCUMENTATION:'DOCUMENTATION SMK',SEAL:'SEAL',VGM:'VGM',
  EDI:'EDI AMS ENS ISF MANIFEST',CUSTOMS:'CUSTOMS_CLEARANCE CUSTOMS_DECLARATION CUSTOMS_EXAMINATION FORWARDING',HANDLING_ADMIN:'AGENCY HANDLING ADMIN',CFS_LCL:'LCL_HANDLING',PORT_CHARGES:'PORT_CHARGES JETTY',HAULAGE:'TRANSPORT',
  FUMIGATION:'FUMIGATION ISPM PHYTOSANITARY',INSURANCE:'INSURANCE',GATE_DEPOT:'LIFT_ON_OFF DEPOT_GATE GATE_PASS',STORAGE:'STORAGE DETENTION DEMURRAGE',WAITING:'WAITING',STUFFING:'STUFFING LASHING PACKING',CRANE:'CRANE FORKLIFT',
- BUNKER:'BAF FAF EMERGENCY_SURCHARGE',WAR_CONGESTION:'CONGESTION WAR_RISK ISPS',PEAK_GRI:'GRI PEAK_SEASON',ADJUSTMENT:'CAF TAF',RECOVERY:'COST_RECOVERY',CMC:'CONTAINER_MAINTENANCE',CLEANING:'CONTAINER_CLEANING',PERMIT_ESCORT:'PERMIT ESCORT',
+ BUNKER:'BAF FAF EMERGENCY_SURCHARGE',RATE_RESTORATION:'RATE_RESTORATION',CHANNEL:'CHANNEL_MAINTENANCE',WAR_CONGESTION:'CONGESTION WAR_RISK ISPS',PEAK_GRI:'GRI PEAK_SEASON',ADJUSTMENT:'CAF TAF',RECOVERY:'COST_RECOVERY',CMC:'CONTAINER_MAINTENANCE',CLEANING:'CONTAINER_CLEANING',PERMIT_ESCORT:'PERMIT ESCORT',
  TOLL:'TOLL',TAX:'VAT',COURIER:'COURIER',SURVEY_INSPECTION:'SURVEY'}))for(const t of L.split(' '))OF_TYPE[t]=f;
 const byType=text=>{const T=root.BMFeeTypes;return T&&T.classify?OF_TYPE[T.classify(text).types[0]]||'':''};
 function family(text){const s=' '+std(text)+' ';
@@ -266,12 +266,12 @@ function score(line,row,aliases,dir){
   // same family but hardly any shared wording: a reviewer should look at it
   if(same!=='same'&&fa&&fa===fb&&sim<.12&&!place&&s>=.55)s=.54;
   if(near)s=Math.min(s,.5);   // 40GP beside 40HC: looked at first
-  if(same==='related'&&!road)s=Math.max(.5,Math.min(.74,s));   // a bundle, or a part of one: looked at first
+  if(same==='related'&&!road)s=Math.max(.5,Math.min(FT().classify(line.description).types.some(k=>FT().classify(row.name).types.includes(k))?.74:.62,s));   // a bundle, or a part of one: looked at first
   s=Math.max(0,Math.min(.97,s));
   return {score:s,kind:s>=.8?'strong':s>=.55?'good':s>=.38?'check':'weak',why:why.join(' · ')}}
 function assign(lines,rows,aliases,dir){
   // SST is the supplier's own line under the totals; an import duty is a fee of the job like any other
-  const sst=l=>l.family==='TAX'&&!(FT()&&FT().classify(l.description).types.includes('IMPORT_DUTY'));
+  const sst=l=>l.family==='TAX'&&!(FT()&&FT().classify(l.description).types.some(t=>t!=='VAT'));      // 1D62: nor is an airport tax
   const pairs=[];lines.forEach((l,i)=>{if(sst(l))return;rows.forEach((r,j)=>{const sc=score(l,r,aliases,dir);if(sc.score>=.38)pairs.push({i,j,...sc})})});
   pairs.sort((a,b)=>b.score-a.score||a.i-b.i);
   const usedL=new Set(),usedR=new Set(),res=lines.map(()=>null);

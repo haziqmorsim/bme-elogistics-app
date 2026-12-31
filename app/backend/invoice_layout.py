@@ -980,6 +980,9 @@ def col_type(t):
     for typ, rx in _COLRX:
         if rx.match(s):
             return typ
+    m = re.fullmatch(r"(?:20|40|45)\s*(?:['’′`]|ft|feet)?\s*(?:gp|hc|hq|dc|dv|fr|ot|rf)?\W*((?:unit\s*)?(?:q'?\s?ty|quantity|rate|price|cost))" + _CS, s, _F)
+    if m:                                                              # 1D62: "20' Qty", "40HC Rate"
+        return 'qty' if re.match(r'(?i)q', m.group(1)) else 'rate'
     return ''
 
 
@@ -2082,6 +2085,139 @@ def solve(fees, tot, taxed=False):
             'rowproof': bool(priced) and all(rowq(f) for f in priced), 'notes': notes, 'doubts': doubts}
 
 
+_SIZE_HEAD = r"(?<![\d.])(20|40|45)\s*(?:['’′`]|ft\b|feet\b)?\s*(gp|hc|hq|dc|dv|fr|ot|rf)?"
+_QTY_HEAD, _RATE_HEAD = r"(?:q'?\s?ty|quantity|no\.?\s+of\s+(?:cntr|container)s?|units?)", r'(?:unit\s*)?(?:rate|price|u/?\s?price|cost)'
+
+
+def _by_size(rows, head, end, start):
+    """1D62: a quantity and a price for each size of container on one line ("20' Qty | 20' Rate | 40' Qty | 40' Rate | Total"): a charge for each size, as quotations write them.
+    The lines of the table as charges, or None on any other page (or when a line does not come to its amount)."""
+    if head is None:
+        return None
+    spec = []                                                          # [('q' | 'r', size, middle of the heading)] from left to right
+    one = [(c, re.fullmatch(r'\W*(?:%s\W*(?P<a>%s|%s)|(?P<b>%s|%s)\W*%s)%s\W*' % (_SIZE_HEAD, _QTY_HEAD, _RATE_HEAD, _QTY_HEAD, _RATE_HEAD, _SIZE_HEAD, _CS), c.t.strip(), _F))
+           for r in rows[head:end + 1] for c in r.cells]
+    for c, m in one:
+        if m:
+            size = (m.group(1) or m.group(5)) + (m.group(2) or m.group(6) or "'").upper().replace('HQ', 'HC').replace('DC', 'GP').replace('DV', 'GP')
+            spec.append(('q' if re.fullmatch(_QTY_HEAD, m.group('a') or m.group('b'), _F) else 'r', size, (c.x0 + c.x1) / 2))
+    if not spec:                                                       # the sizes over the heading, "Qty  Rate" under each of them
+        for k in range(max(0, head - 1), end + 1):
+            over = [re.fullmatch(r'\W*%s(?:\s*(?:container|cntr))?\W*' % _SIZE_HEAD, c.t.strip(), _F) for c in rows[k].cells]
+            sizes = [m.group(1) + (m.group(2) or "'").upper().replace('HQ', 'HC').replace('DC', 'GP').replace('DV', 'GP') for m in over if m]
+            if len(sizes) >= 2 and k + 1 < len(rows):
+                under = [('q' if re.fullmatch(r'\W*' + _QTY_HEAD + r'\W*', c.t.strip(), _F) else 'r', (c.x0 + c.x1) / 2) for c in rows[k + 1].cells
+                         if re.fullmatch(r'\W*(?:%s|%s)%s\W*' % (_QTY_HEAD, _RATE_HEAD, _CS), c.t.strip(), _F)]
+                if len(under) == 2 * len(sizes):
+                    spec = [(a, sizes[n // 2], x) for n, (a, x) in enumerate(under)]
+                    end = max(end, k + 1)
+                    break
+    n = len(spec) // 2
+    if n < 2 or len(spec) != 2 * n or [a for a, _, _ in spec] not in (['q', 'r'] * n, ['r', 'q'] * n) or any(spec[2 * k][1] != spec[2 * k + 1][1] for k in range(n)):
+        return None
+    out, split = [], 0
+    for r in rows[end + 1:start]:
+        figs = _figs([type(c)(c.t, c.x0, c.x1, c.c, [(a, b, '0' if _BLANK.match(t) else t, z) for a, b, t, z in (c.words or [(c.x0, c.x1, c.t, c.c)])], c.y, c.h) for c in r.cells])
+        if not figs or not re.search(r'[A-Za-z]', r.cells[0].t if not re.fullmatch(r'\W*\d*\W*', r.cells[0].t) else r.text):
+            continue
+        amount = figs[-1][0]
+        mine = figs[-(2 * n + 1):-1]
+        if len(mine) < 2 * n and r.exact and len(mine) % 2 == 0:        # the cells of a size it has none of are empty
+            full = [(0.0, 0, 0, 0, '')] * (2 * n)
+            for f in mine:
+                k = min(range(2 * n), key=lambda k: abs(spec[k][2] - (f[2] + f[3]) / 2))
+                full[k] = f
+            mine = full
+        if len(mine) != 2 * n:
+            return None
+        pairs = [(mine[2 * k][0], mine[2 * k + 1][0]) if spec[0][0] == 'q' else (mine[2 * k + 1][0], mine[2 * k][0]) for k in range(n)]
+        if abs(round(sum(q * p for q, p in pairs), 2) - amount) > .02 or not amount:
+            return None
+        cut = next((f[2] for f in mine if f[4]), figs[-1][2])
+        words = ' '.join(w[2] for c in r.cells for w in (c.words or [(c.x0, c.x1, c.t, c.c)]) if w[0] < cut) if r.exact else re.split(r'\s(?=[\d(][\d,.]*(?:\s|$))', r.text)[0]
+        no = re.match(r'^(\d{1,3})[.)]?\s+(?=\S)', words)
+        desc = re.sub(r'\s+', ' ', words[no.end():] if no else words).strip(' |:;,-')
+        for (q, p), size in zip(pairs, [spec[2 * k][1] for k in range(n)]):
+            if q and p:
+                split += 1
+                out.append({'desc': '%s %s' % (desc, size), 'qty': q, 'qty_d': 0, 'rate': p, 'rate_d': 2, 'net': round(q * p, 2), 'net_d': 2, 'gross': round(q * p, 2), 'raw': r.wide, 'i': r.i, 'y': r.y, 'more': [], 'section': ''})
+    return out if split >= 2 else None
+
+
+_TAXED = re.compile(r'^\W*(?:total\s+|sub\s*-?\s*total\s+)?(?:(?:amount|amt|charges?)\s+)?(?:taxable|sst\s*-?\s*able|vatable|standard\s*-?\s*rated|subject\s+to\s+(?:sst|tax|service\s+tax))\s*(?:amount|amt|value|total|charges?|supply|supplies)?' + _CS + r'\W*$', _F)
+_UNTAXED = re.compile(r'^\W*(?:total\s+|sub\s*-?\s*total\s+)?(?:(?:amount|amt|charges?)\s+)?(?:non\s*-?\s*(?:taxable|taxed|tax|sst)|not\s+(?:taxable|subject\s+to\s+(?:sst|tax))|(?:tax\s*-?\s*|sst\s*-?\s*)?exempt(?:ed)?|zero\s*-?\s*rated|tax\s*-?\s*free|out\s+of\s+scope)\s*(?:amount|amt|value|total|charges?|supply|supplies)?' + _CS + r'\W*$', _F)
+
+
+def _two_amounts(rows, head, cols, end):
+    """1D62: the charges with tax and those without it in two columns ("Taxable | Non-Taxable"): every charge has its amount in one of them. They are one column of amounts, and
+    the two totals under them are one total before tax. The charges of the second column were left out. → (rows, cols), untouched on any other page."""
+    a = [c for c in cols if _TAXED.match(c.t)] if head is not None else []
+    b = [c for c in cols if _UNTAXED.match(c.t)] if head is not None else []
+    out = type(rows)(rows)
+    if hasattr(rows, 'slope'):
+        out.slope = rows.slope
+    cell = type(rows[0].cells[0]) if rows and rows[0].cells else None
+    changed = False
+    if len(a) == len(b) == 1 and abs(cols.index(a[0]) - cols.index(b[0])) == 1:
+        a, b = a[0], b[0]
+        x0, x1 = min(a.x0, b.x0), max(a.x1, b.x1)
+        body = rows[end + 1:]
+        em = max(4.0, _typical(body)) if body else 5.0
+        exact = rows[head].exact
+        for r in body:
+            ws = [w for c in r.cells for w in (c.words or [(c.x0, c.x1, c.t, c.c)])]
+            k, got = len(ws), []
+            while k and len(got) < 2:
+                w = ws[k - 1]
+                f = num(w[2])
+                blank = bool(_BLANK.match(w[2]))
+                if not blank and (f is None or f[1] != 2 and f[0]) or exact and not (w[1] > x0 and w[0] < x1 + em):
+                    if exact and w[0] >= x1 + em:
+                        k -= 1                                      # a column to the right of the two
+                        continue
+                    break
+                got.append((w, 0.0 if blank else f[0]))
+                k -= 1
+            if len(got) < 2 or not exact and all(v for _, v in got):
+                continue
+            # one of the two is empty ("-", "0.00"), or a line of totals with one under each
+            v = round(sum(v for _, v in got), 2)
+            gone = {id(w) for w, _ in got}
+            keep, cells = next((w for w, x in got if x == v), got[0][0]), []
+            for c in r.cells:
+                left = [w for w in (c.words or [(c.x0, c.x1, c.t, c.c)]) if id(w) not in gone]
+                if not c.words and any(w[2] == c.t and w[0] == c.x0 for w, _ in got):
+                    left = []
+                if left:
+                    cells.append(cell(' '.join(w[2] for w in left), left[0][0], max(w[1] for w in left), c.c, left, c.y, c.h))
+            t = format(v, ',.2f')
+            cells.append(cell(t, keep[0], keep[1], keep[3], [(keep[0], keep[1], t, keep[3])], r.y, r.h))
+            cells.sort(key=lambda c: c.x0)
+            out[r.i] = type(r)(cells, r.y, r.h, r.exact, r.i)
+        k = min(cols.index(a), cols.index(b))
+        cols = cols[:k] + [_Col('net', x0, x1, 'Amount')] + cols[k + 2:]
+        changed = True
+    # "Total Taxable 996.68", "Total Non-Taxable 1,922.09": the total before tax is both
+    two = {}
+    for r in out[(end if end is not None else -1) + 1:]:
+        for n, c in enumerate(r.cells):
+            m = re.match(r'^(.*?[A-Za-z)])\s*:?\s*((?:(?:RM|MYR)\s?)?[\d,]+\.\d{2})$', c.t.strip(), _F)
+            lab, fig = (m.group(1), m.group(2)) if m else (c.t, next((x.t for x in r.cells[n + 1:] if num(x.t)), ''))
+            kind = 'untaxed' if _UNTAXED.match(lab) else 'taxed' if _TAXED.match(lab) else ''
+            v = num(re.sub(r'^(?:RM|MYR)\s?', '', fig, flags=_F)) if kind and fig else None
+            if v and v[1] == 2 and re.search(r'total|amount|amt|value|charges', lab, _F):
+                two.setdefault(kind, []).append((r, v[0]))
+                break
+    if len(two.get('taxed', ())) == len(two.get('untaxed', ())) == 1 and two['taxed'][0][0] is not two['untaxed'][0][0]:
+        (p, v), (q, w) = two['taxed'][0], two['untaxed'][0]
+        last = p.cells[-1]
+        t = format(round(v + w, 2), ',.2f')
+        out[p.i] = type(p)([cell('Sub Total', p.cells[0].x0, p.cells[0].x1, None, [], p.y, p.h), cell(t, last.x0, last.x1, last.c, [(last.x0, last.x1, t, last.c)], p.y, p.h)], p.y, p.h, p.exact, p.i)
+        out[q.i] = type(q)([cell('-', q.cells[0].x0, q.cells[0].x0 + 3, None, [], q.y, q.h)], q.y, q.h, q.exact, q.i)
+        changed = True
+    return (out, cols) if changed else (rows, cols)
+
+
 def _sen(rows, head, cols):
     """Ringgit and sen printed in two columns ("1,250 | 50"): one figure again (1,250.50) in every row, so that the charges and
     the totals are read like any other. → (rows, cols), untouched on a page without such columns."""
@@ -2301,6 +2437,7 @@ def read(rows, today=None):
     eu = _european(rows)
     head, cols, end = find_head(rows)
     typed = rows[0].exact and all(c.c is None for r in rows for c in r.cells)
+    rows, cols = _two_amounts(rows, head, cols, end)
     rows, cols = _sen(rows, head, cols)
     page = _forward(rows, end + 1 if head is not None else 0)
     best = None
@@ -2312,7 +2449,8 @@ def read(rows, today=None):
             fx = foreign(rows, cols, s)
             if fx and fx['rm'] is not None:
                 tot = dict(_without(tot, fx['rm']), typed=typed)
-            got, cost = table(rows, head, cols, end, s, eu)
+            sized = _by_size(rows, head, end, s)
+            got, cost = (sized, 0.0) if sized else table(rows, head, cols, end, s, eu)
             tot['taxed'] = any(c.type in ('tax', 'trate') or c.type == 'gross' and any(o.type == 'net' for o in cols) for c in cols) or \
                 any(kind_of_total(re.sub(r'\d+(?:\.\d+)?\s*%', ' ', c.t)) == 'tax' for q in rows[s:] for c in q.cells)
             res = _solve(got, tot, tot['taxed'], page)
@@ -2386,9 +2524,21 @@ def read(rows, today=None):
     return out
 
 
+def _short_fee(text):
+    """1D62: "THC", "R.R.", "LSS": a fee's short name has no word in it"""
+    t = re.split(r'\s(?=(?:RM|MYR)?\s?[\d(])', re.sub(r'^\W*(?:\d{1,2}[.)]\s*)?\W*', '', str(text or '')))[0].strip(' :.-')
+    if not re.fullmatch(r"[A-Z][A-Z./&\- ]{1,14}", t):
+        return False
+    try:
+        import fee_map
+        return bool(fee_map.classify(t).types)
+    except Exception:   # noqa: BLE001
+        return False
+
+
 def _priced(r, eu=False):
     f = _figs(r.cells, eu)
-    return bool([x for x in f if x[1] == 2]) and _wordy(r.text)
+    return bool([x for x in f if x[1] == 2]) and (_wordy(r.text) or _short_fee(r.text))
 
 
 def _total_starts(rows, a):
@@ -2604,6 +2754,10 @@ def apply(parsed, r, make_fee, known=False, fits=None, scan=False):
                          f.get('tax'), f.get('qty') if f.get('qty') else 1, str(f.get('uom') or 'UNIT').upper()[:20], warn)
             if f.get('rate') is not None and not f.get('odd'):
                 x['unitPrice'] = f['rate']
+                if f.get('ex') and abs(f['ex'] - 1) > 1e-6 and _near(f.get('qty') or 1, f['rate'] * f['ex'], f['net'], f.get('qty_d') or 0):
+                    x['exRate'] = f['ex']                              # 1D62: "4 × USD 135.00 × 4.2000": the price is in dollars, not misread
+                    if re.fullmatch(r'(?i)USD|SGD|EUR|GBP|CNY|RMB|IDR|THB|AUD|JPY|HKD', str(f.get('cur') or '').strip()):
+                        x['currency'] = str(f['cur']).strip().upper()
             if known and len(mine) == len(fees) and _wordy(str(fees[k - 1].get('description') or '')):
                 # a supplier with rules of its own: its names for the same lines stay, the amounts are the proved ones
                 old_ = fees[k - 1]

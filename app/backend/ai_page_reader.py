@@ -55,9 +55,12 @@ Invoice number: the issuer's own number of this invoice — not a PO, D/O, job, 
 Invoice date: the date of the invoice — not the due date, a delivery or a stamp's date
 Charge: description | quantity | unit | unit price | amount before tax | tax amount | amount with tax
 (one "Charge:" line for each charge of the table, in the printed order, no totals; ringgit and sen printed in two columns
-are one amount: 1,515.20)
+are one amount: 1,515.20; amounts printed in two columns, taxable and non-taxable, are one kind of amount: take the one
+the row has; a quantity and a price for each container size on one row is one line for each size, with the size after the
+description. Words printed on a second line belong to the description above them; a container, seal, D/O or lorry number
+under a charge does not, and a heading over a group of charges is no charge)
 Discount: the discount taken off the total
-Total before tax: the total of the charges before tax
+Total before tax: the total of all the charges before tax (taxable and non-taxable together)
 Tax: the total tax (SST)
 Total: the total amount payable
 
@@ -252,7 +255,7 @@ def prepare(page):
 
 
 # ── readings kept on this computer / server: the same page scanned again costs no tokens ───────────────────────────
-_PROMPT_VERSION = '1D03'
+_PROMPT_VERSION = '1D62'
 
 
 def _cache_dir():

@@ -374,7 +374,8 @@ function vxDupHtml(){const d=state.dups||[];if(!d.length)return '';const here=vx
 // 1D21: an invoice that prints another project than the job it is compared with — said before saving and in the findings.
 // PL3001 and PL3001-2 are the same project; nothing printed says nothing.
 function projectKeys(list){return [...new Set([].concat(list).flatMap(v=>String(v||'').toUpperCase().split(/[,;&/\n]|\bAND\b/)).map(v=>v.replace(/[^A-Z0-9]/g,'')).filter(v=>v.length>2&&/\d/.test(v)))];}
-function projectDiffers(printed,job){const a=projectKeys(printed),b=projectKeys(job);return !!(a.length&&b.length)&&!a.some(x=>b.some(y=>x.includes(y)||y.includes(x)));}
+function projectDiffers(printed,job){const P=typeof BMProject==='undefined'?null:BMProject;if(P&&P.same&&[].concat(printed).some(x=>[].concat(job).some(y=>P.same(x,y))))return false;   // 1D62: PB958 is PB0958
+ const a=projectKeys(printed),b=projectKeys(job);return !!(a.length&&b.length)&&!a.some(x=>b.some(y=>x.includes(y)||y.includes(x)));}
 function vxProjectHtml(inv){
  const m=state.quote?.meta;if(!m||!E('supplier').value)return '';
  const printed=[...(inv.projectCandidates||[]),inv.shipment].filter(Boolean),job=[m.projectNo,m.project,...(m.jobs||[]).map(j=>j&&(j.project||j.projectNo))].filter(Boolean);

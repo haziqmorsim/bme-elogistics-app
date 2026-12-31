@@ -184,6 +184,7 @@ def match_score(a,b):
     return _match_score(str(a or ''),str(b or ''))
 
 _OFTEN_ONE=({'CUSTOMS_CLEARANCE','CUSTOMS_DECLARATION','FORWARDING'},{'HANDLING','AGENCY','ADMIN'},{'DOCUMENTATION','BILL_OF_LADING'},{'EDI','MANIFEST'},{'FUMIGATION','ISPM'},{'DEPOT_GATE','GATE_PASS'})      # as SOFT of web/fee_types.js
+_BARE_LORRY=re.compile(r'(?:(?:TRANSPORT(?:ATION)?|HAULAGE|DELIVERY)\s+(?:BY\s+)?)?(?:LORRY|LORRIES|TRUCKS?|PRIME\s+MOVERS?)(?:\s+(?:HIRE|RENTAL|TRANSPORT(?:ATION)?|SERVICES?))?(?:\s+(?:CHARGES?|FEES?|COSTS?))?')
 _TRAILER,_LORRY=re.compile(r'\bTRAILERS?\b',re.I),re.compile(r'\bLORR(?:Y|IES)\b|\bTRUCKS?\b',re.I)
 @functools.lru_cache(maxsize=60000)
 def _match_score(a,b):
@@ -193,6 +194,10 @@ def _match_score(a,b):
     # charges); two names of one fee always can ("Billing of landing fee" = "BL fee", "Delivery charges" = "Haulage",
     # "Overlength" = "Over length surcharge"); a separately billed part of a fee ("B/L amendment") is only a candidate.
     one=lorry_score(a,b)
+    # 1D62: "Lorry charges", "Prime mover": a lorry of which nothing more is said may be the quoted one. Offered, a person decides
+    if not one and any(_BARE_LORRY.fullmatch(fee_names.standard(x).strip()) for x in (a,b)) and not all(_BARE_LORRY.fullmatch(fee_names.standard(x).strip()) for x in (a,b)):
+        import fee_map as FM
+        if FM.classify(a).types==FM.classify(b).types==('TRANSPORT',) and not FM.same_fee(a,b):return .6
     if one is not None:
         if not one:return 0
         if not re.search(r'\b(?:TO|FROM|KE|DARI)\b|\u2192|->|[A-Z]{3}\s+-\s+[A-Z]{3}',a+' | '+b,re.I) and canonical_fee(a)!=canonical_fee(b):return one
@@ -217,7 +222,11 @@ def _match_score(a,b):
     if verdict=='' and len(ma.types)==len(mb.types)==1 and ma.dg==mb.dg and any({ma.primary,mb.primary}<=g for g in _OFTEN_ONE) \
             and not ({ma.side,mb.side}=={'ORIGIN','DESTINATION'}) and not _hard_conflict(a,b):
         return .55
-    if verdict=='' or (verdict=='same' and base==0 and _hard_conflict(a,b)):
+    # 1D62: "Lift on" of a price for both lifts, a night of a waiting price by the hour: offered, a person decides
+    if verdict and ma.primary==mb.primary=='LIFT_ON_OFF' and len({'LIFT_ON','LIFT_OFF'}&set(canonical_fee(a).split()))+len({'LIFT_ON','LIFT_OFF'}&set(canonical_fee(b).split()))==3:return .6
+    if verdict and ma.primary==mb.primary=='WAITING' and ('OVERNIGHT' in fee_names.standard(a))!=('OVERNIGHT' in fee_names.standard(b)):return .6
+    kind=ma.primary if verdict=='same' and len(ma.types)==len(mb.types)==1 else ''
+    if verdict=='' or (verdict=='same' and base==0 and _hard_conflict(a,b,kind)):
         return 0
     wa,wb=set(canonical_fee(a).split()),set(canonical_fee(b).split())
     for one,other in (('LIFT_ON','LIFT_OFF'),('LIFT_OFF','LIFT_ON')):
@@ -256,15 +265,17 @@ def _match_score(a,b):
 _SURCHARGE_KINDS={'OOG','OVERWEIGHT','OVERLENGTH','HAULAGE_RECOVERY','COST_RECOVERY','AGENCY_RECOVERY','EMERGENCY_SURCHARGE','LOW_SULPHUR',
                   'LOW_SULPHUR_FUEL','LOW_SULPHUR_ANY','BAF','FAF','CAF','TAF','GRI','PEAK_SEASON','WAR_RISK','CONGESTION','ISPS',
                   'IMBALANCE','SABAH_SURCHARGE','REMOTE_AREA','FREIGHT_RATE_SURCHARGE','RATE_RESTORATION','DG_SURCHARGE',
-                  'THC_RATE_INCREASE','CONTAINER_MAINTENANCE','CHANNEL_MAINTENANCE'}
-def _hard_conflict(a,b):
+                  'THC_RATE_INCREASE','CONTAINER_MAINTENANCE','CHANNEL_MAINTENANCE','EMISSION','CANAL'}
+def _hard_conflict(a,b,kind=''):
     """What makes two names of one kind of fee two charges all the same: another container or vehicle, the other side
-    (origin / destination, import / export, FCL / LCL), DG, overtime, an all-in price, an increase, waiting or detention."""
+    (origin / destination, import / export, FCL / LCL), DG, overtime, an all-in price, an increase, waiting or detention.
+    kind: the one kind of fee both are (1D62): "Idling charges" of a quoted "Waiting time" is no conflict of words."""
     ca,cb=canonical_fee(a),canonical_fee(b)
     wa,wb=set(ca.split()),set(cb.split())
     for pair in ({'ORIGIN','DESTINATION'},{'IMPORT','EXPORT'},{'FCL','LCL'}):
         if wa & pair and wb & pair and wa & pair != wb & pair:return True
-    if (wa ^ wb) & {'DG','OVERTIME','BUNDLED','BASE','INCREASE','DETENTION','DEMURRAGE','WAITING','LIFT_ON','LIFT_OFF'}:return True
+    if (wa ^ wb) & ({'DG','OVERTIME','BUNDLED','BASE','INCREASE','DETENTION','DEMURRAGE','WAITING','LIFT_ON','LIFT_OFF'}
+                    -({'WAITING','DETENTION','DEMURRAGE'} if kind=='WAITING' else {'DG'} if kind.startswith('DG_') else set())):return True
     if 'SURCHARGE' in wa ^ wb:
         # "THC surcharge" is not the THC; "OOG surcharge" is the OOG charge (a surcharge by its nature)
         import fee_map
@@ -470,6 +481,9 @@ def _lorry(text):
     """1D53 (asked): the lorry a fee is, when the lorry is all it names: (feet, tonnes, its kind, how many), its body; None for any other fee."""
     import quote_loads
     if _NOT_THE_LORRY.search(text) or not quote_loads.vehicle_of({'type':text,'uom':'TRIP'}):return None
+    # 1D62: "TAF 20'", "Manpower 20'" are no lorries of 20 ft: they paired with each other, and with "V.G.M. 20'"
+    import fee_map
+    if set(fee_map.classify(text).types)-{'TRANSPORT','CRANE'}:return None
     return quote_loads.facts_of(text),quote_loads.soft_of(text)
 
 def lorry_score(a,b):
@@ -752,6 +766,12 @@ def _supplier_name_score(ocr_name, short, quote_name):
     if supplier_name_matches(ocr_name,quote_name):return 1.0 if normalized(ocr_name)==qn else max(.8,supplier_name_similarity(ocr_name,quote_name))
     return min(.6,supplier_name_similarity(ocr_name,quote_name)*.6)
 
+_PROJECT=re.compile(r'(?:[A-Z]{1,5}\d{3,}[A-Z]?|\d{6,})')
+def _project_keys(values):
+    """1D62: the project numbers of some texts, each in one form: "PB 958", "pb-0958" and "PB0958 (boiler 2)" are one, "PB0958 & PB0960" are two."""
+    import project_no
+    return sorted({k for v in values if v for k in project_no.keys(v) if _PROJECT.fullmatch(k)})
+
 def quotation_index():
     """Every quotation as a compact entry: number, project and each supplier's quoted rows (description, rate, qty, total).
     1C35: kept as a compressed snapshot, rebuilt only when a quotation changes (Supabase egress). 1C37: also used to find
@@ -766,12 +786,13 @@ def quotation_index():
             index.append({'id':doc.get('id'),'quotationNumber':doc.get('quotationNumber') or '','updatedAt':doc.get('updatedAt') or '',
                 'label':' '.join(str(x or '') for x in (doc.get('quotationNumber'),meta.get('projectNo'),meta.get('project'),doc.get('project'),meta.get('title'))),
                 'project':meta.get('project') or doc.get('project') or meta.get('projectNo') or '',
+                'projects':_project_keys([meta.get('projectNo'),meta.get('project'),doc.get('project')]+[j.get(k) for j in meta.get('jobs') or [] if isinstance(j,dict) for k in ('project','projectNo')]),   # 1D62
                 'finalized':quotation_board.current_status(doc)=='Finalized','winner':doc.get('selectedSupplierId') or '',   # 1C66
                 'suppliers':[{'id':sup['id'],'name':sup.get('name') or '','rows':[q for q in quote_rows(doc,sup['id']) if q.get('total') is not None and not q.get('group')]}
                              for sup in doc.get('suppliers') or [] if isinstance(sup,dict) and sup.get('id')]})
         return index
     with db.connect(DB,timeout=15) as conn:
-        return snapshots.cached(conn,'quotation_suggest_index_1c66',
+        return snapshots.cached(conn,'quotation_suggest_index_1d62',
             "SELECT md5(coalesce(string_agg(id || '@' || updated_at || '#' || length(payload), ',' ORDER BY id),'')) FROM quotation_documents",(),build)
 
 def suggest_quotations(invoice):
@@ -783,6 +804,7 @@ def suggest_quotations(invoice):
     if not isinstance(invoice,dict):raise ValueError('Invalid request')
     name=clean(invoice.get('supplier'),160);short=clean(invoice.get('supplierShort'),40)
     projects={normalized(p) for p in (invoice.get('projectCandidates') or []) if normalized(p)}
+    numbers=set(_project_keys(invoice.get('projectCandidates') or []))
     lines=[]
     for f in (invoice.get('fees') or [])[:80]:
         if not isinstance(f,dict):continue
@@ -797,7 +819,10 @@ def suggest_quotations(invoice):
     out=[]
     for doc in docs:
         label=doc['label']
-        project_hit=bool(projects and any(p in normalized(label).split() or p in normalized(label) for p in projects))
+        # 1D62: the numbers as numbers ("PB 958" is PB0958; "PB095" is no part of PB0958); words only when the invoice prints no number
+        theirs=set(doc.get('projects') or ())
+        project_hit=bool(numbers&theirs) or bool(projects and not (numbers and theirs) and any(p in normalized(label).split() or len(p)>=5 and p in normalized(label) for p in projects))
+        project_other=bool(numbers and theirs and not project_hit)
         own={_key(doc.get('quotationNumber')),_key(job_numbers.display(doc.get('quotationNumber') or ''))}
         job_hit=any(len(k)>=5 and k in printed_words for k in own)
         for sup in doc['suppliers']:
@@ -813,6 +838,7 @@ def suggest_quotations(invoice):
             approved=bool(doc.get('finalized') and doc.get('winner')==sup['id'])
             if link:score+=.4
             if job_hit:score+=.4
+            if project_other and not link and not job_hit:score-=.12
             if approved:score+=.08
             if ns<.5 and fee_hits<2 and not link and not job_hit and not (project_hit and fee_hits):continue
             reasons=[]
@@ -822,11 +848,12 @@ def suggest_quotations(invoice):
             if ns>=.8:reasons.append('Supplier name matches the printed issuer')
             elif ns>=.5:reasons.append('Supplier name is similar to the printed issuer')
             if project_hit:reasons.append('Project number on the invoice matches this quotation')
+            elif project_other:reasons.append('Another project: the invoice says %s, this job is %s'%(', '.join(sorted(numbers)[:2]),', '.join(sorted(theirs)[:2])))
             if lines:reasons.append(f'{fee_hits} of {len(lines)} fees match a quoted fee')
             if amount_hits:reasons.append(f'{amount_hits} amount(s) equal a quoted total')
             out.append({'quotationId':doc.get('id'),'quotationNumber':doc.get('quotationNumber') or '','project':doc.get('project') or '',
                         'supplierId':sup['id'],'supplierName':sup.get('name') or '','score':round(score,3),'feeMatches':fee_hits,'feeCount':len(lines),
-                        'nameScore':round(ns,2),'projectMatch':project_hit,'reasons':reasons,'updatedAt':doc.get('updatedAt') or '',
+                        'nameScore':round(ns,2),'projectMatch':project_hit,'projectOther':project_other,'reasons':reasons,'updatedAt':doc.get('updatedAt') or '',
                         'workLink':bool(link),'approved':approved,'jobPrinted':job_hit})
     out.sort(key=lambda c:(-c['score'],-c['feeMatches'],str(c['updatedAt'])),reverse=False)
     top=out[0] if out else None

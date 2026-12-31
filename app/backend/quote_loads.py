@@ -114,6 +114,8 @@ def vehicle_of(line, family='LORRY'):
         what = hard_of(s)
         if not _ROAD.search(s) and what != 'crane' and (_LIFT.search(s) or not f and not w or quote_kinds.kind(l) not in ('haul', 'freight') or at != 'type'):
             continue
+        if not _ROAD.search(s) and what != 'crane' and quote_kinds._type_of(s) not in ('', 'TRANSPORT', 'CRANE', 'OCEAN_FREIGHT'):
+            continue                                          # 1D62: "TAF 20'", "Manpower 20'" are no lorries of 20 ft
         size = f.group(1) + 'ft' if f and f.group(1) in ('40', '45') else num(w.group(1)) + 'T' if w else num(f.group(1)) + 'ft' if f else ''
         many = _MANY.search(s) if size else None
         size = (many.group(1) + ' x ' if many else '') + size
