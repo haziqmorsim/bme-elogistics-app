@@ -576,15 +576,29 @@
   const kmApart = (a, b) => { const g = x => x && n(x.lat) != null && n(x.lon != null ? x.lon : x.lng) != null ? [n(x.lat), n(x.lon != null ? x.lon : x.lng)] : null, p = g(a), q = g(b); if (!p || !q) return null;
     const r = Math.PI / 180, h = Math.sin((q[0] - p[0]) * r / 2) ** 2 + Math.cos(p[0] * r) * Math.cos(q[0] * r) * Math.sin((q[1] - p[1]) * r / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); };
   /** the names an end of a quotation goes by: what is written as From (To), and the port there when it is the far one */
-  function sameEnd(a, b, ga, gb, pa, pb) {
+  /** 1D58: for a lorry "Example Works, Kapar, Klang" and "Alpha Works, Meru, Selangor" are fabricators, not our yard: only a text that names the yard itself, or nothing but
+      the towns around it ("Subang Jaya / Klang / Port Klang, Selangor") */
+  const TRADE = /^(?:WORKS?|WORKSHOPS?|ENGINEERING|FABRICAT\w*|STEEL|STEELWORKS?|METALS?|TRADING|SERVICES?|LOGISTICS?|MANUFACTUR\w*|CONSTRUCTION|INDUSTR\w*|RESOURCES|ENTERPRISES?|GLOBAL|EXAMPLE|TAMAN|PARK|TECH|PHASE|ZONE|FREE|PERINDUSTRIAN|KAWASAN)$/;
+  const AROUND = /^(?:BOILERMECH|BOILER|MECH|SUBANG|JAYA|KLANG|KELANG|SHAH|ALAM|WESTPORT|NORTHPORT|INDAH|VALLEY|LEMBAH|SEPANG|KLIA|FACTORY|FACTORIES)$/;
+  const yard = v => { const t = plainUp(v); return isOurs(v) && (/\bBOILER ?MECH\b|\bBSB\b|\bSUBANG\b/.test(t) || ![...ownWords(v)].some(w => !AROUND.test(w))); };
+  let townSet = null;
+  /** the words of the towns that are known */
+  const townWord = w => { if (!townSet) { townSet = new Set(); for (const r of root.BM_PLACES_DATA.p || []) for (const t of [r[0], ...(r[5] || [])]) for (const x of ownWords(t)) townSet.add(x); } return townSet.has(w); };
+  /** where a lorry loads: one company in one town. Two companies of one town are two places, and so is one company in two towns */
+  function sameStart(a, b) {
+    const F = root.BMQuoteFind, own = v => [...ownWords(v)].filter(w => !TRADE.test(w)), A = own(a), B = own(b), both = A.filter(w => B.includes(w)), firm = L => L.some(w => !townWord(w));
+    if (firm(both)) return F.place(a, b) !== 0; return (both.length > 0 || F.one(a, b)) && !(firm(A) && firm(B));
+  }
+  function sameEnd(a, b, ga, gb, pa, pb, start) {
     if (!plainUp(a) || !plainUp(b)) return false; if (plainUp(a) === plainUp(b)) return true;
-    const A = isOurs(a), B = isOurs(b); if (A || B) return A && B;
-    const km = kmApart(ga, gb); if (km != null && km < 60) return true;
+    const A = start ? yard(a) : isOurs(a), B = start ? yard(b) : isOurs(b); if (A || B) return A && B;
+    const km = kmApart(ga, gb); if (km != null && km < (start ? 15 : 60)) return true;
+    if (start && root.BMQuoteFind && root.BM_PLACES_DATA) return sameStart(a, b);
     const S = root.BMSmartSearch; if (S && S.placeMatch) try { if (S.placeMatch(a, b, { box: true }) || S.placeMatch(b, a, { box: true })) return true; } catch (_) { /* by its words */ }
-    const share = (x, y) => { const W = ownWords(x); return [...ownWords(y)].some(w => W.has(w)); };
+    const share = (x, y) => { const W = ownWords(x); return [...ownWords(y)].some(w => W.has(w) && !(start && TRADE.test(w))); };
     return share(a, b) || !isOurs(pa) && share(pa, b) || !isOurs(pb) && share(a, pb) || !isOurs(pa) && !isOurs(pb) && share(pa, pb);
   }
-  function sameTrip(x, y) { return sameEnd(x.origin, y.origin, x.originGeo, y.originGeo, x.pol, y.pol) && sameEnd(x.destination, y.destination, x.destinationGeo, y.destinationGeo, x.pod, y.pod); }
+  function sameTrip(x, y) { return sameEnd(x.origin, y.origin, x.originGeo, y.originGeo, x.pol, y.pol, x.mode === 'Land' && y.mode === 'Land') && sameEnd(x.destination, y.destination, x.destinationGeo, y.destinationGeo, x.pod, y.pod); }
   /** the quotations of one project, those for the same trip together: [[…], …] in the order they come */
   function tripGroups(rows) {
     const out = []; for (const x of rows) { const hit = out.filter(g => g.some(y => sameTrip(x, y))); if (!hit.length) { out.push([x]); continue; } hit[0].push(x); for (const g of hit.slice(1)) { hit[0].push(...g); out.splice(out.indexOf(g), 1); } }
@@ -625,6 +639,6 @@
   }
   /** the quotation whose From and To say the most: the name the trip goes by */
   const fullest = rows => rows.slice().sort((a, b) => !!b.destinationGeo + !!b.originGeo - !!a.destinationGeo - !!a.originGeo || /,/.test(b.destination) + /,/.test(b.origin) - /,/.test(a.destination) - /,/.test(a.origin) || String(b.origin + b.destination).length - String(a.origin + a.destination).length)[0];
-  root.BMQuoteCalc = { factsOf, lorryWords, hardOf, softOf, bodyOf, bareIn, BARE, named, onlyCar, HARD, SOFT, softPairs, withBody, KIND_NAME, ODD, LOWS, oneLorry, oneSet, sizeName, fitSize, ownLoad, sizesIn, kindRows, lackingRows, kindOfRow, rowName, LORRY_SIZE, isBed, lowPair, awayOf, trips, sameTrip, tripGroups, fullest, sstRate, airKg, noFx, forCargo, withFx, qty, perBox, amount, estimate, sections, unitWord, condWord, cargoOf, bucketOf, lorryClass, lorryOf, sameLorry, includedKinds, gaps, pctOn, BUCKETS, KINDS, UNIT_WORD, UNIT_HINT, COND_WORD, kindOf, LOADS, loads, forLoad, shippedLoads, quotedLoad, routeLoads, sameLoad, loadName, plainName, loadFam, loadOrder, isBoxLoad, boxes, boxesOf, vehicleOf, sameSize, feeName, unitOf, sizesOf, extras, together, linesFor };
+  root.BMQuoteCalc = { factsOf, lorryWords, hardOf, softOf, bodyOf, bareIn, BARE, named, onlyCar, HARD, SOFT, softPairs, withBody, KIND_NAME, ODD, LOWS, oneLorry, oneSet, sizeName, fitSize, ownLoad, sizesIn, kindRows, lackingRows, kindOfRow, rowName, LORRY_SIZE, isBed, lowPair, awayOf, trips, yard, sameEnd, sameTrip, tripGroups, fullest, sstRate, airKg, noFx, forCargo, withFx, qty, perBox, amount, estimate, sections, unitWord, condWord, cargoOf, bucketOf, lorryClass, lorryOf, sameLorry, includedKinds, gaps, pctOn, BUCKETS, KINDS, UNIT_WORD, UNIT_HINT, COND_WORD, kindOf, LOADS, loads, forLoad, shippedLoads, quotedLoad, routeLoads, sameLoad, loadName, plainName, loadFam, loadOrder, isBoxLoad, boxes, boxesOf, vehicleOf, sameSize, feeName, unitOf, sizesOf, extras, together, linesFor };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.BMQuoteCalc;
 })(typeof window !== 'undefined' ? window : globalThis);
