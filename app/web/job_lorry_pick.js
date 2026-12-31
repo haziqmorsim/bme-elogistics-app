@@ -198,12 +198,16 @@ function legSups(){const out=new Set();if(!S.data||!S.whole.size)return out;
   for(const r of ticked()){if(whole.has(r.key))continue;const priced=r.cells.filter(c=>c.o);if(priced.length&&priced.every(c=>c.t.kind==='lorry'||c.t.kind==='vessel'))out.add(r.key)}
   return out}
 /** the suppliers ticked (in the order shown), at most MAX */
-function ticked(){return rows().filter(r=>S.on.has(r.key)).slice(0,MAX)}
+/* 1D61 (asked) · Start a job shows one table only (quote_board.js, lorry_board.js). The older list is not drawn any more, so nothing can be ticked in it either; only() unticks what the table does not show */
+function only(ids){const on=new Set(ids),was=S.whole.size;for(const i of [...S.whole])if(!on.has(i))S.whole.delete(i);S.on=new Set();if(S.whole.size!==was)notify()}
+/** the quotations with all these words in them, the valid ones first, the newest first */
+function search(text,ok){const T=String(text||'').toLowerCase().split(/[\s,]+/).filter(Boolean),R=(S.data&&S.data.records||[]).filter(r=>r.state!=='Withdrawn'&&(!ok||ok(r)));if(!T.length)return [];const hit=r=>{const h=recText(r).join(' ').toLowerCase();return T.every(t=>h.includes(t))};return R.filter(hit).map(priced).sort(newest)}
+function ticked(){return S.host&&S.host.dataset.shut?[]:rows().filter(r=>S.on.has(r.key)).slice(0,MAX)}
 /** the first time items are picked: the cheapest valid complete ones are ticked (up to 3) — unless suppliers were ticked already */
 /** 1D27 · started from Quote Data: the load, how many and the quotations that were compared there */
 function want(w){if(!w)return;S.load=String(w.load||'');S.n=Number(w.n)>0?Number(w.n):0;S.want=Array.isArray(w.ids)&&w.ids.length?w.ids.slice(0,MAX):null}
 function tickWanted(){if(!S.want)return;const H=new Set(wholeHere().map(r=>r.id)),ids=S.want.filter(i=>H.has(i));if(!H.size)return;S.want=null;if(!ids.length)return;for(const i of ids)S.whole.add(i);S.autoDone=true;setTimeout(notify,0)}
-function autoTick(){tickWanted();if(S.autoDone||!S.types.size)return;const R=rows();if(!R.length)return;S.autoDone=true;if(S.on.size)return;
+function autoTick(){tickWanted();if(S.host&&S.host.dataset.shut||S.autoDone||!S.types.size)return;const R=rows();if(!R.length)return;S.autoDone=true;if(S.on.size)return;
   R.filter(r=>r.valid&&r.complete).slice(0,3).forEach(r=>S.on.add(r.key));notify()}
 
 /* ── 1C85 · whole quotations: a forwarder's quotation for the route (Quote records — ocean freight, port and customs
@@ -665,7 +669,7 @@ function setWhole(ids,drop){for(const i of drop||[])S.whole.delete(i);S.want=nul
 /** the valid quotations of a project for one trip, the newest of each supplier, however many suppliers there are */
 const boardPick=(j,J,ok)=>{const L=J.own.length?projectPick(j.project,j,99,ok):J.same.filter(x=>x.st==='valid'),seen=new Set();return L.filter(x=>{const k=normSup(x.r.supplier);if(seen.has(k))return false;seen.add(k);return true})};
 /** 1D49 · those of the project that have ended, the newest of each supplier that has no valid one: to look at beside the valid ones, and to use all the same */
-const boardOver=(J,had,goes)=>{const seen=new Set(had.map(x=>normSup(x.r.supplier)));return J.own.filter(x=>x.st==='expired'&&goes(x.r)).filter(x=>{const k=normSup(x.r.supplier);if(seen.has(k))return false;seen.add(k);return true})};
+const boardOver=(J,had,goes)=>{const seen=new Set(had.map(x=>normSup(x.r.supplier)));return J.own.filter(x=>x.st!=='valid'&&goes(x.r)).filter(x=>{const k=normSup(x.r.supplier);if(seen.has(k))return false;seen.add(k);return true})};
 function setLoad(k){S.load=k||'';S.touched=true;paint();notify()}
-window.BMJobLorryPick={setMoves:L=>{MV=L||[]},preview,setWhole,fitLoad,boardPick,boardOver,jobWay,bind,rowsBy:()=>S.wholeBy==='fee'?'fee':'kind',wanted:()=>S.want||[],setBoard,notify,wantNow:()=>({load:S.load,ids:S.want||[]}),lineAt,paperId,sameWay,lorriesOf,atLoad,setLoad,loadOf:()=>S.load,take,jobRecs,jobPick,priced,records:()=>S.data?S.data.records:[],age:()=>S.data?Date.now()-S.data.at:0,normSup,MAX,paperOf,taken:id=>S.whole.has(id)||!!(S.want&&S.want.includes(id)),projectRecs,projectTrips,projectPick,twinNo,sameProject,want,items,places,setFind:t=>{S.find=String(t||'');paint()},reset,load,allSuppliers,setText,mount,update,chosen,active,rows,ticked,untick,legSups,KINDS,wholeRows,_test:{tickWanted,loadList,loadNow,wholeHtml,specOf,fits,perOf,samePlace,S,wholeChosen,legSups}};
+window.BMJobLorryPick={only,search,setMoves:L=>{MV=L||[]},preview,setWhole,fitLoad,boardPick,boardOver,jobWay,bind,rowsBy:()=>S.wholeBy==='fee'?'fee':'kind',wanted:()=>S.want||[],setBoard,notify,wantNow:()=>({load:S.load,ids:S.want||[]}),lineAt,paperId,sameWay,lorriesOf,atLoad,setLoad,loadOf:()=>S.load,take,jobRecs,jobPick,priced,records:()=>S.data?S.data.records:[],age:()=>S.data?Date.now()-S.data.at:0,normSup,MAX,paperOf,taken:id=>S.whole.has(id)||!!(S.want&&S.want.includes(id)),projectRecs,projectTrips,projectPick,twinNo,sameProject,want,items,places,setFind:t=>{S.find=String(t||'');paint()},reset,load,allSuppliers,setText,mount,update,chosen,active,rows,ticked,untick,legSups,KINDS,wholeRows,_test:{tickWanted,loadList,loadNow,wholeHtml,specOf,fits,perOf,samePlace,S,wholeChosen,legSups}};
 })();

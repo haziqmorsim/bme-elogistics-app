@@ -2317,3 +2317,16 @@ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .lb-t tr.m
 html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .lb-t tr.mv-sec th{background:#18243d!important;color:#b3c0d6!important}
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body #quoteEditor #sectionList.reorder-mode .quote-grid tbody tr[data-fee-row] td.pmv-p{background:#2457c5!important;color:#fff!important}html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body #quoteEditor #sectionList.reorder-mode .quote-grid td.pmv-p :is(input,span){color:#fff!important}
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body #quoteEditor .reorder-guide #mvUndo:disabled{opacity:.45!important}#quoteEditor .reorder-guide #mvUndo+button{margin-left:0}
+/* 1D61 · one layout for every job: a quotation that is not in the table is found here and put into it */
+.fq-h{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center}.fq .lb-no+.fq-h{margin-top:8px}
+html body .fq #fqText{flex:1 1 260px;max-width:520px;min-height:36px;margin:0}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .fq button.fq-b{width:auto!important;min-height:32px!important;margin:0!important;padding:5px 13px!important;border:1px solid #b9c7e4!important;border-radius:9px!important;background:#fff!important;box-shadow:none!important;color:#1f4fb5!important;font:inherit!important;font-size:13px!important;font-weight:600!important;cursor:pointer}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .fq button.lb-a{display:inline!important;width:auto!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;color:#1f4fb5!important;font:inherit!important;font-weight:600!important;text-decoration:underline;cursor:pointer}
+.fq ul{display:grid;margin:10px 0 0;padding:0;list-style:none;border:1px solid #cfdaf0;border-radius:12px;background:#fff;overflow:hidden}
+.fq li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:8px 14px;font-size:13.5px}.fq li+li{border-top:1px solid #dfe7f5}
+.fq li>div{flex:1 1 280px;min-width:0;overflow-wrap:anywhere}.fq li>span{font-weight:700;text-align:right;font-variant-numeric:tabular-nums}.fq li em{font-style:normal;font-size:12.5px;color:#17663f}
+.fq small{display:block;font-size:12px;font-weight:400;color:#5a6780}.fq small.end{color:#9a5b00}
+html[data-theme="dark"] .fq ul{border-color:#2c3f66;background:#111b30}html[data-theme="dark"] .fq li+li{border-color:#24334f}html[data-theme="dark"] .fq small{color:#a9b6cd}html[data-theme="dark"] .fq small.end{color:#f2bf6a}html[data-theme="dark"] .fq li em{color:#a5e6c4}
+html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .fq button.fq-b{border-color:#3d5488!important;background:#17233b!important;color:#a9c4ff!important}
+html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .fq button.lb-a{color:#9dbdff!important}
+.qt-pjq.fq.slim{padding:0;border:0;background:none;box-shadow:none}

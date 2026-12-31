@@ -37,8 +37,11 @@
     if (opt.body !== undefined) { o.method = opt.method || 'POST'; o.headers = { 'Content-Type': 'application/json', 'X-BM-CSRF': window.BM_CSRF || '' }; o.body = JSON.stringify(opt.body); }
     const r = await fetch(url, o); let d = {}; try { d = await r.json(); } catch (_) { /* empty */ }
     if (!r.ok) { const e = new Error(d.error || 'The server could not do that (' + r.status + ')'); e.status = r.status; e.data = d; throw e; }
+    if (o.method !== 'GET' && /\/api\/quote-records(?:\/|$)/.test(url)) said();
     return d;
   }
+  /** 1D61: a quotation was saved, changed or deleted: a job that is being made has it at once (quotation_workbench.js) */
+  const said = () => { try { localStorage.setItem('bm.qr.changed', String(Date.now())); } catch (_) { /* the job reads them again when it is opened */ } };
   function toast(msg, tone, ms) {
     const t = document.createElement('div'); t.className = 'qr-toast ' + (tone || ''); t.setAttribute('role', 'status'); t.innerHTML = msg;
     document.body.appendChild(t); setTimeout(() => t.remove(), ms || 4000);
@@ -1143,7 +1146,7 @@
   async function keepDoc(id, file, kind = 'record') {
     if (!file || !id) return null;
     try { const r = await fetch(`${window.BM_BASE || ''}/api/quote-records/files/${kind}/${encodeURIComponent(id)}`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/octet-stream', 'X-Original-Filename': encodeURIComponent(file.name), 'X-BM-CSRF': window.BM_CSRF || '' }, body: await file.arrayBuffer() });
-      const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'the server did not take it'); return d.files; }
+      const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || 'the server did not take it'); said(); return d.files; }
     catch (e) { toast(`The quotation is saved. Its file could not be kept: ${esc(e.message)}. Open the quotation and add the document again`, 'bad'); return null; }
   }
   window.BMQuoteFiles = { keep: keepDoc };

@@ -25,7 +25,7 @@ const w = (id, supplier, total, x) => ({ r: { id, supplier, recordNo: 'Q-' + id,
 const b = QB.html({ W: [w('1', 'Alpha Example', 10), w('2', 'Beta Example', 9, { state: 'Expired' })], C }, { ...o, on: i => i === '1', title: '', by: 'kind', open: new Set(), note: '' }); check('the same for an export', /<i class="end">ended/.test(b) && !/Not valid today/.test(b) && (b.match(/ checked/g) || []).length === 1);
 check('nothing valid: one sentence, not two', (QB.html({ W: [w('2', 'Beta Example', 9, { state: 'Expired' })], C }, { ...o, on: () => false, title: '', by: 'kind', open: new Set(), note: 'None is valid' }).match(/class="lb-ask/g) || []).length === 1);
 // wired in
-check('the old list of quotations is gone from Start a job', !/data-pjq-use|data-pjq-tick|data-pjq-lorry|qt-pjq-use/.test(wb) && /qbShow\(el,j,J\)\)return/.test(wb));
+check('the old list of quotations is gone from Start a job', !/data-pjq-use|data-pjq-tick|data-pjq-lorry|qt-pjq-use/.test(wb) && /qbShow\(el,j,J\)\)\{sheetShow\(\);return\}/.test(wb));
 check('the kind of job follows the quotations, one clicked by hand stays', /other&&QS\.dirHand!==key/.test(wb) && /QS\.dirHand=v\.trim\(\)\.length>=3/.test(wb));
 check('one box: the number of the old project', /Which old project goes the same way\?/.test(wb) && /id="qtBOld"/.test(wb) && /function oldGo\(v\)/.test(wb) && !/data-fill-trip/.test(wb));
 check('Quote Data: a project has them too', /for \(const \[k, n\] of pjAll\(x\)\)/.test(qr) && /\/api\/quote-records\/also/.test(qr) && /\[data-qshare\],\[data-qsharego\]/.test(qr));
