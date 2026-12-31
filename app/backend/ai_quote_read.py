@@ -1274,6 +1274,11 @@ def validity(rec, days=None, set_from=True):
     elif re.search(r'end\s+of\s+(the\s+|this\s+|that\s+)?month|month[- ]end|hujung\s+bulan|akhir\s+bulan', note):
         rec['validUntil'] = _end_of_month(d0).isoformat()
         rec['validityCounted'] = 'end of the month of ' + start
+    elif note:                                                          # 1D68: "valid until 15 Jan": the year is not written
+        import quote_text_read
+        near = quote_text_read.day_no_year(note, q or start)
+        if near:
+            rec['validUntil'] = near
     return rec
 
 

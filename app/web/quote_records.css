@@ -253,7 +253,7 @@ html body .qr-app .qr-calc input{width:78px;min-height:30px;padding:4px 8px;bord
 .qr-app .qr-rates-t tfoot th{text-align:right;font-weight:700;background:none}
 .qr-app .qr-rates-t tfoot td{font-weight:800;font-variant-numeric:tabular-nums}
 .qr-app .qr-rates-t tfoot tr.qr-total th,.qr-app .qr-rates-t tfoot tr.qr-total td{font-size:14px;font-weight:900;border-top:2px solid var(--qr-line)}
-.qr-app .qr-tag{display:inline-block;margin:0 4px 2px 0;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:800;background:color-mix(in srgb,var(--qr) 13%,transparent);color:var(--qr);white-space:nowrap}
+.qr-app .qr-tag{display:inline-block;margin:0 4px 2px 0;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:800;background:color-mix(in srgb,var(--qr) 13%,transparent);color:color-mix(in srgb,var(--qr) 72%,var(--c-ink,#111b30));white-space:nowrap}
 .qr-app .qr-tag.soft{background:color-mix(in srgb,var(--qr-soon) 14%,transparent);color:var(--qr-soon)}
 .qr-app .qr-ok,.qr-app .qr-bad{margin:6px 0 0;font-size:12px;font-weight:700}
 .qr-app .qr-ok{color:var(--qr-ok)}

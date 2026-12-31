@@ -1559,6 +1559,8 @@ def recover_wrapped_fee_descriptions(lines, fees, context=''):
 _ROUTE_STOP = re.compile(r'\s(?:POL|POD|ETA|ETD|ET[AD0O]\s*(?:/\s*ET[AD])?|ETADEST|ETDPOL|OBL\s*N[O0G]|HBL|H\s*B\s*L|HAWB|MAWB|BL\s*NO|O/?BL|B/L|M3|WT|KGS|WEIGHT|MEAS\w*|'
                          r'VOLUME|PROJECT|BOOKING|VESSEL|VOYAGE|CONTENTS|COMMODITY|CONTAINER|DATE|INVOICE|TERMS?|SHIPPER|CONSIGNEE|NOTIFY|'
                          r'PAGE|JOB|REF\w*|TEL|FAX|ATTN)\b.*$', re.I)
+# 1D68: "Origin: Boilermech, Subang   Destination: Jakarta, Indonesia" on one line: the place ends where the next label starts
+_NEXT_LABEL = re.compile(r'\s(?:(?:FINAL|PLACE\s+OF|PORT\s+OF)\s+)?(?:(?:DESTINATION|ORIGIN)\b|(?:DISCHARGE|LOADING|DELIVERY|RECEIPT|EQUIPMENT|CUSTOMER|CARGO|MODE|SERVICE|DUE|FROM|TO|SHIP\s+TO|BILL\s+TO|P\.?O\.?\s*(?:NO\.?)?|QUOTATION(?:\s+NO\.?)?|CURRENCY|PAYMENT)\s*[:;]).*$', re.I)
 _NOT_PLACE = re.compile(r'^(?:CONTENTS?|DESTINATION|ORIGIN|DATE|ETA|ETD|INVOICE|TERMS?|WEIGHT|MEAS\w*|VOLUME|QTY|RECEIVED|POSTED|'
                         r'PAGE|JOB|REF|NIL|N/?A|TBA|TBC|-)\b', re.I)
 
@@ -1573,6 +1575,7 @@ def clean_place(val):
     lower-case OCR noise ("SABAH ew 3", "SARAWAK tecoroaoas") and a reference ("No : DN-000…")."""
     v = re.sub(r'^[\s:;>+~—_\-.,»«|\[\]{}()‘’“”"\'*#1]+(?=[A-Za-z])', '', str(val or '').strip())
     v = _ROUTE_STOP.sub('', ' ' + v).strip()
+    v = _NEXT_LABEL.sub('', ' ' + v).strip() or v
     v = re.sub(r'\s{2,}.*$', '', v)
     keep = []
     for tok in v.split():
@@ -1617,7 +1620,7 @@ def route_fields(lines):
             v = clean_place(m.group(1))
             if v:
                 final = (v, line[:120])
-    for key, rx in (('dest', r'(?:\bP\W{0,2}O\W{0,3}(?:DISCHARGE|DISCHARGING|DESTINATION)\b|\bPORT\s+OF\s+(?:DISCHARGE|DESTINATION)\b|\bPOD\b|(?<!FINAL\s)\bDESTINATION\b|^\W*TO\b)'),
+    for key, rx in (('dest', r'(?:\bP\W{0,2}O\W{0,3}(?:DISCHARGE|DISCHARGING|DESTINATION)\b|\bPORT\s+OF\s+(?:DISCHARGE|DESTINATION)\b|\bPOD\b|(?<!FINAL\s)\bDESTINATION\b|^\W*TO\b|^\W*FROM\b.{3,60}?\sTO(?=\s*:))'),
                     ('origin', r'(?:\bP\W{0,2}O\W{0,3}(?:LOADING|LOAD)\b|\bPORT\s+OF\s+(?:LOADING|LOAD)\b|\bPOL\b|\bORIGIN\b|^\W*FROM\b)')):
         if out[key]:
             continue

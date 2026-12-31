@@ -214,7 +214,7 @@ html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmSideMenu #bm-account-controls :is(button,a){background:var(--c-plate)!important;border:1px solid var(--c-line)!important;color:var(--c-ink2)!important;box-shadow:none!important;border-radius:var(--c-r2)!important}
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmSideMenu #bm-account-controls :is(button,a):hover{border-color:var(--c-line3)!important;color:var(--c-ink)!important}
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmSideMenu #bm-account-controls .bm-account-user :is(b,strong){color:var(--c-ink)!important}
-html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmSideMenu #bm-account-controls .bm-account-user :is(small,span){color:var(--c-ink3)!important}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #bmSideMenu #bm-account-controls .bm-account-user :is(small,span:not(.bm-account-avatar)){color:var(--c-ink3)!important}
 
 /* ── page headings ───────────────────────────────────────────────────────────── */
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .workspace-heading{background:transparent!important;border:0!important;box-shadow:none!important}
@@ -818,3 +818,7 @@ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body :is(.lq-form,.qr-for
 /* 1D32 · the title of Excel Import Center is as large as every other page's */
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body #landDashboard .iw-intro h2{font-size:34px!important;line-height:1.12!important}
 @media (max-width:760px){html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body #landDashboard .iw-intro h2{font-size:28px!important}}
+/* 1D68: the Show more button of a stage on the dark screen */
+html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body button.more[data-more]{color:#a9c4fa!important}
+/* 1D68: on the dark screen these buttons are light blue with dark words, so the key drawn in them is dark too */
+html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f):not(#c8g) body :is(.bm-explain-next,.bm-explain-save) kbd{background:rgba(9,20,45,.14)!important;color:#0b1730!important;border-color:rgba(9,20,45,.35)!important}

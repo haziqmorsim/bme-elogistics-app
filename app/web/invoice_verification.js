@@ -94,7 +94,7 @@ function showSelectedPdf(){
  E('message').classList.remove('vx-toast-on');
  const file=E('pdf').files[0];
  const label=document.querySelector('.vx-drop-name');
- if(label)label.textContent=file?file.name+' · '+(file.size/1048576).toFixed(1)+' MB':'';
+ if(label)label.textContent=file?file.name+' · '+(file.size<1048576?Math.max(1,Math.round(file.size/1024))+' KB':(file.size/1048576).toFixed(1)+' MB'):'';
  E('overall').textContent=file?'PDF selected · Ready to scan':'No invoice selected';
  E('review').innerHTML=file
   ?'<div class="notes" role="status">PDF selected. Choose the pages to scan, then click Scan invoice PDF.</div>'

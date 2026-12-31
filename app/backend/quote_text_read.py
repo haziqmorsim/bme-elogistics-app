@@ -1186,6 +1186,39 @@ MONTHS = {'jan': 1, 'feb': 2, 'mar': 3, 'apr': 4, 'may': 5, 'mei': 5, 'jun': 6, 
           'nov': 11, 'dec': 12, 'dis': 12}
 
 
+def day_no_year(text, dated):
+    """1D68: "valid until 15 Jan", "till 31/1", "Validity: Jan 2027" on a paper dated 28 December 2026 -> the first such day
+    on or after the date of the paper ('' when that is more than seven months away: then nobody can say which year is meant)."""
+    import calendar
+    import datetime
+    s = str(text or '')
+    m = re.search(r'\b(?:jan|feb|mar|apr|may|mei|jun|jul|aug|ogo|sep|oct|okt|nov|dec|dis)[a-z]*\.?\s*,?\s+(20\d\d)\b', s, _F)
+    if m and not re.search(r'\d{1,2}(?:st|nd|rd|th)?\s*(?:of\s+)?$', s[:m.start()], _F):
+        mo, y = MONTHS[m.group(0)[:3].lower()], int(m.group(1))
+        return f'{y:04d}-{mo:02d}-{calendar.monthrange(y, mo)[1]:02d}'
+    try:
+        day0 = datetime.date.fromisoformat(str(dated or '')[:10])
+    except ValueError:
+        return ''
+    word = r'\b(?:until|till|til|to|by|before|on|sehingga|hingga|sampai|valid\w*|expir\w*(?:\s+date)?)\s*[:\-]?\s*(?:the\s+)?'
+    m = re.search(word + r'(\d{1,2})(?:st|nd|rd|th)?\s*(?:of\s+)?[-\s]?([A-Za-z]{3,9})\b(?!\s*,?\s*\d{2,4}\b)', s, _F)
+    if m and re.fullmatch(r'(?:jan|feb|mar|apr|may|mei|jun|jul|aug|ogo|sep|oct|okt|nov|dec|dis)[a-z]*', m.group(2), _F):
+        d, mo = int(m.group(1)), MONTHS[m.group(2)[:3].lower()]
+    else:
+        m = re.search(word + r'(\d{1,2})/(\d{1,2})(?![\d/.%-])(?!\s*(?:days?|hrs?|hours?|week|month))', s, _F)
+        if not m:
+            return ''
+        d, mo = int(m.group(1)), int(m.group(2))
+    for y in (day0.year, day0.year + 1):
+        try:
+            day = datetime.date(y, mo, d)
+        except ValueError:
+            continue
+        if day >= day0:
+            return day.isoformat() if (day - day0).days <= 214 else ''
+    return ''
+
+
 def iso_date(text):
     """2026-12-31, 31/12/2026 (day first), 31-12-26, 31 Dec 2026, 31 Disember 2026, Dec 31, 2026 -> 'YYYY-MM-DD' or ''."""
     import datetime
@@ -1518,6 +1551,12 @@ def _meta(rows, doc):
                 break
         if out.get('quotationNo'):
             break
+    if not out.get('quotationNo'):                                          # 1D68: "Ref No | QT-26-0125" in two cells, with no colon
+        for r in head:
+            v = next((b['t'].strip() for a, b in zip(r.cells, r.cells[1:]) if re.fullmatch(r'\W*(?:our\s+)?ref(?:erence)?\.?\s*(?:no\.?|number)?\W*', a['t'], _F)), '')
+            if re.fullmatch(r'[A-Z0-9][A-Z0-9\-/._]{2,30}', v, _F) and re.search(r'\d', v) and not iso_date(v):
+                out['quotationNo'] = v
+                break
     # the date
     for r in head:
         m = next((m for m in re.finditer(r'(?:date|tarikh|dated)\s*[:.]?\s*(?=(.{6,30}))', r.text, _F) if not _OTHER_DAY.search(r.text[:m.start()])), None)
@@ -1587,6 +1626,8 @@ def _meta(rows, doc):
             if m and m.group(2)[:3].lower() in MONTHS and (m.group(3) or out.get('date')):
                 y = int(m.group(3) or out['date'][:4])
                 out['validUntil'] = iso_date(f'{m.group(1)} {m.group(2)[:3]} {y}')
+                if not m.group(3) and out['validUntil'] and out['validUntil'] < out['date'][:10]:      # 1D68: "1st to 31st Jan" said in December
+                    out['validUntil'] = iso_date(f'{m.group(1)} {m.group(2)[:3]} {y + 1}')
             elif out.get('date') and (re.search(r'\bend\s+of\s+(?:the|this)\s+month|\b(?:hujung|akhir)\s+bulan', pick[2], _F)
                                       or e and e.group(1)[:3].lower() in MONTHS):
                 import calendar
@@ -1596,6 +1637,10 @@ def _meta(rows, doc):
                     y = int(e.group(2)) if e.group(2) else (y + 1 if m2 < mo else y)
                     mo = m2
                 out['validUntil'] = f'{y:04d}-{mo:02d}-{calendar.monthrange(y, mo)[1]:02d}'
+            else:
+                near = next((d_ for d_ in (day_no_year(x[2], out.get('date')) for x in found) if d_), '')
+                if near:
+                    out['validUntil'] = near
     # 1D03: the values that stand beside their own label, column by column ("Origin : Example Port A | Destination : Example Port B")
     lab = _labelled(rows[:40])
     for k, name in (('from', 'origin'), ('to', 'destination'), ('pol', 'pol'), ('pod', 'pod'), ('attn', 'contact')):
@@ -1851,6 +1896,8 @@ def _meta(rows, doc):
 
 _PLACE_HEAD = (('pol', r'^(?:departure|loading|origin|pick\s*-?\s*up|from)\s*(?:place|port|point|city)?$|^(?:place|port)\s+of\s+(?:departure|loading|origin|receipt)$'),
                ('pod', r'^(?:destination|discharge|arrival|to)\s*(?:place|port|point|city)?$|^(?:place|port)\s+of\s+(?:destination|discharge|delivery|arrival)$'))
+# 1D68: "Origin: Subang | Destination: Jakarta" over "Equipment: 2 x 40HC | Project No: PB0981": what stands below is the next label, not a port
+_LABEL_CELL = re.compile(r':\s*$|^\W*(?:equipment|container|size|cargo|commodity|project|job|ref(?:erence)?|quot\w*|date|valid\w*|expir\w*|customer|client|attn|attention|contact|tel|fax|e-?mail|payment|terms?|currency|vessel|voyage|e\.?t\.?[ad]\.?|weight|volume|cbm|remarks?|incoterms?|mode|service|qty|quantity)\s*(?:no\.?|number|date|terms?|type|size|until|ref\.?|name|person)?\W*$', _F)
 _SITE = re.compile(r'\b(?:project\s+site|site|mill)\b\s*(?:,|:|at\b|-|–)?\s*(?P<v>(?-i:PT|CV|Kilang|Ladang)\s+[A-Z][^,;:\n]{3,60})', _F)
 _CODE = re.compile(r'(?<![A-Z0-9])((?:PB|MP|ST|PX|SB|BP|HD|PQ|PZ)\s?\d{3,5}T?)(?![A-Z0-9])')
 _ID_AREA = re.compile(r'\b(?:kalimantan|sumatera|sumatra|sulawesi|papua|jawa|java|riau|jambi|aceh|lampung|bengkulu)\b(?:\s+(?:timur|barat|tengah|selatan|utara|east|west|central|south|north))?', _F)
@@ -1865,7 +1912,7 @@ def _mail_facts(out, rows, doc):
         if len(a.cells) < 3 or a.src != b.src or len(b.cells) != len(a.cells):
             continue
         got = {k: b.cells[i]['t'].strip() for k, rx in _PLACE_HEAD for i, c in enumerate(a.cells) if re.match(rx, c['t'].strip(' :*'), _F)}
-        if len(got) == 2 and all(re.search(r'[A-Za-z]{3}', v) and len(v) <= 110 and not money(v) for v in got.values()):
+        if len(got) == 2 and all(re.search(r'[A-Za-z]{3}', v) and len(v) <= 110 and not money(v) and not _LABEL_CELL.search(v) for v in got.values()):
             for k, v in got.items():
                 out.setdefault(k, name_case(v)[:80])
             break

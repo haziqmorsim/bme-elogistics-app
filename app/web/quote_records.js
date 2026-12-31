@@ -681,8 +681,8 @@
   /** the same on the page of a route, for the load shown */
   function manyBar(g, cargo) {
     const box = isBox(g.load), one = (k, w, t, v, ph, step) => `<label><input data-qmany="${k}" value="${esc(v || '')}" inputmode="${step ? 'numeric' : 'decimal'}" placeholder="${esc(ph)}" autocomplete="off" aria-label="${esc(t)}"> ${w}</label>`;
-    if (box || isVehicle(g.load)) { const k = S.many.n || 1, w = box ? (k === 1 ? 'container' : 'containers') : k === 1 ? 'trip' : 'trips';
-      return `<div class="ql-many" role="group" aria-label="Quantity"><span>Quantity</span><button type="button" class="ql-btn sm" data-qstep="-1" aria-label="One less"${k < 2 ? ' disabled' : ''}>−</button>${one('n', w, box ? 'How many containers' : 'How many trips', k, '1', 1)}<button type="button" class="ql-btn sm" data-qstep="1" aria-label="One more">+</button></div>`; }
+    if (box || isVehicle(g.load)) { const k = manyN(g), w = box ? (k === 1 ? 'container' : 'containers') : k === 1 ? 'trip' : 'trips';
+      return `<div class="ql-many" role="group" aria-label="Quantity"><span>Quantity</span><button type="button" class="ql-btn sm" data-qstep="-1" aria-label="One less"${k < 2 ? ' disabled' : ''}>−</button>${one('n', w, box ? 'How many containers' : 'How many trips', k, String(papersN(g.rows, g.load) || 1), 1)}<button type="button" class="ql-btn sm" data-qstep="1" aria-label="One more">+</button></div>`; }
     const u = new Set(g.rows.flatMap(y => (y.lines || []).map(l => C().unitOf(l)))), F = [['cbm', 'CBM', 'Volume in CBM', u.has('CBM') || u.has('W/M')], ['kg', 'kg', 'Weight in kg', u.has('KG') || u.has('TON') || u.has('W/M')]].filter(f => f[3]); if (!F.length) return '';
     return `<div class="ql-many" role="group" aria-label="Quantity"><span>Quantity</span>${F.map(([k, w, t]) => one(k, w, t, S.many.cbm || S.many.kg ? S.many[k] : cargo[k], '–')).join('')}${S.many.cbm || S.many.kg ? '<button type="button" class="ql-link" data-qstep="0">As quoted</button>' : ''}</div>`;
   }
@@ -705,7 +705,7 @@
     const X = !S.cur && S.page === 'route' && S._cx, load = X ? X.grp.load : loadOn(recOf1(x)), usable = c => isLive(c.y) && c.total != null;
     if (!X) return { load, ids: isLive(x) ? [x.id] : [] };
     const seen = new Set(), ids = (X.D ? X.D.cols : []).filter(c => usable(c) && !seen.has(cxSup(c.y)) && seen.add(cxSup(c.y))).map(c => recOf1(c.y).id).slice(0, 6);
-    return { load, ids, n: isBox(load) ? S.many.n || 1 : 0, trips: isVehicle(load) && S.many.n > 1 ? S.many.n : 0, cbm: isBox(load) || isVehicle(load) ? 0 : S.many.cbm || 0, kg: isBox(load) || isVehicle(load) ? 0 : S.many.kg || 0 };
+    return { load, ids, n: isBox(load) ? manyN(X.grp) : 0, trips: isVehicle(load) && manyN(X.grp) > 1 ? manyN(X.grp) : 0, cbm: isBox(load) || isVehicle(load) ? 0 : S.many.cbm || 0, kg: isBox(load) || isVehicle(load) ? 0 : S.many.kg || 0 };
   }
   const nth = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
   /* ── a route on its own page: what it is quoted for (one load at a time), the suppliers from the lowest, then the details one after
@@ -926,6 +926,12 @@
   /** 1D20 · the cargo a comparison is for: the one most of its quotations were quoted for, those valid today first, then the
    *  newest (it was the first quotation of the list, so another order of the list changed every price). 1D22: as many for one container
    *  as for three: for one, as on the other routes */
+  /** 1D68 · on the page of a project every paper is for two 40HC: the page says 2 containers, as the papers and the job do, not one. 0 when they differ */
+  function papersN(rows, load) {
+    if (S.page !== 'route' || !(isBox(load) || isVehicle(load))) return 0; const L = (rows || []).filter(isLive), N = new Set((L.length ? L : rows || []).map(y => { const c = C().cargoOf(y); return isBox(load) ? c.conts : c.trips; }));
+    return N.size === 1 && [...N][0] > 1 ? [...N][0] : 0;
+  }
+  const manyN = g => S.many.n || papersN(g.rows, g.load) || 1;
   function refCargo(rows, load) {
     const live = rows.filter(isLive), m = new Map();
     for (const y of live.length ? live : rows) { const c = C().cargoOf(y), k = [c.cbm, c.kg, c.trips, c.conts].join('|'), e = m.get(k) || { c, n: 0, d: '' }, d = y.quoteDate || String(y.createdAt || '');
@@ -933,7 +939,7 @@
     const said = e => e.c.cbm || e.c.kg ? 1 : 0;
     const c = [...m.values()].sort((a, b) => said(b) - said(a) || b.n - a.n || a.c.conts * a.c.trips - b.c.conts * b.c.trips || b.d.localeCompare(a.d))[0].c;
     // 1D24: for ONE container or trip, or as many as were asked for — a paper for ten 40ft stood beside one for a single 40ft, ten times as dear
-    if (isBox(load) || isVehicle(load)) { const k = S.many.n || 1; return { cbm: c.cbm, kg: c.kg, conts: k, trips: k, own: false, each: true }; }
+    if (isBox(load) || isVehicle(load)) { const k = S.many.n || papersN(rows, load) || 1; return { cbm: c.cbm, kg: c.kg, conts: k, trips: k, own: false, each: true }; }
     return S.many.cbm || S.many.kg ? { cbm: S.many.cbm || null, kg: S.many.kg || null, conts: c.conts, trips: c.trips, own: false, each: true } : { ...c, own: false, each: true };
   }
   /** another quantity: every price of the list and of the comparisons follows */
@@ -2199,7 +2205,7 @@
       // 1D20: the list — how it is looked at, which way, its pages; a route, a supplier, a quotation on a page of its own
       if (d.qview !== undefined) { S.view = d.qview; S.at = 0; S.marks = null; keep('bm.qr.view', S.view); render(); return; }
       if (d.qpage !== undefined) { S.at = +d.qpage; NAV.swap({ ...place(), at: S.at }); render(); host.querySelector('.ql-list')?.scrollIntoView({ block: 'start' }); return; }
-      if (d.qstep !== undefined) { const n = Number(d.qstep), sel = `[data-qstep="${d.qstep}"]`; clearTimeout(S._mt); if (askFor(n ? { n: (v => v > 1 ? v : 0)(Math.min(999, Math.max(1, (S.many.n || 1) + n))) } : { cbm: 0, kg: 0 })) { render(); const b = host.querySelector(sel); if (b && !b.disabled) b.focus(); } return; }   // 1D24: one more, one less
+      if (d.qstep !== undefined) { const n = Number(d.qstep), sel = `[data-qstep="${d.qstep}"]`; clearTimeout(S._mt); const g = S.page === 'route' && S._cx && S._cx.grp, own = g ? papersN(g.rows, g.load) : 0; if (askFor(n ? { n: (v => v > 1 || own > 1 ? v : 0)(Math.min(999, Math.max(1, (S.many.n || own || 1) + n))) } : { cbm: 0, kg: 0 })) { render(); const b = host.querySelector(sel); if (b && !b.disabled) b.focus(); } return; }   // 1D24: one more, one less
       if (d.qload1 !== undefined) { S.load = d.qload1; S.calc = null; const n = NAV.now(); if (n && n.p === 'rec') NAV.swap({ ...n, l: S.load }); render(); return; }
       if (d.qcxview !== undefined) { S.cxView = d.qcxview; keep('bm.qr.cxview', S.cxView); render(); return; }
       if (d.qroute !== undefined) return openRoute(d.qroute, d.qg);
@@ -2289,7 +2295,7 @@
       clearTimeout(S._ct); S._ct = setTimeout(() => { if (S.cur !== x) return; const at = q => host.querySelector(q) || {}, c = cargoOn(x); at('#qrFees').innerHTML = feesTable(w, c); at('#qrCmp').innerHTML = compareHtml(x); at('#qrHero').innerHTML = heroHtml(w, c); at('#qrCalcEnd').innerHTML = calcEnd(x); }, 200); });
     // 1D24: the quantity: the prices follow a moment after the last figure
     host.addEventListener('input', e => { if (!e.target.matches('[data-qmany]')) return; const k = e.target.dataset.qmany, v = parseFloat(String(e.target.value).replace(/,/g, '')), max = k === 'n' ? 999 : 1e6, x = isFinite(v) && v > 0 ? Math.min(max, k === 'n' ? Math.max(1, Math.round(v)) : v) : 0;
-      const o = { [k]: k === 'n' && x === 1 ? 0 : x }; if (k !== 'n' && S.page === 'route' && !S.many.cbm && !S.many.kg) host.querySelectorAll('.ql-many [data-qmany]').forEach(i => { const w = parseFloat(String(i.value).replace(/,/g, '')); if (i !== e.target && w > 0) o[i.dataset.qmany] = w; });
+      const o = { [k]: k === 'n' && x === 1 && !(S.page === 'route' && S._cx && S._cx.grp && papersN(S._cx.grp.rows, S._cx.grp.load) > 1) ? 0 : x }; if (k !== 'n' && S.page === 'route' && !S.many.cbm && !S.many.kg) host.querySelectorAll('.ql-many [data-qmany]').forEach(i => { const w = parseFloat(String(i.value).replace(/,/g, '')); if (i !== e.target && w > 0) o[i.dataset.qmany] = w; });
       clearTimeout(S._mt); S._mt = setTimeout(() => { if (S.form || S.cur || !askFor(o)) return; const a = document.activeElement, on = a && a.matches && a.matches('[data-qmany]') && host.contains(a) ? [a.dataset.qmany, a.value] : null; render(); const i = on && host.querySelector(`[data-qmany="${on[0]}"]`); if (i) { i.focus(); i.value = on[1]; i.setSelectionRange(on[1].length, on[1].length); } }, 350); });
     host.addEventListener('focusin', e => { if (e.target.matches('.ql-many [data-qmany]')) e.target.select(); });
     host.addEventListener('input', e => { if (!e.target.matches('[data-qq]')) return; S.q = e.target.value; S.at = 0; clearTimeout(S._qt);   // 1D19: the list follows a moment after the last letter
