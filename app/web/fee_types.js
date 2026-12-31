@@ -124,21 +124,21 @@ function place(text){const EDGE=' "\\-·,.:;/';
  const w=t.split(' ').filter(Boolean);while(w.length&&(NOISE.has(w[0])||['EX','FROM','-','ONE','WAY'].includes(w[0])))w.shift();
  return w.join(' ')}
 /** the words about the fee itself: the route written behind or before them is taken off ("Transport BSB to Example Packing") */
-function feePart(text){const s=' '+text+' ';
- let m=/\bFROM\s+(.+?)\s+(?:TO|→|->|=>)\s+(.+)$/.exec(s);if(m)return [s.slice(0,m.index),place(m[1])+' '+place(m[2])];
- m=/\s(?:→|->|=>)\s/.exec(s);if(m)return [s.slice(0,m.index).trim().split(/\s/)[0]||'',place(s.slice(0,m.index).trim().split(/\s/).slice(1).join(' '))+' '+place(s.slice(m.index+m[0].length))];
+function feePart(text){const two=(fee,a,b)=>[fee,a+' '+b,[a,b]];const s=' '+text+' ';
+ let m=/\bFROM\s+(.+?)\s+(?:TO|→|->|=>)\s+(.+)$/.exec(s);if(m)return two(s.slice(0,m.index),place(m[1]),place(m[2]));
+ m=/\s(?:→|->|=>)\s/.exec(s);if(m)return two(s.slice(0,m.index).trim().split(/\s/)[0]||'',place(s.slice(0,m.index).trim().split(/\s/).slice(1).join(' ')),place(s.slice(m.index+m[0].length)));
  m=/\sTO\s/.exec(s);if(m&&NOT_A_PLACE.test(s.slice(m.index+m[0].length)))m=null;
  if(m){const left=s.slice(0,m.index),right=s.slice(m.index+m[0].length);let hit=null,own=null;
   for(const [k,rx] of RX)for(const h of left.matchAll(new RegExp(rx.source,'g'))){const e=h.index+h[0].length;if(hit===null||e>hit)hit=e;
    if((!PLACE_TYPES.has(k)||/^\s*(?:CHARGES?|FEES?|HANDLING)\b/.test(left.slice(e)))&&(own===null||e>own))own=e}   // 1D62: the jetty and the warehouse before "to" are where it starts
   hit=own||hit;
-  const ex=/\s(?:EX|FROM)\s/.exec(left);if(ex&&RX.some(([,rx])=>rx.test(left.slice(0,ex.index))))return [left.slice(0,ex.index),place(left.slice(ex.index+ex[0].length))+' '+place(right)];   // 1D62: a warehouse after "ex" is where it starts
-  if(hit!==null)return [left.slice(0,hit),place(left.slice(hit).replace(/^\s*\([^)]*\)[\s,:;-]*/,' '))+' '+place(right)];
+  const ex=/\s(?:EX|FROM)\s/.exec(left);if(ex&&RX.some(([,rx])=>rx.test(left.slice(0,ex.index))))return two(left.slice(0,ex.index),place(left.slice(ex.index+ex[0].length)),place(right));   // 1D62: a warehouse after "ex" is where it starts
+  if(hit!==null)return two(left.slice(0,hit),place(left.slice(hit).replace(/^\s*\([^)]*\)[\s,:;-]*/,' ')),place(right));
   let tail=null;
   for(const [k,rx] of RX){if(KEEP_PLACE.has(k))continue;for(const h of right.matchAll(new RegExp(rx.source,'g')))if(h.index>0&&/^[\s,.]*(?:(?:CHARGES?|FEES?|SURCHARGES?|COST|RATE)\s*)*$/.test(right.slice(h.index+h[0].length))&&(tail===null||h.index<tail))tail=h.index}
-  if(tail!==null&&place(right.slice(0,tail)))return [right.slice(tail),place(left)+' '+place(right.slice(0,tail))];
-  return [left,place(left)+' '+place(right)]}
- return [text,'']}
+  if(tail!==null&&place(right.slice(0,tail)))return two(right.slice(tail),place(left),place(right.slice(0,tail)));
+  return two(left,place(left),place(right))}
+ return [text,'',['','']]}
 function find(text){const types=[],has=k=>types.includes(k);let taken=text;
  for(const [k,rx] of RX){const m=rx.exec(taken);if(!m)continue;
   if(k==='OCEAN_FREIGHT'&&has('AIR_FREIGHT'))continue;
@@ -162,7 +162,7 @@ function find(text){const types=[],has=k=>types.includes(k);let taken=text;
  return [types.length>1&&sec.length&&sec.length<types.length?[...types.filter(t=>!SECONDARY.has(t)),...sec]:types,taken]}
 // 1D62: words that go with a kind of fee and make it no other charge ("VGM certificate" is the VGM)
 const OWN_WORDS=Object.fromEntries(Object.entries({VGM:'CERTIFICATE CERTIFICATES',ISPM:'CERTIFICATE CERTIFICATES',CERTIFICATE_OF_ORIGIN:'APPLICATION CERTIFICATE CERTIFICATES',
- CERTIFICATE_OF_CONFORMITY:'APPLICATION CERTIFICATE',PERMIT:'APPLICATION'}).map(([k,v])=>[k,v.split(' ')]));
+ CERTIFICATE_OF_CONFORMITY:'APPLICATION CERTIFICATE',PERMIT:'APPLICATION',ESCORT:'ADDITIONAL'}).map(([k,v])=>[k,v.split(' ')]));
 let CUSTOM=[];const memo=new Map();
 /** the names a person mapped in Master List › Fee name mapping: [[name, type]] */
 function setNames(pairs){CUSTOM=(pairs||[]).map(([a,k])=>[std(a).trim(),k]).filter(x=>x[0]).sort((a,b)=>b[0].length-a[0].length)
@@ -174,7 +174,7 @@ function classify(name){const key=String(name==null?'':name);let out=memo.get(ke
   .replace(/\bPKLG\b|\bPKL\b|\bP\.?\s*KLANG\b/g,'PORT KLANG').replace(/\bW\s*\/\s*H\b/g,'WAREHOUSE').replace(/\bINS\b(?=.*\b(?:OOG|OUT\s+OF\s+GAUGE)\b)/g,'INSPECTION')
   .replace(/(?:\/\s*)?\b(?:PER|EACH|\/)\s*(?:B\s*\/\s*L|BL)\b(?!\s*(?:FEES?|CHARGES?)\b)/g,' ').replace(/\bDO\s*(?=[+&/]|\s+(?:FEES?|CHARGES?)\b)/g,'D/O ');
  const work=/\bTO\s+(?:LOAD|UNLOAD|LIFT|CARRY|HOIST|HANDLE)\b[^+;,]*/.exec(s);if(work&&find(s.slice(0,work.index))[0].length)s=s.slice(0,work.index)+' '+s.slice(work.index+work[0].length);   // 1D62: what the crane is for is no other fee
- const [fee,places]=feePart(s);let side='';
+ const [fee,places,ends]=feePart(s);let side='';
  for(const [n,rx] of [['ORIGIN',/\bORIGIN\b|\bEXPORT\b|\bPOL\b|\bLOADING\s+PORT\b/],['DESTINATION',/\bDEST(?:INATION)?\b|\bIMPORT\b|\bPOD\b|\bDISCHARGE\s+PORT\b/]])if(rx.test(fee))side=side?'BOTH':n;
  const part=fee.replace(/\bTRANSPORT\w*\s*\(\s*SEA\s*\)/g,' SEA FREIGHT ').replace(/\(\s*(LSS|LSF)\s*\)/g,' $1 ').replace(/\([^)]*\)/g,' ').replace(/\bAT\s+(?!RM\b|\d)[A-Z'’ .]+?(?=$|[-+,/;:]|\s+(?:AND|WITH)\s|\s+\d)/g,' ');
  const head=part.split(/\bFOR\b/)[0];let [types,taken]=find(find(head)[0].length?head:part);
@@ -190,7 +190,7 @@ function classify(name){const key=String(name==null?'':name);let out=memo.get(ke
  if(types.length&&!/\b(?:NOT|EXCL\w*)\s+INCL/.test(s))for(const m of s.matchAll(/\bINCL(?:UDED|UDING|USIVE)?\.?\s+(?:OF\s+)?([A-Z/&, ]{2,40}?)(?=\s+-|\s+\d|$|\s*[(,;])/g))more(m[1],['HANDLING','OTHER']);
  const own=CUSTOM.filter(([rx])=>rx.test(s)).map(x=>x[1]);if(own.length)types=[...new Set([...own,...types])];
  if(types[0]==='IMPORT_DUTY')side='';   // a duty is always the import's
- out={types,side,dg:/\bDG\b|\bDANGEROUS\b|\bIMO\b/.test(s)||types[0]==='DG_SUBMISSION',words:(taken.match(/[A-Z]{3,}/g)||[]).filter(w=>!NOISE.has(w)&&!(OWN_WORDS[types[0]]||[]).includes(w))};
+ out={types,side,ends,dg:/\bDG\b|\bDANGEROUS\b|\bIMO\b/.test(s)||types[0]==='DG_SUBMISSION',words:(taken.match(/[A-Z]{3,}/g)||[]).filter(w=>!NOISE.has(w)&&!(OWN_WORDS[types[0]]||[]).includes(w))};
  if(memo.size>6000)memo.clear();memo.set(key,out);return out}
 /** 'same' one fee · 'related' a part, a bundle or an extra of it · '' two different fees · null: one name says no kind of fee */
 function sameFee(a,b){let A=classify(a).types,B=classify(b).types;const fa=classify(a),fb=classify(b);if(!A.length||!B.length)return null;
@@ -219,11 +219,18 @@ const BARE=/^(?:\d\s*x\s*)?\d{1,3}(?:\.\d)?\s*-?\s*(?:t|tons?|tonnes?|tonners?|f
 // "3 tonner to port", "20T 40ft to site": no word for the transport, only the lorry and where it goes
 const justSize=t=>{const s=String(t||'').trim(),Q=root.BMQuoteCalc;return BARE.test(s)||!!(Q&&Q.lorryOf)&&!classify(s).types.length&&!!Q.lorryOf(s)},isRide=t=>justSize(t)||/^(?:TRANSPORT|CRANE,TRANSPORT|TRANSPORT,CRANE)$/.test(classify(t).types.join());
 /** 0: not one fee; from 45: may stand in one row; 70 and more: one fee */
-function rank(a,b){if(plain(a)&&plain(a)===plain(b))return 100;const x=boxOf(a),y=boxOf(b),r=sameFee(a,b),s=alike(a,b)*9,haul=classify(a).types[0]==='TRANSPORT';if(!oneBox(x,y,haul)||/\bLCL\b/.test(plain(a))&&y.length||/\bLCL\b/.test(plain(b))&&x.length)return 0;
+// 1D62: "Transport Rawang to a jetty here" and "Delivery from the port there to the site" are two hauls: both name both ends, and no end is the same
+const VAGUE=/^(?:(?:THE|YOUR|OUR|A|AN)\s+)?(?:SHIPPER|CONSIGNEE|CUSTOMER|SUPPLIER|VENDOR|FACTORY|WAREHOUSE|SITE|JOB|PORT|YARD|DOOR|PREMISES|JETTY|DEPOT|CFS)\b(?:['\u2019]?S)?(?:\s+(?:PREMISES|WAREHOUSE|SITE|FACTORY|YARD|DOOR|PLACE|ONLY))*$/;
+function otherHaul(a,b){const Q=root.BMQuoteCalc,x=classify(a).ends,y=classify(b).ends;if(!Q||!Q.sameEnd||![...x,...y].every(e=>e&&!VAGUE.test(e)))return false;return !Q.sameEnd(x[0],y[0],null,null,'','')&&!Q.sameEnd(x[1],y[1],null,null,'','')}
+// a normal lorry is never the low loader, the lorry with a crane or the side loader of another supplier
+const plainTruck=t=>/\bNORMAL\s+(?:LORR(?:Y|IES)|TRUCKS?)\b/.test(std(t)),special=t=>{const Q=root.BMQuoteCalc;return !!(Q&&Q.hardOf&&Q.hardOf(t))};
+function rank(a,b){if(plain(a)&&plain(a)===plain(b))return 100;if(classify(a).types[0]==='TRANSPORT'&&classify(b).types[0]==='TRANSPORT'&&(plainTruck(a)&&special(b)||plainTruck(b)&&special(a)||otherHaul(a,b)))return 0;const x=boxOf(a),y=boxOf(b),r=sameFee(a,b),s=alike(a,b)*9,haul=classify(a).types[0]==='TRANSPORT';if(!oneBox(x,y,haul)||/\bLCL\b/.test(plain(a))&&y.length||/\bLCL\b/.test(plain(b))&&x.length)return 0;
  const QC=root.BMQuoteCalc,only=justSize,ride=isRide,bare=only(a)||only(b),words=t=>only(t)&&!/lorr|truck|trailer/i.test(t)?t+' lorry':t;
  const L=QC&&QC.sameLorry&&(haul||bare)&&(!bare||ride(a)&&ride(b))?QC.sameLorry(words(a),words(b)):null;if(L===false)return 0;if(L&&QC.lorryOf(words(a))!==QC.lorryOf(words(b))&&(bare||r==='same'||r==='related'))return 82+s/9;if(L&&(bare||r==='same'||r==='related')){const Q=root.BMQuoteCalc,x1=Q.isBed&&Q.isBed({type:a}),y1=Q.isBed&&Q.isBed({type:b});return (x1!=null&&y1!=null&&x1!==y1?86:90)+s/9}
  if(r===null)return !classify(a).types.length&&!classify(b).types.length&&alike(a,b)>=.6?70:0;if(!r||r==='extra')return 0;const A=classify(a),B=classify(b);
  if((A.side==='DESTINATION')!==(B.side==='DESTINATION')&&!/^(CUSTOMS_|PERMIT|IMPORT_)/.test(A.types[0]))return 30+s/9;
+ // 1D62: with an LSS and an LSF beside it, "Low sulphur surcharge" is the LSS
+ if(r==='same'&&[A.types[0],B.types[0]].includes('LOW_SULPHUR_ANY')&&[A.types[0],B.types[0]].includes('LOW_SULPHUR_FUEL'))return 71;
  if(r==='same')return (A.side===B.side?80:72)+s;return A.types[0]===B.types[0]?50+s:0}
 /** 1D52: "20ft 40T", "20ft" and "40T" of three suppliers are one lorry, by what the row says together */
 const oneRide=(names,b,alike)=>{const Q=root.BMQuoteCalc;if(!Q||!Q.oneLorry||!names.every(isRide)||!isRide(b))return false;if(alike)return true;if(names.length<2)return false;
