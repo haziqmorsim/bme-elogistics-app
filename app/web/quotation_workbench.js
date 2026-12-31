@@ -4215,6 +4215,23 @@ document.addEventListener('click',e=>{const b=e.target.closest?.('[data-twins]')
  keep.name=x.name;if(keep.description)keep.description=x.name;renderSections();renderTotals();changed();toast(x.L.length>1?`One row now: ${x.name}`:`Changed to ${x.name}`)});
 {const later=()=>{clearTimeout(lorryTwinsPaint._t);lorryTwinsPaint._t=setTimeout(()=>{const LP=window.BMJobLorryPick,d=doc;if(!d||jobDir(d.meta)!=='Local'||!LP||!LP.load){lorryTwinsPaint();return}LP.load().then(()=>{if(doc===d)lorryTwinsPaint()}).catch(()=>{})},500)};
  const _rs=renderSections;renderSections=function(){const o=_rs.apply(this,arguments);later();return o};const _ms=refreshManagementStatus;refreshManagementStatus=function(){const o=_ms.apply(this,arguments);later();return o}}
+/* 1D62 (asked) · the prices that came from Quote Data are looked at again: a price corrected there, a fee or a quotation deleted there is said above the table (quote_links.js).
+   Nothing changes by itself: take the new price, or keep the one of the job. An approved job stays as it was approved */
+function qxLinks(){const LP=window.BMJobLorryPick,K=window.BMQuoteLinks;return doc&&LP&&LP.records&&K&&!cantEdit()?K.check(doc,LP.records(),LP.paperId):[]}
+function qxLinksPaint(){const el=$('#qxLinks');if(!el)return;const L=qxLinks(),rm=v=>'RM '+MONEY(v),all=qxLinksPaint.all||L.length<=4;el.hidden=!L.length;
+ const say=x=>{const q=esc(x.ref),has=`This job has ${rm(x.was)}.`;return x.kind==='price'?`${q} says ${rm(x.now)} now. ${has}`:x.kind==='line'?`This fee is not in ${q} any more${x.by?`: ${esc(x.by)} replaced it`:''}. ${has}`:x.kind==='gone'?`${q} is not in Quote Data any more. ${has}`:x.kind==='old'?`${q} is out of use${x.by?`: ${esc(x.by)} replaced it`:''}. ${has}`
+  :`${q} has changed. ${x.parts.slice(0,3).map(p=>`${esc(p.type)}: ${p.now==null?'not there any more':rm(p.now)+' now, '+rm(p.was)+' in this job'}`).join('. ')}${x.parts.length>3?`. And ${x.parts.length-3} more`:''}.`};
+ el.innerHTML=(all?L:L.slice(0,3)).map((x,i)=>`<div><p><b>${esc(x.name)}, ${esc(x.supplier)}.</b> ${say(x)}</p>${x.kind==='price'?`<button type="button" data-qlink="${i}" data-do="use">Use ${rm(x.now)}</button>`:x.kind==='line'||x.kind==='gone'?`<button type="button" data-qlink="${i}" data-do="out">Take it out</button>`:`<button type="button" data-qlink="${i}" data-do="show">Show the quotation</button>`}<button type="button" data-qlink="${i}" data-do="keep">Keep ${rm(x.was)}</button></div>`).join('')+(all?'':`<div><button type="button" data-qlink-all>Show all ${L.length}</button></div>`)}
+document.addEventListener('click',e=>{if(e.target.closest?.('[data-qlink-all]')){qxLinksPaint.all=true;qxLinksPaint();return}
+ const b=e.target.closest?.('[data-qlink]');if(!b||!doc||cantEdit())return;const x=qxLinks()[+b.dataset.qlink],bid=x&&flatRows().find(y=>y.r.id===x.row)?.r.bids?.[x.sid];if(!bid||!bid.quote){qxLinksPaint();return}const how=b.dataset.do;
+ if(how==='show'){let P=null;try{P=window.parent!==window?window.parent:null}catch(_){P=null}try{if(P&&P.BMRequestView&&P.BMRequestView.openQuoteRecord)P.BMRequestView.openQuoteRecord(x.id)}catch(_){}return}
+ if(how==='keep')bid.quote.kept=x.sig;
+ else sstFollow(doc,()=>{if(how==='use'){bid.rate=String(x.now);bid.quote.rate=x.now;bid.quote.at=todayIso();delete bid.quote.kept}else{bid.rate='';delete bid.quote}});
+ renderSupplierBar();renderSections();renderTotals();changed();toast(how==='use'?`${x.name}: RM ${MONEY(x.now)} now`:how==='out'?`${x.name}: the price is taken out`:`${x.name}: RM ${MONEY(x.was)} stays`)});
+{const later=()=>{clearTimeout(qxLinksPaint._t);qxLinksPaint._t=setTimeout(()=>{const LP=window.BMJobLorryPick,d=doc;if(qxLinksPaint.doc!==(d&&d.id)){qxLinksPaint.doc=d&&d.id;qxLinksPaint.all=false}
+  if(!d||cantEdit()||!LP||!LP.load||!d.sections.some(s=>s.rows.some(r=>Object.values(r.bids||{}).some(b=>b&&b.quote&&b.quote.src==='qr')))){const el=$('#qxLinks');if(el)el.hidden=true;return}LP.load().then(()=>{if(doc===d)qxLinksPaint()}).catch(()=>{})},600)};
+ const _rs=renderSections;renderSections=function(){const o=_rs.apply(this,arguments);later();return o};const _ms=refreshManagementStatus;refreshManagementStatus=function(){const o=_ms.apply(this,arguments);later();return o};
+ window.addEventListener('storage',e=>{if(e.key==='bm.qr.changed')setTimeout(later,1500)})}
 function qtGoRates(){
  setTimeout(()=>{const panel=$('#worksheetPanel');panel?.scrollIntoView({block:'start',behavior:'smooth'});const first=$$('#sectionList input[data-key="rate"]').find(i=>!i.value.trim());setTimeout(()=>{first?.focus({preventScroll:false});first?.select?.()},350);},60);
 }
