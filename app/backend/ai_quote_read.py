@@ -1259,10 +1259,15 @@ def validity(rec, days=None, set_from=True):
         return rec
     d0 = datetime.date.fromisoformat(start)
     if not days:
-        m = re.search(r'(\d{1,3})\s*(working\s+|hari\s+bekerja\s+)?(day|week|month|hari|minggu|bulan)s?\b', note)
+        m = re.search(r'(\d{1,3})\s*\)?\s*((?:calendar|working)\s+|hari\s+bekerja\s+)?(day|week|month|hari|minggu|bulan)s?\b', note)      # 1D67: "thirty (30) days"
         if m and not re.search(r'(booking|notice|before|eta|storage|free|sebelum|simpanan)', note[max(0, m.start() - 30):m.end() + 20]):
             n = int(m.group(1))
             days = n * 7 if m.group(3) in ('week', 'minggu') else n * 30 if m.group(3) in ('month', 'bulan') else n
+            if re.match(r'\W*(?:from|after|dari)\b', note[m.end():]):          # 1D67: "30 days from 1/1/2027": counted from the day it names
+                import quote_text_read
+                named = quote_text_read.iso_date(note[m.end():m.end() + 40])
+                if named and (not q or q <= named <= (datetime.date.fromisoformat(q) + datetime.timedelta(days=120)).isoformat()):
+                    start, d0 = named, datetime.date.fromisoformat(named)
     if days and 0 < days <= 730:
         rec['validUntil'] = (d0 + datetime.timedelta(days=int(days))).isoformat()
         rec['validityCounted'] = f'{int(days)} days from {start}'

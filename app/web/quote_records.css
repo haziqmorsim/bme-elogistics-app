@@ -959,7 +959,30 @@ html[data-theme="dark"] .qr-app .qr-used .qr-unlink{color:#9dbdff}
 #qrPeek .qr-peekd{display:grid;gap:10px;justify-items:start;align-content:start;min-width:0}
 #qrPeek .qr-peekd iframe{width:100%;height:min(66vh,760px);border:1px solid var(--qr-line);border-radius:10px;background:#fff}
 #qrPeek .qr-peekd img{display:block;max-width:100%;border:1px solid var(--qr-line);border-radius:10px}
-@media (max-width:800px){#qrPeek .doc .qr-peekg{grid-template-columns:minmax(0,1fr)}#qrPeek .qr-peekd iframe{display:none}}
+/* 1D67 (asked): View says what is different from the quotation that is being saved */
+#qrPeek .qr-mbox.cmp{width:min(680px,100%)}
+#qrPeek .qr-mbox.doc.cmp{width:min(1240px,100%)}
+#qrPeek .doc.cmp .qr-peekg{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}
+#qrPeek .qr-peekc h4{margin:0 0 8px;font-size:15px;font-weight:750}
+#qrPeek .qr-peekc table+h4{margin-top:20px}
+#qrPeek .qr-peeksame{margin:0;font-size:14px;font-weight:650;color:#047857}
+html[data-theme="dark"] #qrPeek .qr-peeksame{color:#34d399}
+#qrPeek .qr-peekt tr.qd-gone td:first-child{opacity:.75}
+#qrPeek .qr-peekt tbody tr.qd-up td{background:rgba(244,63,94,.06)}
+#qrPeek .qr-peekt tbody tr.qd-down td{background:rgba(16,185,129,.07)}
+#qrPeek .qr-peekt td .qd{justify-content:flex-end;font-size:12.5px}
+#qrPeek .qr-peekt tfoot td{border-top:2px solid var(--qr-line);font-weight:750;font-size:13.5px;color:inherit}
+#qrPeek .qr-peekt td:last-child{color:inherit}
+#qrPeek .qr-peekt small.qr-peekq{color:#92400e;font-weight:650}
+html[data-theme="dark"] #qrPeek .qr-peekt small.qr-peekq{color:#fcd34d}
+#qrPeek .qr-peekt.three .num{white-space:normal;font-size:13.5px}
+@media (max-width:560px){#qrPeek .qr-peekt:not(.three) :is(thead tr,tbody tr,tfoot tr){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--qr-line)}
+ #qrPeek .qr-peekt:not(.three) :is(th,td){border-top:0;padding:4px}
+ #qrPeek .qr-peekt:not(.three) :is(th,td):first-child{grid-column:1/-1;padding-top:8px;font-weight:650}
+ #qrPeek .qr-peekt:not(.three) thead th:first-child{display:none}
+ #qrPeek .qr-peekt:not(.three) :is(th,td):nth-child(2){text-align:left}
+ #qrPeek .qr-peekt:not(.three) :is(th,td):last-child{padding-bottom:8px}}
+@media (max-width:800px){#qrPeek .doc .qr-peekg,#qrPeek .doc.cmp .qr-peekg{grid-template-columns:minmax(0,1fr)}#qrPeek .qr-peekd iframe{display:none}}
 html[data-theme="dark"] #qrPeek .qr-mbox{background:#0f1b2d;color:#e2e8f0;border:1px solid #334155}
 /* 1D57 · a fee deleted from its quotation */
 html body .qr-app .qr-table .qr-hide{padding:3px 11px;font-size:12.5px}

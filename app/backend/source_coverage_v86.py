@@ -11,7 +11,11 @@ def _bundled(root):
         cloud_store.ensure_data(root/'data'/'Audited_Fee_Data.json',root);cloud_store.ensure_data(root/'data'/'bm_company_data.js',root)
     except Exception:pass
     base=json.loads((root/'data'/'Audited_Fee_Data.json').read_text(encoding='utf-8'))
-    excel_js=(root/'web'/'excel_unified_records.js').read_text(encoding='utf-8')
+    path=root/'web'/'excel_unified_records.js'
+    if not path.is_file():   # 1D67: a new cloud process has not made it yet (the answer was an error until somebody opened the hub)
+        import unified_excel
+        unified_excel.make_js(root)
+    excel_js=path.read_text(encoding='utf-8')
     excel_match=re.search(r'window\.BM_UNIFIED_EXCEL\s*=\s*(\[.*?\]);',excel_js,re.S)
     if not excel_match:raise RuntimeError('Cannot verify Excel source records')
     excel=json.loads(excel_match.group(1))

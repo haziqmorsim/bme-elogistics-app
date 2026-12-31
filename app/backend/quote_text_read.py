@@ -1465,6 +1465,19 @@ def _valid_end(text):
     return D[-1] if len(D) == 2 and D[0] < D[1] else iso_date(text)
 
 
+_OTHER_DAY = re.compile(r'(?:\bexpir\w*|\bvalid\w*|\bdue|\bluput|\btamat|\be\.?t\.?[ad]\.?|\bsailing|\bclosing|\barrival|\bdeparture)\W*$', _F)      # 1D67: "Expiry date:" is not the day of the quotation
+
+
+def _valid_after(sent, at):
+    """1D67 · "Date: 28/12/2026   Valid until: 31/01/2027" on one line: the day after the word is the validity (the first one, the day of the
+    quotation, was taken: it had expired the day it was made). "Validity: 30 days" beside a date is counted from the date, below."""
+    tail = sent[at:]
+    m = re.search(r'\b\d{1,3}\s*\)?\s*(?:\w{3,9}\s*\)?\s*)?(?:calendar\s+|working\s+)?(?:days?|weeks?|months?|hari|minggu|bulan)\b', tail[:60], _F)
+    if m and not iso_date(tail[:m.start()]) and not re.search(r'\b(?:until|till|up\s+to|hingga|sehingga)\b', tail, _F):
+        return ''
+    return _valid_end(tail) if iso_date(tail) and not re.search(r'\bdays?\s+(?:from|after|of)\b', tail, _F) else _valid_end(sent)
+
+
 def _meta(rows, doc):
     skip = _unpriced(rows)
     info = [r for r in rows if r.src not in skip and (not SKIP_RX.search(r.text) or re.search(r'valid|sah', r.text, _F) or QP.priced(r.text) and len(r.text) > 40 or re.search(r"\bfrom\s+[A-Z][\w ,.'&-]{2,50}\s+to\s+[A-Z]", r.text))]
@@ -1492,6 +1505,7 @@ def _meta(rows, doc):
             else:
                 got = next((m.group(1).strip('.') for m in re.finditer(rx, r.text, _F)
                             if re.search(r'\d', m.group(1)) and not iso_date(m.group(1)) and not re.fullmatch(r'[\d.]{1,4}', m.group(1))
+                            and not re.search(r'\b(?:project|projek|job|customer|cust|po|p\.o\.?|enquiry|inquiry)\W*$', r.text[:m.start()], _F)      # 1D67: "Project Ref: PB0958"
                             and not re.match(r'\s*,?\s*(?:jalan|jln|lorong|taman|lot|blok|block|bangunan|wisma|menara|kawasan|persiaran)\b', r.text[m.end():], _F)), '')
             if got:
                 if r.ocr and re.search(re.escape(got) + r'\s\d{1,2}[/-]\d{3,}(?![\d/-])', r.text) and re.search(r'\d$', got):
@@ -1506,7 +1520,7 @@ def _meta(rows, doc):
             break
     # the date
     for r in head:
-        m = re.search(r'(?:date|tarikh|dated)\s*[:.]?\s*(.{6,30})', r.text, _F)
+        m = next((m for m in re.finditer(r'(?:date|tarikh|dated)\s*[:.]?\s*(?=(.{6,30}))', r.text, _F) if not _OTHER_DAY.search(r.text[:m.start()])), None)
         d = iso_date(m.group(1)) if m else ''
         if d and re.search(r're-?quote|revised|revisi|semakan', r.text, _F):
             later = [iso_date(x) for x in re.split(r'//|\||;|,|\band\b', r.text[m.start():])]
@@ -1549,7 +1563,7 @@ def _meta(rows, doc):
         cells = [c['t'].strip() for c in r.cells]
         paired = False
         for j, ct in enumerate(cells):
-            if len(cells) > 2 and re.search(VAL, ct, _F) and len(ct) <= 40 and j + 1 < len(cells) and (ct.endswith(':') or iso_date(cells[j + 1])) \
+            if len(cells) > 2 and re.search(VAL, ct, _F) and len(ct) <= 40 and j + 1 < len(cells) and not iso_date(ct) and (ct.endswith(':') or iso_date(cells[j + 1])) \
                     and not re.search(r':\s*$|^\W*ref\b', cells[j + 1], _F) and re.search(r'[A-Za-z0-9]{2,}', cells[j + 1]):
                 found.append((f'{ct} {cells[j + 1]}'.strip(' .*'), _valid_end(cells[j + 1]), f'{ct} {cells[j + 1]}'))
                 paired = True
@@ -1559,7 +1573,7 @@ def _meta(rows, doc):
             m = re.search(VAL, sent, _F) or (re.search(HOLD, sent, _F) if iso_date(sent) and not re.search(r'\b(?:free|storage|etd|eta|vessel|closing)\b', sent, _F) else None)
             if m and not re.search(r'\bpassport|\bpermit\s+valid|\bvalid\s+import\s+licen', sent, _F):
                 note = sent[max(0, m.start() - 12):] if m.start() > 40 else sent
-                found.append((re.sub(r'^\W*(?:\d{1,2}[.)]\s+|[a-z][.)]\s+)?', '', note).strip(' .*')[:160], _valid_end(sent), sent))
+                found.append((re.sub(r'^\W*(?:\d{1,2}[.)]\s+|[a-z][.)]\s+)?', '', note).strip(' .*')[:160], _valid_after(sent, m.start()), sent))
     found = [x for x in found if not re.fullmatch(r'\W*(?:validity|valid|sah|tempoh\s+sah)\W*(?:ref\s*\d*\W*)?', x[0], _F)]
     worked = lambda x: re.search(r'\bend\s+of\s+(?:the|this)\s+month|\b(?:hujung|akhir)\s+bulan|\bend\s+(?:of\s+)?[A-Za-z]{3,9}\b|\bfrom\s+\d{1,2}(?:st|nd|rd|th)?\s+(?:to|until|till|-)\s+\d', x[2], _F)
     pick = next((x for x in found if x[1]), None) or next((x for x in found if worked(x)), None) or (found[0] if found else None)

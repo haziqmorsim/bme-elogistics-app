@@ -140,7 +140,7 @@ def forget(kind, owner):
 # ── shown ──────────────────────────────────────────────────────────────────────────────────────
 _CSS = """body{margin:0;background:#eef1f5;color:#0f1a33;font:15px/1.5 "Segoe UI",system-ui,sans-serif}main{max-width:980px;margin:0 auto;padding:24px 18px 60px}
 h1{font-size:19px;margin:0 0 4px;overflow-wrap:anywhere}.meta{color:#5a6478;margin:0 0 16px;overflow-wrap:anywhere}.paper{background:#fff;border:1px solid #dfe3ea;border-radius:10px;padding:18px 20px;margin:0 0 16px}
-p{margin:0 0 8px;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%;margin:6px 0 12px;font-size:14px}td{border:1px solid #cdd3de;padding:5px 8px;vertical-align:top;overflow-wrap:anywhere}
+p{margin:0 0 8px;overflow-wrap:anywhere}table{border-collapse:collapse;width:100%;margin:6px 0 12px;font-size:14px}td{border:1px solid #cdd3de;padding:5px 8px;vertical-align:top;overflow-wrap:anywhere}td.w{white-space:nowrap}
 h2{font-size:15px;margin:0 0 8px}ul{margin:0;padding:0;list-style:none}li{padding:5px 0}a{color:#1d4fb8;font-weight:600}img{max-width:100%;height:auto;border:1px solid #dfe3ea}.go{margin:0 0 16px}"""
 
 
@@ -152,7 +152,8 @@ def _page(title, meta, body):
 
 def _rows(rows):
     n = max((len(r) for r in rows), default=0)
-    return '<table>' + ''.join('<tr>' + ''.join('<td>%s</td>' % html.escape(str(c)) for c in list(r) + [''] * (n - len(r))) + '</tr>' for r in rows) + '</table>'
+    one = lambda c: ' class="w"' if n <= 10 and re.fullmatch(r'\S{1,12}', str(c)) else ''      # noqa: E731 — 1D67: a price or a date is not broken in the middle
+    return '<table>' + ''.join('<tr>' + ''.join('<td%s>%s</td>' % (one(c), html.escape(str(c))) for c in list(r) + [''] * (n - len(r))) + '</tr>' for r in rows) + '</table>'
 
 
 def _written(text, shown=None):

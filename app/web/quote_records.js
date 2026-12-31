@@ -579,14 +579,42 @@
   const swapN = f => { const P = SW() ? SW().picks(swapOf(f), f.swap) : []; return P.reduce((n, p) => n + p.at.length, 0); };
   /* 1D56 (asked) · "View": the old quotation in a window over the form, its prices and the supplier's own paper; what is being scanned stays as it is */
   const peekBtn = (x, cls) => `<button type="button" class="${cls || 'qr-btn sm'} qr-peekb" data-qpeek="${esc(x.id)}" title="See ${esc(x.recordNo)} without leaving this page">View</button>`;
+  /* 1D67 (asked) · "View" on a quotation that is there already: what is different, fee by fee — the price kept, the price of the new one, how much it went up or
+     down, and what each comes to. The new one is the form that is open, or (a quotation saved twice) the one on the page. */
+  function peekWith(x) {
+    const R = S.rep, f = S.form; if (R && !R.edit && R.x && R.x.id === x.id) return { g: R.got, name: 'New one' };
+    if (f) { if (f.id || f.known || f.reading || !(f.lines || []).length) return null; readForm(); return f.replaceOf === x.id || sameAs(f).some(t => t.x.id === x.id) ? { g: payloadOf(f), name: 'New one' } : null; }
+    const t = S.cur && S.cur.id !== x.id ? twinOf(S.cur) : null; return t && t.x.id === x.id ? { g: S.cur, name: S.cur.recordNo } : null;
+  }
+  const PEEKF = new Set(['Quotation no.', 'Quotation date', 'Valid until', 'From', 'To', 'Project', 'Term', 'SST %', 'Payment', 'Port of loading', 'Port of discharge']), PEEKL = /, (Qty|minimum|SST|charged|alternative|exchange rate|included|percentage of)$/;
+  function peekDiff(x, w) {
+    const D = window.BMQuoteDiff; if (!D || !w) return ''; const g = w.g, all = D.diff(x.lines || [], g.lines || []), sum = D.summary(all), calc = C(), cargo = calc ? (g.cargo && (g.cargo.cbm || g.cargo.kg) ? calc.cargoOf(g) : calc.cargoOf(x)) : null;
+    const F = editFacts(x, g, all).filter(([t, , b]) => PEEKF.has(t) && (b || t !== 'Project')), own = editFacts(x, g, all).filter(([t]) => PEEKL.test(t)), T = calc ? totalsOf(x, g, cargo) : [], still_ = !all.some(c => c.dir !== 'same');
+    const more = c => own.filter(([t]) => t.replace(PEEKL, '') === c.type).map(([t, a, b]) => `<small class="qr-peekq">${esc(PEEKL.exec(t)[1])} ${esc(a || '\u2014')} \u2192 ${esc(b || '\u2014')}</small>`).join('');
+    const at = (v, c, u) => v == null ? '\u2014' : u === '%' ? `${esc(+v)} %` : rmRate(v, c), unit = c => c.unit && c.unit !== '%' ? `<small>/ ${esc(calc ? calc.unitWord(c.unit) : c.unit)}</small>` : '';
+    const pct = c => c.unit === '%' && c.old != null && c.new != null && c.dir !== 'same' ? `<span class="qd ${c.dir}">${c.dir === 'up' ? '\u25b2 +' : '\u25bc \u2212'}${Math.abs(Math.round((c.new - c.old) * 100) / 100)} points</span>` : D.cell(c, 'MYR');
+    const tot = t => { const d = t.was != null && t.now != null ? Math.round((t.now - t.was) * 100) / 100 : null; return d == null ? '' : D.cell({ dir: Math.abs(d) < .005 ? 'same' : d > 0 ? 'up' : 'down', diff: d, pct: t.was ? Math.round(d / t.was * 1000) / 10 : 0, old: t.was, new: t.now }, 'MYR'); };
+    return `<div class="qr-peekc"><h4>What is different</h4>${still_ ? `<p class="qr-peeksame">${all.length === 1 ? 'The price is the same.' : `All ${all.length} prices are the same.`}</p>` : D.chips({ ...sum, avg: null })}
+      <table class="qr-swapt qr-peekt"><thead><tr><th>Fee</th><th class="num">${esc(x.recordNo)}</th><th class="num">${esc(w.name)}</th><th class="num">Change</th></tr></thead>
+      <tbody>${all.map(c => `<tr class="qd-${c.dir}"><td>${esc(c.type)}${c.oldType && norm(c.oldType) !== norm(c.type) ? `<small>was \u201c${esc(c.oldType)}\u201d</small>` : ''}${more(c)}</td><td class="num">${at(c.old, c.oldCur, c.unit)}${c.old != null ? unit(c) : ''}</td><td class="num">${at(c.new, c.newCur, c.unit)}${c.old == null ? unit(c) : ''}</td><td class="num">${pct(c)}</td></tr>`).join('')}</tbody>
+      ${T.length ? `<tfoot>${T.map(t => `<tr><td>Total${T.length > 1 || t.k && isBox(t.k) ? `<small>${esc(loadName(t.k, true))}</small>` : ''}</td><td class="num">${t.was == null ? 'not quoted' : rm(t.was)}</td><td class="num">${t.now == null ? 'no price' : rm(t.now)}</td><td class="num">${tot(t)}</td></tr>`).join('')}</tfoot>` : ''}</table>
+      ${F.length ? `<h4>Also different</h4><table class="qr-swapt qr-peekt three"><tbody>${F.slice(0, 20).map(([t, a, b]) => `<tr><td>${esc(t)}</td><td class="num">${esc(a || '\u2014')}</td><td class="num"><b>${esc(b || '\u2014')}</b></td></tr>`).join('')}</tbody></table>` : ''}</div>`;
+  }
+  /** a lorry quotation: the prices of the same trip come from BMQuoteSwap, the others stay as they are */
+  function peekSwap(x, g, out, when) {
+    const D = window.BMQuoteDiff, by = new Map(g.rows.map(r => [r.at, r])), cell = r => { if (!r || r.now == null || !(r.old > 0) || r.cur !== r.nowCur) return ''; const d = Math.round((r.now - r.old) * 100) / 100; return D ? D.cell({ dir: d > 0 ? 'up' : d < 0 ? 'down' : 'same', diff: d, pct: Math.round(d / r.old * 1000) / 10, old: r.old, new: r.now, oldCur: r.cur, newCur: r.nowCur }, 'MYR') : ''; };
+    return `<div class="qr-peekc"><h4>What is different</h4><table class="qr-swapt qr-peekt"><thead><tr><th>Fee</th><th class="num">${esc(x.recordNo)}</th><th class="num">New one</th><th class="num">Change</th></tr></thead><tbody>${(x.lines || []).map((l, i) => { const r = by.get(i);
+      return `<tr class="${out.has(i) ? 'out' : ''}"><td>${esc(l.type)}${when(l) ? `<small>${when(l)}</small>` : ''}<small>${out.has(i) ? 'replaced by the new one' : 'stays'}</small></td><td class="num">${Number(l.rate) > 0 ? rmRate(l.rate, l.currency) : '\u2014'}</td><td class="num">${r && r.now != null ? rmRate(r.now, r.nowCur) : '\u2014'}</td><td class="num">${cell(r) || (r && r.now != null ? '' : '<span class="qd same">not in the new one</span>')}</td></tr>`; }).join('')}</tbody></table></div>`;
+  }
   function peek(id) {
     const x = S.list.find(q => q.id === id) || (S.gone || []).find(q => q.id === id); if (!x) return; document.getElementById('qrPeek')?.remove();
     const g = S.form ? swapOf(S.form).find(q => q.x.id === id) : null, out = new Set(g ? SW().on(g, S.form.swap).map(r => r.at) : []), F = (x.files || [])[0], url = F ? docUrl(x, F) : '', pic = F && /\.(?:png|jpe?g|webp|gif)$/i.test(F.name || F.ext || ''), when = l => ({ if: 'only if needed', incl: 'included', cost: 'at cost', tba: 'to be advised' }[l.cond] || (l.cond ? 'only if needed' : ''));
     const row = (l, i) => `<tr class="${out.has(i) ? 'out' : ''}"><td>${esc(l.type)}${when(l) ? `<small>${when(l)}</small>` : ''}</td><td class="num">${Number(l.rate) > 0 ? out.has(i) ? `<s>${rmRate(l.rate, l.currency)}</s>` : rmRate(l.rate, l.currency) : '\u2014'}</td><td>${out.has(i) ? 'replaced by the new one' : g ? 'stays' : ''}</td></tr>`;
     const facts = [pjName(x.project), x.quoteRef, x.quoteDate ? day(x.quoteDate) : '', x.validUntil ? 'valid until ' + day(x.validUntil) : ''].filter(Boolean), was = (x.replacedLines || []).filter(l => l && l.type);
+    const cmp = peekDiff(x, peekWith(x)) || (g ? peekSwap(x, g, out, when) : '');
     const m = document.createElement('div'); m.className = 'qr-modal qr-app'; m.id = 'qrPeek'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'qrPeekT');
-    m.innerHTML = `<div class="qr-mbox${F ? ' doc' : ''}"><div class="qr-peekh"><div><h3 id="qrPeekT">${esc(x.recordNo)}, ${esc(short(x.supplier))}</h3><p><b>${esc(x.origin)} \u2192 ${esc(x.destination)}</b></p><p>${facts.map(esc).join(', ')}</p></div><button type="button" class="qr-btn" data-peek="close">Close</button></div>
-      <div class="qr-peekg"><div><table class="qr-swapt"><thead><tr><th>Fee</th><th class="num">Price</th><th></th></tr></thead><tbody>${(x.lines || []).map(row).join('')}</tbody></table>${was.length ? `<p class="qr-peekw">Replaced before: ${was.map(l => `${esc(l.type)} ${rmRate(l.rate, l.currency)}`).join(', ')}</p>` : ''}${Number(x.sstPercent) > 0 ? `<p class="qr-peekw">SST ${esc(x.sstPercent)}% on the prices marked in the paper.</p>` : ''}</div>
+    m.innerHTML = `<div class="qr-mbox${F ? ' doc' : ''}${cmp ? ' cmp' : ''}"><div class="qr-peekh"><div><h3 id="qrPeekT">${esc(x.recordNo)}, ${esc(short(x.supplier))}</h3><p><b>${esc(x.origin)} \u2192 ${esc(x.destination)}</b></p><p>${facts.map(esc).join(', ')}</p></div><button type="button" class="qr-btn" data-peek="close">Close</button></div>
+      <div class="qr-peekg"><div>${cmp || `<table class="qr-swapt"><thead><tr><th>Fee</th><th class="num">Price</th><th></th></tr></thead><tbody>${(x.lines || []).map(row).join('')}</tbody></table>`}${was.length ? `<p class="qr-peekw">Replaced before: ${was.map(l => `${esc(l.type)} ${rmRate(l.rate, l.currency)}`).join(', ')}</p>` : ''}${Number(x.sstPercent) > 0 ? `<p class="qr-peekw">SST ${esc(x.sstPercent)}% on the prices marked in the paper.</p>` : ''}</div>
       ${F ? `<div class="qr-peekd">${pic ? `<a href="${esc(url)}" target="_blank" rel="noopener"><img src="${esc(url)}" alt="The paper of ${esc(x.recordNo)}"></a>` : `<iframe src="${esc(url)}#navpanes=0&view=FitH" title="The paper of ${esc(x.recordNo)}"></iframe>`}<a class="qr-btn" href="${esc(url)}" target="_blank" rel="noopener">Open the paper</a></div>` : `<p class="qr-peekw">${x.deletedAt ? 'Put it back first, then its paper can be opened.' : 'The paper is not kept with this quotation.'}</p>`}</div></div>`;
     document.body.appendChild(m); const from = document.activeElement, end = () => { m.remove(); document.removeEventListener('keydown', key, true); try { from && from.focus({ preventScroll: true }); } catch (_) { /* gone */ } }, key = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); end(); } };
     m.addEventListener('click', e => { if (e.target === m || e.target.closest('[data-peek]')) end(); }); document.addEventListener('keydown', key, true); m.querySelector('[data-peek]').focus();
@@ -1857,9 +1885,12 @@
     if (!SAME() || f.id || f.replaceOf || f.both) return [];
     if (f.known) { const x = S.list.find(y => y.id === f.known); return x ? [{ x, k: 'file' }] : []; }
     if (!String(f.supplier || '').trim() && !(f.source || {}).sha) return [];
-    return SAME().among({ ...recOfForm(f), id: '' }, S.list);
+    const T = SAME().among({ ...recOfForm(f), id: '' }, S.list), far = t => otherProject(f, t.x) ? 1 : 0;      // 1D67: the one of the same project first
+    return T.map((t, i) => [t, i]).sort((a, b) => a[0].k === b[0].k ? far(a[0]) - far(b[0]) || a[1] - b[1] : a[1] - b[1]).map(q => q[0]);
   }
   const sure = T => T.filter(t => t.k === 'file' || t.k === 'same');
+  /** 1D67: the paper is kept for another project than the one on the form: {own: 'PB0967', now: 'PB0968'} */
+  function otherProject(f, x) { const own = delFor(x), now = delFor({ project: f.project }); return own.length && now.length && !now.some(n => own.includes(n)) ? { own: own.map(esc).join(', '), now: now.map(esc).join(', ') } : null; }
   const savedBy = x => [x.createdBy ? 'by ' + esc(x.createdBy) : '', x.createdAt ? 'on ' + day(localDay(x.createdAt)) : ''].filter(Boolean).join(' ');
   /** what is the same, in words: how many of the prices, the day, the total */
   function sameWords(f, t) {
@@ -1879,15 +1910,15 @@
   function sayKnown() { const f = S.form, b = f && host.querySelector('#qrSame'); if (!b || f.reading) return; const I = new Set(swapOf(f).map(g => g.x.id)), h = sameHtml(f, sameAs(f).filter(t => !I.has(t.x.id))); if (b.innerHTML !== h) b.innerHTML = h; saySwap(); }
   /** saving one that is there already: asked first. → true when the dialog is open */
   function askSame(f, T) {
-    if (!T.length) return false; const t = T[0], x = t.x, no = esc(x.recordNo), w = sameWords(f, t);
+    if (!T.length) return false; const t = T[0], x = t.x, no = esc(x.recordNo), w = sameWords(f, t), o = otherProject(f, x);
     document.getElementById('qrTwice')?.remove(); const m = document.createElement('div'); m.className = 'qr-modal qr-app'; m.id = 'qrTwice'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'qrTwiceT');
-    m.innerHTML = `<div class="qr-mbox"><h3 id="qrTwiceT">This quotation is saved already as ${no}</h3><p class="qr-msub">${w.facts}. ${w.why}${savedBy(x) ? ` Saved ${savedBy(x)}.` : ''}</p><p class="qr-msub">Saved a second time, the same price stands twice in Quote Data.</p>
-      <div class="qr-dacts">${peekBtn(x, 'qr-btn')}<button type="button" class="qr-btn" data-tw="both">Save it as another one</button><button type="button" class="qr-btn" data-tw="replace">Replace ${no}</button><button type="button" class="qr-btn primary" data-tw="no">Do not save it again</button></div></div>`;
+    m.innerHTML = `<div class="qr-mbox"><h3 id="qrTwiceT">This quotation is saved already as ${no}</h3><p class="qr-msub">${w.facts}. ${w.why}${savedBy(x) ? ` Saved ${savedBy(x)}.` : ''}</p><p class="qr-msub">${o ? `${no} is for <b>${o.own}</b>. This one is for <b>${o.now}</b>.` : 'Saved a second time, the same price stands twice in Quote Data.'}</p>
+      <div class="qr-dacts">${peekBtn(x, 'qr-btn')}<button type="button" class="qr-btn" data-tw="replace">Replace ${no}</button>${o ? `<button type="button" class="qr-btn" data-tw="no">Do not save it</button><button type="button" class="qr-btn primary" data-tw="both">Save it for ${o.now} too</button>` : '<button type="button" class="qr-btn" data-tw="both">Save it as another one</button><button type="button" class="qr-btn primary" data-tw="no">Do not save it again</button>'}</div></div>`;
     document.body.appendChild(m); const from = document.activeElement, end = () => { m.remove(); try { from && from.focus(); } catch (_) { /* gone */ } };
     m.addEventListener('click', e => { const b = e.target.closest('[data-tw]'); if (!b) { if (e.target === m) end(); return; } end(); if (S.form !== f) return; const a = b.dataset.tw;
       if (a === 'both') { f.both = T.map(q => q.x.id); save(true); } else if (a === 'replace') repOpen(f, [x]); else dropSame(x); });
     m.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); end(); } });
-    m.querySelector('[data-tw="no"]').focus(); return true;
+    m.querySelector('.primary').focus(); return true;
   }
   /** not saved a second time: the next file, or the one that is there */
   function dropSame(x) { if (S.queue && S.queue.items.length > 1) { qDone('skipped'); return; } S.queue = null; S.form = null; S.stale = null; const y = S.list.find(q => q.id === x.id); if (y) showSaved(y); else closeForm(); }
@@ -1912,7 +1943,7 @@
     const btn = (k, c, main) => `<button type="button" class="qr-btn${main ? ' primary' : ''}" data-qtwin="merge" data-keep="${esc(k.id)}" data-copy="${esc(c.id)}"${S.busy === 'twin' ? ' disabled' : ''}>${main && S.busy === 'twin' ? 'One moment…' : `Keep ${esc(k.recordNo)}`}</button>`;
     const is = y => `${esc(y.recordNo)}: ${(y.lines || []).length} fee${(y.lines || []).length === 1 ? '' : 's'}, ${(y.files || []).length ? 'with its document' : 'no document'}, saved ${y.createdAt ? day(localDay(y.createdAt)) : 'before'}`;
     return `<section class="qr-same hard" role="status"><div><b>This quotation is saved twice: ${esc(x.recordNo)} and ${no}</b><p>${is(old)}.<br>${is(late)}.</p><p>${canDelete() ? 'Choose the one to keep. It takes the document and the project number of the other one, which is deleted.' : 'Ask a manager to make them one, or say that they are two.'}</p></div>
-      <div class="qr-same-b">${canDelete() ? btn(keep, copy, true) + btn(copy, keep) : ''}<button type="button" class="qr-btn" data-qopen="${esc(t.x.id)}">Open ${no}</button><button type="button" class="qr-btn" data-qtwin="apart" data-keep="${esc(old.id)}" data-copy="${esc(late.id)}">They are two quotations</button></div></section>`;
+      <div class="qr-same-b">${canDelete() ? btn(keep, copy, true) + btn(copy, keep) : ''}${peekBtn(t.x, 'qr-btn')}<button type="button" class="qr-btn" data-qopen="${esc(t.x.id)}">Open ${no}</button><button type="button" class="qr-btn" data-qtwin="apart" data-keep="${esc(old.id)}" data-copy="${esc(late.id)}">They are two quotations</button></div></section>`;
   }
   async function twinDo(d) {
     if (S.busy) return; const A = S.list.find(x => x.id === d.keep), B = S.list.find(x => x.id === d.copy); if (!A || !B) return; S.busy = 'twin'; render();
