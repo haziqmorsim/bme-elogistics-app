@@ -1627,12 +1627,15 @@
     return box('', `<div class="qr-read-h" id="qrReadH">${readHead(f, T)}</div><div id="qrReadS">${readSays(f, T)}</div><dl class="qr-read-f" id="qrReadF">${readFacts(f, T)}</dl><div id="qrReadT">${readTable(T)}</div><p class="qr-read-n hint">A price that is wrong can be typed over right here.</p>`, paperOf(f));
   }
   /** the card follows what is typed; the box that is being typed in is left alone */
+  /** 1D71: not while the mouse is pressed: the button under it would be another one when it is let go, and the click is lost (a price typed, then "Save" at once) */
+  const calm = fn => { if (S.press) (S.wait = S.wait || new Set()).add(fn); else fn(); };
   function sayRead() {
+    if (S.press) return calm(sayRead);
     const f = S.form, H = f && host.querySelector('#qrReadH'), F = host.querySelector('#qrReadF'), B = host.querySelector('#qrReadT'); if (!H || !F || !B || !readOn(f)) return; const T = readParts(f), a = document.activeElement;
-    const put = (b, h) => { if (b._h === h) return; if (!(b.contains(a) && a.matches('[data-qcell],[data-qgap]'))) { b._h = h; b.innerHTML = h; return; } b._h = '';      // typing in it: only what stands around the box
-      const n = document.createElement('div'); n.innerHTML = h; const A = [...b.querySelectorAll('tbody td')], B = [...n.querySelectorAll('tbody td')];
+    const put = (b, h) => { if (b._h === h) return; const n = document.createElement('div'); n.innerHTML = h; if (!(b.contains(a) && a.matches('[data-qcell],[data-qgap]'))) { b._h = h; if (n.innerHTML !== b.innerHTML || b.querySelector('[data-qcell]')) b.innerHTML = h; return; } b._h = '';      // typing in it: only what stands around the box
+      const A = [...b.querySelectorAll('tbody td')], B = [...n.querySelectorAll('tbody td')];
       if (A.length === B.length) A.forEach((d, i) => { if (!d.contains(a) && d.innerHTML !== B[i].innerHTML) d.innerHTML = B[i].innerHTML; }); const o = b.querySelector('tfoot'), x = n.querySelector('tfoot'); if (o && x) o.innerHTML = x.innerHTML; };
-    const w = host.querySelector('#qrReadS'), ws = readSays(f, T); if (w && w._h !== ws) { w._h = ws; w.innerHTML = ws; } const h = readHead(f, T); if (H._h !== h) { const on = H.contains(a); H._h = h; H.innerHTML = h; if (on) H.querySelector('button')?.focus({ preventScroll: true }); } put(F, readFacts(f, T)); put(B, readTable(T));
+    const w = host.querySelector('#qrReadS'), ws = readSays(f, T); if (w && w._h !== ws) { w._h = ws; w.innerHTML = ws; } const h = readHead(f, T); if (H._h !== h) { const on = H.contains(a), n = document.createElement('div'); n.innerHTML = h; H._h = h; if (n.innerHTML !== H.innerHTML) { H.innerHTML = h; if (on) H.querySelector('[data-qsave],button')?.focus({ preventScroll: true }); } } put(F, readFacts(f, T)); put(B, readTable(T));
   }
   /** a quotation read well is shown at once: the card comes to the top of the window; with something to decide first, the page stays at its notes */
   function showRead() {
@@ -2375,8 +2378,8 @@
     });
     host.addEventListener('input', e => {   // 1C85: the live check of the fees against their total
       if (!S.form || !e.target.closest('[data-qform]') || e.target.matches('[data-qq]')) return;
-      clearTimeout(S._ck); S._ck = setTimeout(() => { if (!S.form) return; readForm(); const c = host.querySelector('#qrCheck'); if (c) c.innerHTML = checkHtml(S.form); sayLines(S.form); sayRead();
-        const q = host.querySelector('#qrCounts'); if (q && !q.contains(document.activeElement)) { const h = countsHtml(S.form); if (h !== q._h) { q._h = h; q.innerHTML = h; } } sayKnown(); }, 250); });
+      clearTimeout(S._ck); const all = () => { if (!S.form) return; readForm(); const c = host.querySelector('#qrCheck'); if (c) c.innerHTML = checkHtml(S.form); sayLines(S.form); sayRead();
+        const q = host.querySelector('#qrCounts'); if (q && !q.contains(document.activeElement)) { const h = countsHtml(S.form); if (h !== q._h) { q._h = h; q.innerHTML = h; } } sayKnown(); }; S._ck = setTimeout(() => calm(all), 250); });
     host.addEventListener('input', e => { if (!e.target.matches('[data-fcount]') || !S.form) return; readForm(); setCounts(S.form); });   // 1D24
     // 1D03: a price that was hard to read — typed again, or clicked when it was checked: the mark goes
     const checked = row => { const l = row && S.form && S.form.lines[+row.dataset.ql]; if (!l || !l.doubt) return; readForm(); l.doubt = null;
@@ -2429,6 +2432,8 @@
     const over = (i, t) => { const o = S.form && fieldOf(i); if (!o) return; const v = i.dataset.qgap ? i.value : figure(i).replace(/,(?=\d{3}(?:\D|$))/g, ''); if (o.value !== v) { o.value = v; o.dispatchEvent(new Event('input', { bubbles: true })); } if (t) o.dispatchEvent(new Event('change', { bubbles: true })); if (t && i.isConnected) i.toggleAttribute('aria-invalid', o.hasAttribute('aria-invalid')); };
     host.addEventListener('input', e => { if (e.target.matches('[data-qcell],[data-qgap]')) { e.target.dataset.t = '1'; over(e.target); } });
     host.addEventListener('change', e => { if (e.target.matches('[data-qcell],[data-qgap]') && e.target.dataset.t) { delete e.target.dataset.t; over(e.target, true); } });
+    host.addEventListener('pointerdown', () => { S.press = true; }); const up = () => { const W = S.wait; S.press = false; S.wait = null; if (W) setTimeout(() => { if (S.form && !S.drawing) { readForm(); W.forEach(f => f()); } }, 0); };
+    for (const t of ['pointerup', 'pointercancel']) window.addEventListener(t, up, true); window.addEventListener('blur', up); host.addEventListener('dragend', up);
     host.addEventListener('focusin', e => { if (e.target.matches('[data-qcell]')) { e.target._was = e.target.value; e.target.select(); } });
     host.addEventListener('focusout', e => { if (e.target.matches('[data-qcell],[data-qgap]')) setTimeout(() => { if (S.form && !S.drawing) { readForm(); sayRead(); } }, 0); });
     host.addEventListener('keydown', e => { const i = e.target; if (!i.matches || !i.matches('[data-qcell],[data-qgap]')) return;      // Enter: the next price, as in a table; it does not save
