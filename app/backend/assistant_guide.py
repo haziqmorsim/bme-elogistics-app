@@ -142,13 +142,21 @@ HOWTO = [
     ('packing_compare', 'packing', (r'\bcompare\b.{0,24}\b(packing|shipments?|drafts?)\b',),
      'Compare packing lists', ('Under **Packing List**, tick two or more shipments and press **Compare**.',
                                'It shows the volume, the packages and the crate sizes side by side, item by item.')),
-    ('invoice_scan', 'verification', (r'\b(scan|upload|check|verify|read|import|add|new|process)\b.{0,20}\binvoices?\b', r'\binvoices?\b.{0,16}\b(scan|scanning|verify)\b', r'\bhow\b.{0,12}\binvoice check\b'),
+    ('invoice_scan', 'verification', (r'\b(scan|upload|check|verify|read|import|add|new|process)\b.{0,20}\binvoices?\b(?!.{0,16}\b(?:several|many|different|various|two|three)\b.{0,12}\b(?:jobs|projects|trips)\b)', r'\binvoices?\b.{0,16}\b(scan|scanning|verify)\b', r'\bhow\b.{0,12}\binvoice check\b'),
      'Check a supplier\'s invoice', (
         'Open **AI Verification** and press **+ Scan new invoice**.',
         'Drop the invoice there, one or several: PDFs or photos. Press **Scan invoice PDF**. The job is found by the project number on it; choose it yourself only when it is not.',
         'Compare what was read with the paper beside it, tick that you checked it, and press **Continue to AI Comparison**.',
         'Blue fees are the same as in the job. For the others press **Explain next fee**: click the reason and write what happened. A lorry trip needs its delivery order (**Attach proof**).',
         'Press **Submit to Manager**. The next invoice is one click away: **Scan the next one**, or **Open it**.')),
+    ('invoice_jobs', 'verification', (r'\b(several|many|different|various|more than one|two|three|few)\b.{0,12}\b(jobs|projects|trips)\b.{0,24}\binvoices?\b', r'\binvoices?\b.{0,24}\b(several|many|different|various|more than one|two|three|few)\b.{0,12}\b(jobs|projects|trips)\b',
+                                       r'\b(split|share|divide)\b.{0,14}\b(an |the |one |this |my )?invoices?\b', r'\b(haulier|lorry|transport)\W?s?\b.{0,10}\binvoices?\b', r'\binvoices?\b.{0,20}\b(of|from|by)\b.{0,12}\b(haulier|lorry company|transporter)\b'),
+     'One invoice for several jobs', (
+        'Scan it in **AI Verification** as usual. When its lines belong to several jobs, the job stands under each fee. Not offered? Press **It is for several jobs**.',
+        'Look at each job. Where it says **Choose the job**, choose it yourself; a trip that has no job: **No job yet: leave it out**.',
+        'Press the blue button: every job gets its own check. The line at the top opens the next one (**Open it**).',
+        'A lorry trip needs its delivery order. It is in the same PDF? Type its page under **Trip proof**.',
+        'Chosen wrongly? Press **Share it differently** before you send the first one.')),
     ('invoice_parts', 'verification', (r'(?<!scan )(?<!upload )(?<!read )(?<!import )\b(several|two|three|second|another|part(?:ial)?|more than one|twice|double|duplicate)\b.{0,30}\binvoices?\b(?!.{0,24}\b(?:at once|same time|in one go)\b)', r'\binvoices?\b.{0,40}\b(twice|same job|one job|in parts|already (?:invoiced|billed|paid))\b',
                                         r'\b(billed|charged|invoiced|paid)\b.{0,12}\btwice\b', r'\b(fumigation|insurance|survey|other service)s?\b.{0,30}\binvoices?\b', r'\binvoices?\b.{0,30}\b(fumigation|insurance|survey)\b'),
      'Several invoices for one job', (

@@ -4,7 +4,7 @@ OCR proposes matches. COO finalization records the invoice decision. A separate
 confirmed posting action writes reviewed invoice fees to Journey.
 """
 import payload_cache
-import datetime, difflib, functools, hashlib, json, math, re, uuid, base64, binascii
+import contextlib, datetime, difflib, functools, hashlib, json, math, re, uuid, base64, binascii
 from pathlib import Path
 import db_backend as db
 import audit_actor
@@ -730,7 +730,7 @@ def evaluate_fee(line,quoted,peers=None):
         if equipment_conflict(_equipment_text(line),_equipment_text(quoted)):flags.append('EQUIPMENT_MISMATCH')
         for field in ('tonnage','container','lengthFt'):
             if line.get(field) and quoted.get(field) and normalized(line[field])!=normalized(quoted[field]):flags.append('EQUIPMENT_MISMATCH')
-    if _transport_fee(line.get('description')) and not line.get('serviceEvidence') and not any(d.get('docType') in ('DO','GATE_PASS','TRIP_RECORD','POD') for d in line.get('supportDocuments') or []):
+    if _trip_line(line,quoted) and not line.get('serviceEvidence') and not any(d.get('docType') in ('DO','GATE_PASS','TRIP_RECORD','POD') for d in line.get('supportDocuments') or []):
         flags.append('SERVICE_EVIDENCE_REQUIRED')
     if not line.get('routeVerified'):flags.append('ROUTE_REQUIRES_CONFIRMATION')
     if equipment_spec(line.get('description')) and not line.get('equipmentVerified'):flags.append('EQUIPMENT_REQUIRES_CONFIRMATION')
@@ -838,12 +838,13 @@ def quotation_index():
                 'project':meta.get('project') or doc.get('project') or meta.get('projectNo') or '',
                 'projects':_project_keys([meta.get('projectNo'),meta.get('project'),doc.get('project')]+[j.get(k) for j in meta.get('jobs') or [] if isinstance(j,dict) for k in ('project','projectNo')]),   # 1D62
                 'finalized':quotation_board.current_status(doc)=='Finalized','winner':doc.get('selectedSupplierId') or '',   # 1C66
+                'origin':clean(meta.get('origin'),160),'dest':clean(meta.get('destination'),160),   # 1D80: which trip of an invoice is for this job
                 'suppliers':[{'id':sup['id'],'name':sup.get('name') or '',**{k:sup[k] for k in ('service','also') if sup.get(k)},
                               'rows':[q for q in quote_rows(doc,sup['id']) if q.get('total') is not None and not q.get('group')]}
                              for sup in doc.get('suppliers') or [] if isinstance(sup,dict) and sup.get('id')]})
         return index
     with db.connect(DB,timeout=15) as conn:
-        return snapshots.cached(conn,'quotation_suggest_index_1d79',
+        return snapshots.cached(conn,'quotation_suggest_index_1d80',
             "SELECT md5(coalesce(string_agg(id || '@' || updated_at || '#' || length(payload), ',' ORDER BY id),'')) FROM quotation_documents",(),build)
 
 def suggest_quotations(invoice):
@@ -915,7 +916,13 @@ def suggest_quotations(invoice):
         for n in names or ['']:
             dup+=[d for d in duplicates(invoice.get('invoiceRef'),n) if d['id'] not in {x['id'] for x in dup}]
     except Exception:dup=[]
-    return {'candidates':out[:6],'confident':confident,'duplicates':dup}
+    share=None
+    if len(lines)>1:
+        try:   # 1D80: a haulier's invoice for the trips of several jobs
+            import invoice_parts
+            share=invoice_parts.suggest(invoice,docs)
+        except Exception as exc:print('Invoice parts:',type(exc).__name__,str(exc)[:160],flush=True)
+    return {'candidates':out[:6],'confident':confident and not (share and share['several']),'duplicates':dup,**({'share':share} if share and share['jobs'] else {})}
 
 _WO_RX=re.compile(r'\bWO\s*-?\s*\d{2}\s*-\s*\d{3,6}\b',re.I)
 def _key(v):return re.sub(r'[^A-Z0-9]','',str(v or '').upper())
@@ -1010,7 +1017,8 @@ def _invoice_header_date(value, label):
         raise ValueError(f'{label} must be a valid date in DD/MM/YYYY format') from exc
 
 
-def create(data,actor):
+def create(data,actor,part=None):
+    """part (1D80): {'id', 'split', 'dry'} — one of the checks of an invoice that is for several jobs (invoice_parts.py); dry = only try it"""
     if not _preparer(actor):
         raise PermissionError('User role required to submit a new scanned invoice')
     ref=_validate_identity(data)
@@ -1042,7 +1050,7 @@ def create(data,actor):
     evidence_id=data.get('pdfDocumentId')
     if not isinstance(evidence_id,int) or evidence_id<1:raise ValueError('Original PDF must be saved in Evidence Library first')
     from invoice_pdf_library import document
-    evidence_name,_=document(ROOT,evidence_id)
+    evidence_name,evidence_path=document(ROOT,evidence_id)
     if normalized(evidence_name)!=normalized(data.get('sourceFile')):
         raise ValueError('Original evidence filename does not match the uploaded invoice PDF')
     with db.connect(DB,timeout=15) as conn:
@@ -1074,7 +1082,7 @@ def create(data,actor):
         conn.execute('BEGIN IMMEDIATE');_table(conn)
         existing=conn.execute('SELECT id FROM bm_invoice_verifications WHERE lower(invoice_ref)=lower(?) AND quote_id=? AND supplier_id=?',(ref,quote_id,supplier_id)).fetchone()
         if existing:raise ValueError('Invoice already in verification for this quotation and supplier')
-        now=utc();rid=str(uuid.uuid4());lines=preview(invoice,quotation,supplier_id)
+        now=utc();rid=part['id'] if part else str(uuid.uuid4());lines=preview(invoice,quotation,supplier_id)
         header_dates = {
             field: _invoice_header_date(invoice.get(field), label)
             for field, label in (('invoiceDate', 'Invoice date'), ('serviceDate', 'Service date'),
@@ -1111,7 +1119,7 @@ def create(data,actor):
                  'defaultContainer':default_container,'defaultContainerVerified':bool(default_container),
                  'origin':clean(quotation.get('meta',{}).get('origin'),200),'dest':clean(quotation.get('meta',{}).get('destination'),200),
                  'pdfDocumentId':evidence_id,'sourceFile':clean(data.get('sourceFile'),180),
-                 'sourcePageSelection':source_pages,'selectedInvoiceComplete':bool(data.get('selectedInvoiceComplete')),
+                 'sourcePageCount':_pdf_pages(str(evidence_path)),'sourcePageSelection':source_pages,'selectedInvoiceComplete':bool(data.get('selectedInvoiceComplete')),
                  'supplierMismatchReason':clean(data.get('supplierMismatchReason'),500),
                  'supplierOCRName':clean(invoice.get('supplier'),200),'supplierAliasVerified':supplier_name_matches(invoice.get('supplier'),supplier.get('name')),
                  'shipmentMeasurements':measurements,
@@ -1121,6 +1129,9 @@ def create(data,actor):
                  'quoteFeeOptions':quote_rows(quotation,supplier_id),
                  'sourceSummary':invoice.get('summary') if isinstance(invoice.get('summary'),dict) else {},
                  'createdAt':now,'createdBy':audit_actor.actor_name(actor),'createdByUserId':(actor or {}).get('id'),'events':[{'action':'CREATED','at':now,'by':audit_actor.actor_name(actor)}]}
+        if part:
+            if part.get('dry'):return payload
+            payload['split']=part['split'];payload['events'][0]['part']='%d of %d'%(part['split']['nth'],part['split']['of'])
         conn.execute('INSERT INTO bm_invoice_verifications(id,quote_id,invoice_ref,supplier_id,payload,created_at,updated_at) VALUES(?,?,?,?,?,?,?)',(rid,quote_id,ref,supplier_id,packed(payload),now,now))
         audit_actor.log_event(conn,'invoice_verification',rid,'CREATE',actor,after={'invoiceRef':ref,'lineCount':len(lines)})
         conn.commit()
@@ -1302,7 +1313,8 @@ def _same_invoice(conn, rec, state):
             old=json.loads(raw)
             rows.append(('excel:'+str(len(rows)),{'invoiceRef':old.get('invoice_no') or rec['invoiceRef'],'supplier':old.get('supplier'),
                                                   'description':old.get('fee_description'),'netRM':old.get('invoice_rm')}))
-    return [(k,x) for k,x in rows if k not in gone and isinstance(x,dict) and x.get('basis') not in ('QUOTED','UNVERIFIED') and
+    parts={str(p.get('id')) for p in (rec.get('split') or {}).get('parts') or []}      # 1D80: the other jobs of the same invoice are no second time
+    return [(k,x) for k,x in rows if k not in gone and isinstance(x,dict) and x.get('basis') not in ('QUOTED','UNVERIFIED') and not (parts and str(x.get('verificationId') or '') in parts) and
             normalized(x.get('invoiceRef')).replace(' ','')==key and (not x.get('supplier') or supplier_name_matches(x['supplier'],rec.get('supplier')))]
 
 def _same_invoice_text(rec, same):
@@ -1647,6 +1659,34 @@ def add_support(rid,line_id,data,actor):
         conn.commit()
     return {'record':rec,'evidenceId':sid}
 
+@functools.lru_cache(maxsize=400)
+def _pdf_pages(path):
+    """how many pages the invoice PDF has (the file is named by its content: it never changes); None = it cannot be told"""
+    try:
+        import fitz,pdf_turn
+        with (contextlib.nullcontext() if pdf_turn.TURN.mine() else pdf_turn.TURN),fitz.open(path) as doc:return doc.page_count
+    except Exception:return None
+
+def add_invoice_page(rid,line_id,data,actor):
+    """1D80: the delivery order often stands in the same PDF, behind the invoice. That page alone becomes the proof of the trip —
+    it had to be printed or saved as a file of its own first."""
+    page=data.get('invoicePage')
+    if isinstance(page,bool) or not isinstance(page,int) or page<1:raise ValueError('Type the number of the page, e.g. 3')
+    with db.connect(DB,timeout=15) as conn:
+        _table(conn);rec,_=_support_line(conn,rid,line_id)
+    if not isinstance(rec.get('pdfDocumentId'),int):raise ValueError('The PDF of this invoice is not kept here. Choose the file instead')
+    import fitz,pdf_turn
+    from invoice_pdf_library import document
+    name,path=document(ROOT,rec['pdfDocumentId'])
+    with (contextlib.nullcontext() if pdf_turn.TURN.mine() else pdf_turn.TURN),fitz.open(str(path)) as doc:
+        if page>doc.page_count:raise ValueError('The PDF of this invoice has %d page%s'%(doc.page_count,'' if doc.page_count==1 else 's'))
+        one=fitz.open();one.insert_pdf(doc,from_page=page-1,to_page=page-1)
+        try:blob=one.tobytes(garbage=3,deflate=True,no_new_id=True)
+        except TypeError:blob=one.tobytes(garbage=3,deflate=True)
+        one.close()
+    stem=re.sub(r'[^\w .()-]+',' ',Path(name).stem).strip(' .')[:80] or 'Invoice'
+    return add_support(rid,line_id,{**data,'filename':'%s page %d.pdf'%(stem,page),'contentBase64':base64.b64encode(blob).decode('ascii')},actor)
+
 def support_file(rid,line_id,support_id):
     with db.connect(DB,timeout=15) as conn:
         _table(conn)
@@ -1729,6 +1769,11 @@ _TRIP_WORDS={'HAULAGE','TRANSPORT','TRANSPORTATION','TRUCK','LORRY','WAITING','U
 def _transport_fee(description):
     return bool(tokens(description) & _TRIP_WORDS) or _fee_family(description)=='INLAND_TRANSPORT'
 
+def _trip_line(line,quoted=None):
+    """1D80: a haulier writes only the way ("Subang to Penang", the D/O and the lorry beside it): no word says transport, and the fee could be
+    approved without the delivery order. The fee of the job it is compared with says what it is."""
+    return _transport_fee(line.get('description')) or line.get('tripDetails') is True or bool(quoted and not quoted.get('group') and _transport_fee(quoted.get('description')))
+
 
 _REDUCTION=re.compile(r'\b(?:discount|disc|diskaun|rebate|rounding|round(?:ed)?\s+(?:off|down|adj\w*)|waive[dr]?|less|deduct\w*|credit|adjustment|pelarasan)\b',re.I)
 
@@ -1777,7 +1822,7 @@ def _confirm_blockers(rec,line,options,summary=None,billed=None):
         out.append('Explain exceptions or flag the fee for more evidence')
     if (billed or {}).get(line.get('quoteRowId'),{}).get('over') and len(reason)<10:
         out.append('Explain why this fee is billed again')
-    if _transport_fee(line.get('description')):
+    if _trip_line(line,selected):
         evidence=line.get('supportDocuments') or []
         if not any(x.get('docType') in ('DO','GATE_PASS','TRIP_RECORD','POD') for x in evidence):
             out.append('Transport charge requires an attached DO, Gate Pass, Trip Record or POD')
@@ -1798,6 +1843,9 @@ def annotate_blockers(rec):
             rec['otherInvoices'],billed=_billed_before(conn,rec,options)
             try:rec['jobNet']=agreed_net(quote,rec.get('supplierId'))
             except Exception:rec['jobNet']=None
+            if rec.get('split'):
+                try:rec['splitNow']=__import__('invoice_parts').stages(conn,rec)
+                except Exception:rec['splitNow']={}
             rec['serviceId']=next((x['also'] for x in quote.get('suppliers') or [] if x.get('id')==rec.get('supplierId') and x.get('also')),'')
             try:rec['inJourney']=_in_journey(conn,rec)
             except Exception:rec['inJourney']=None

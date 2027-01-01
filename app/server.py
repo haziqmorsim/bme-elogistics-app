@@ -2882,7 +2882,7 @@ class Handler(SimpleHTTPRequestHandler):
             except KeyError as exc:return self.respond(404,{'error':str(exc)})
             except verification.Moved as exc:return self.respond(409,{'error':str(exc),'moved':True})   # 1D31
             except (ValueError,TypeError,json.JSONDecodeError) as exc:return self.respond(422,{'error':str(exc)})
-        if url in ('/api/invoice-verification','/api/invoice-verification/evidence') or re.fullmatch(r'/api/invoice-verification/[a-fA-F0-9-]{36}/(?:rematch|confirm-clean|lines/[a-fA-F0-9-]{36}(?:/support|/flag)?)',url):
+        if url in ('/api/invoice-verification','/api/invoice-verification/evidence','/api/invoice-verification/parts','/api/invoice-verification/parts/undo') or re.fullmatch(r'/api/invoice-verification/[a-fA-F0-9-]{36}/(?:rematch|confirm-clean|lines/[a-fA-F0-9-]{36}(?:/support|/flag)?)',url):
             try:
                 n=int(self.headers.get('Content-Length','0'))
                 limit=12*1024*1024 if url.endswith('/support') else 256*1024
@@ -2894,6 +2894,9 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.respond(200,{'evidence':pdf_library.finalize_scan(ROOT,token,filename)})
                 if url=='/api/invoice-verification':
                     return self.respond(200,{'record':verification.create(req,user)})
+                if url.startswith('/api/invoice-verification/parts'):   # 1D80: one invoice for several jobs
+                    import invoice_parts
+                    return self.respond(200,invoice_parts.undo(req.get('group'),user) if url.endswith('/undo') else invoice_parts.create(req,user))
                 rematch=re.fullmatch(r'/api/invoice-verification/([a-fA-F0-9-]{36})/rematch',url)
                 if rematch:return self.respond(200,verification.rematch_review(rematch.group(1),user))
                 bulk=re.fullmatch(r'/api/invoice-verification/([a-fA-F0-9-]{36})/confirm-clean',url)
@@ -2901,7 +2904,7 @@ class Handler(SimpleHTTPRequestHandler):
                 m=re.fullmatch(r'/api/invoice-verification/([a-fA-F0-9-]{36})/lines/([a-fA-F0-9-]{36})(?:/support|/flag)?',url)
                 if not m:return self.respond(404,{'error':'Unknown verification route'})
                 if url.endswith('/support'):
-                    return self.respond(200,verification.add_support(m.group(1),m.group(2),req,user))
+                    return self.respond(200,(verification.add_invoice_page if 'invoicePage' in req else verification.add_support)(m.group(1),m.group(2),req,user))
                 if url.endswith('/flag'):
                     return self.respond(200,{'record':verification.flag_line(m.group(1),m.group(2),req,user)})
                 # V118: remove the old confirmation path that wrote ACTUAL to Journey.

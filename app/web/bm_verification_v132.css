@@ -838,3 +838,29 @@ html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body.bm-v130 .vx-read
 html:not(#v1) body .bm-dash-kpis[data-n="5"]>*:nth-child(5){background:linear-gradient(150deg,color-mix(in srgb,var(--c-cobalt,#1d4fb8) 14%,transparent),transparent 70%)!important}
 html:not(#v1) body .bm-dash-kpis small{text-transform:none;letter-spacing:0;font-size:12px}
 @media(max-width:620px){html:not(#v1) body .bm-dash-kpis strong{font-size:19px;white-space:nowrap}html:not(#v1) body .bm-dash-kpis>div{padding:12px 12px 12px 14px}}
+/* 1D80 · one invoice for several jobs: the job under each fee, what each job gets, and the line in the head of a check that is a part */
+html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body.bm-v130 .vx-read .vx-read-fees .preview-fee>label.vx-fee-job{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:3px 10px;margin:3px 0 4px;padding:0;font-size:12.5px;font-weight:500;color:var(--vx-ink-2)}
+html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body.bm-v130 .vx-fee-job select{width:100%;min-width:0;min-height:36px;margin:0;padding:6px 28px 6px 10px;font-size:13px;text-overflow:ellipsis}
+html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body.bm-v130 .vx-fee-job.open select{border-color:#c2680c!important;box-shadow:0 0 0 1px #c2680c!important}
+.vx-fee-job.open>span{font-weight:700;color:#a8520b}html[data-theme="dark"] .vx-fee-job.open>span{color:#f3b96a}
+.vx-read .vx-read-fees .preview-fee>p.vx-row-says{font-size:12px;color:var(--vx-ink-3);overflow-wrap:anywhere}
+.vx-fee-job small{grid-column:2;font-size:12px;color:var(--c-good,#0b7a4b);overflow-wrap:anywhere}
+.vx-fee-job small:empty{display:none}
+.vx-share-sum{padding:10px 12px;border:1px solid var(--vx-line);border-radius:12px;font-size:13px}
+.vx-share-sum>b{font-size:13.5px}
+.vx-share-sum ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:5px}
+.vx-share-sum li{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.vx-share-sum li span{min-width:0;overflow-wrap:anywhere}
+.vx-share-sum li small{margin-left:8px;font-size:12px;color:var(--vx-ink-3)}
+.vx-share-sum li em{flex:none;font-style:normal;font-weight:650;font-variant-numeric:tabular-nums}
+.vx-share-sum li.open{color:var(--c-warn,#b45309);font-weight:600}
+html[data-theme="dark"] .vx-share-sum li.open{color:#f3b96a}
+.vx-several{margin:0;font-size:13px;color:var(--vx-ink-2)}
+.vx-part{margin:12px 0 0;padding:11px 14px;border:1px solid var(--vx-line);border-radius:12px;font-size:13px;line-height:1.45}
+.vx-part p{margin:0}.vx-part p b{margin-right:6px}.vx-part p.left{margin-top:7px;color:var(--c-warn,#b45309)}
+html[data-theme="dark"] .vx-part p.left{color:#f3b96a}
+.vx-part ul{list-style:none;margin:8px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:5px 22px}
+.vx-part li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;align-items:baseline}
+.vx-part li>:first-child{justify-self:start;text-align:left;min-width:0;overflow-wrap:anywhere}
+.vx-part li em{font-style:normal;font-variant-numeric:tabular-nums}
+.vx-part li small{grid-column:1/-1;font-size:12px;color:var(--vx-ink-3)}
