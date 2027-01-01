@@ -145,3 +145,11 @@ html[data-theme="dark"] .bmb-file-msg.bad{color:#fdba74}
 .bmb-panel.drop{outline:3px dashed var(--bmb-accent);outline-offset:-6px}
 @media (max-width:760px){.bmb-file>span{max-width:120px}}
 .bmb-file i.k-xls{background:#15803d}.bmb-file i.k-txt{background:#64748b}
+/* 1D75: on a laptop Ollie is smaller and stands in the margin of the page, with "back to top" above him: he covered the last buttons and figures of a row */
+@media(min-width:761px) and (max-width:1599px){
+  .bmb-fab{width:46px;height:46px;right:8px;bottom:14px}
+  .bmb-fab .bmb-owl{width:36px;height:36px;margin-top:1px}
+  body.bmb-on :is(#backTop,.back-top){right:7px!important;bottom:74px!important;width:32px!important;height:32px!important;min-width:0!important}
+  .bmb-nudge{right:12px;bottom:74px}
+  .bmb-panel{right:14px;bottom:72px;height:min(640px,calc(100vh - 100px))}
+}

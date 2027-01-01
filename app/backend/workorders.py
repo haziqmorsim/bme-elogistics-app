@@ -1625,7 +1625,7 @@ def _day(v):
 
 
 def _since(v, today):
-    d = _day(v)
+    d = _day(_my_day(v))      # 1D75: a kept time is UTC: what was made this morning before 8 was "1 day" old at once
     return max(0, (today - d).days) if d else None
 
 

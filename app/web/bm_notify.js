@@ -18,6 +18,9 @@ function mount(){
  btn.addEventListener('click',e=>{e.stopPropagation();toggle(!open)});
  document.addEventListener('click',e=>{if(open&&!panel.contains(e.target)&&e.target!==btn)toggle(false)});
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&open)toggle(false)});
+ // 1D75: Jobs and AI Verification are frames: a click in them never reaches this page, and the list stayed open over them
+ addEventListener('blur',()=>setTimeout(()=>{if(open&&document.activeElement&&document.activeElement.tagName==='IFRAME')toggle(false)},0));
+ new MutationObserver(()=>{if(open)toggle(false)}).observe(document.body,{attributes:true,attributeFilter:['data-bm-view']});
  panel.addEventListener('click',onPanel);
  return true}
 function place(){if(!btn||!panel)return;const r=btn.getBoundingClientRect();panel.style.top=Math.round(r.bottom+8)+'px';panel.style.right=Math.max(10,Math.round(innerWidth-r.right))+'px'}

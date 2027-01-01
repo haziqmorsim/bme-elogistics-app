@@ -21,6 +21,7 @@ function load(){
   if(!document.querySelector('link[href^="bm_jobs.css"]')){const j=document.createElement('link');j.rel='stylesheet';j.href='bm_jobs.css'+Q('bm_jobs.css');document.head.append(j)}
   if(!window.BMJobs){const j=document.createElement('script');j.src='bm_jobs.js'+Q('bm_jobs.js');j.async=false;document.body.append(j)}
   if(!window.BMSmartSearch){const j=document.createElement('script');j.src='bm_smart_search.js'+Q('bm_smart_search.js');j.async=false;document.body.append(j)}   // 1C69
+  if(!window.BMAsk){const j=document.createElement('script');j.src='bm_ask.js'+Q('bm_ask.js');j.async=false;document.body.append(j)}   // 1D75
   const s=document.createElement('script');s.src='workorders.js'+Q('workorders.js');s.async=false;
   s.onload=()=>{try{window.BMWorkOrders.mount($('woApp'));resolve()}catch(e){reject(e)}};
   s.onerror=()=>{loading=null;reject(new Error('The Work Orders page could not load — check the connection and try again'))};

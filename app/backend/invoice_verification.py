@@ -2345,7 +2345,9 @@ def review_metrics(rec):
             'unmatchedCount':len(unmatched),'overItems':sorted(over_items,key=lambda x:-x['diff'])[:5],'reasons':reasons,
             'returns':sum(1 for h in history if str(h.get('action','')).startswith('RETURN')),
             'lastAction':{'action':last.get('action'),'by':last.get('by'),'at':last.get('at'),'reason':last.get('reason')} if last else None,
-            'userReviewedBy':rec.get('userReviewedBy'),'managerReviewedBy':rec.get('managerReviewedBy'),'cooApprovedBy':rec.get('cooApprovedBy')}
+            'userReviewedBy':rec.get('userReviewedBy'),'managerReviewedBy':rec.get('managerReviewedBy'),'cooApprovedBy':rec.get('cooApprovedBy'),
+            # 1D75: for the list in Excel: the tax and the total the paper prints, and the day of the approval
+            'sst':numeric((rec.get('sourceSummary') or {}).get('sstRM')),'gross':numeric((rec.get('sourceSummary') or {}).get('grossRM')),'approvedAt':rec.get('cooApprovedAt')}
 
 def awaiting_count(actor):
     """1C42 · Only the number of reviews waiting for this person (the navigation badge and the bell) — the same rule as

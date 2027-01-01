@@ -50,6 +50,9 @@ body.bm-v130 .bm-rv-all{border-radius:999px;padding:6px 14px;font:inherit;font-w
 body.bm-v130 .bm-rv-all[aria-pressed="true"]{border-color:var(--rv-matched);color:var(--rv-matched);background:color-mix(in srgb,var(--rv-matched) 12%,transparent)}
 /* fee rows: quoted → invoice with a mini comparison bar */
 body.bm-v130 .bm-dash-fee{display:grid!important;grid-template-columns:minmax(0,1.25fr) minmax(190px,.9fr) minmax(120px,.5fr) auto 14px!important;align-items:center;gap:14px;text-align:left}
+/* 1D75: one width for the last columns of every row, so that the figures of all rows stand under each other */
+@media(min-width:1000px){body.bm-v130 .bm-dash-fee{grid-template-columns:minmax(0,1.25fr) minmax(230px,.9fr) 168px 178px 14px!important}body.bm-v130 .bm-dash-fee .bm-dash-fee-status{justify-self:end}}
+body.bm-v130 .vx-match+.bm-dash-layout{margin-top:18px}
 body.bm-v130 .bm-dash-fee-name b{display:flex;align-items:center;gap:8px}
 body.bm-v130 .bm-dash-fee-name b em{font-style:normal;flex:none;display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 5px;border-radius:7px;font-size:11px;font-weight:800;background:rgba(158,176,208,.14);color:var(--bm-muted,#a6b0c3)}
 body.bm-v130 .bm-fee-qi{display:grid;grid-template-columns:1fr auto 1fr;align-items:end;gap:4px 8px;font-size:13px;font-weight:700}

@@ -167,6 +167,35 @@ def per_box(fees, n):
             f['unit'] = 'CONT'
 
 
+# a container on the road: "Haulage RM 855.00 / trip" of 3 x 20GP is three trips (not a lorry of its own: "Trucking by 3T lorry")
+_BOX_HAUL = re.compile(r'\b(?:haulage|trucking)\b|\bcontainer\b.*\b(?:transport\w*|delivery)\b', re.I)
+_ROAD_ONLY = re.compile(r'\b(?:lorry|lori|\d+(?:\.\d+)?\s*-?\s*(?:t|tons?|tonnes?|tonners?))\b', re.I)
+
+
+def box_haul(name):
+    return bool(_BOX_HAUL.search(str(name or '')) and not _ROAD_ONLY.search(str(name or '')))
+
+
+def haul_trips(fees, n, totals, sst=0):
+    """1D75: a haulage per trip on a quotation for several containers that writes neither how many trips nor an amount: each container is a trip
+    of its own (it was counted once, for three containers). A printed total says which of the two the supplier counted."""
+    L = [f for f in fees if f['unit'] == 'TRIP' and (f['rate'] or 0) > 0 and not f['qty'] and not f['alt'] and not f['cond'] and not f.get('_whole') and f.get('amount') is None and box_haul(f['description'])]
+    if n < 2 or not L:
+        return
+    want = [v for v in (totals.get('before'), totals.get('total')) if v]
+    if want:
+        live = [f for f in fees if f['rate'] and f['unit'] != '%' and f['cond'] in ('', 'cost') and not f['alt']]
+        if any((f['currency'] or 'MYR') != 'MYR' for f in live):
+            return
+        mine = {id(f) for f in L}
+        net = sum(_worth(f) * (n if id(f) in mine else 1) for f in live)
+        tax = sum(_worth(f) * (n if id(f) in mine else 1) for f in live if f.get('sst')) * (sst or 0) / 100
+        if not any(abs(v - w) <= .055 for v in (net, net + tax) for w in want):
+            return
+    for f in L:
+        f['qty'] = float(n)
+
+
 def _halves(cells):
     """[name, price (, unit)] [name, price (, unit)] on one line -> where the second one starts, or 0"""
     if not 4 <= len(cells) <= 8:

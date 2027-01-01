@@ -505,11 +505,12 @@ function actionsHtml(){
   if(w.status==='Draft'&&e){h+=b('save',W.busy==='save'?'Saving…':'Save draft',I.check,W.dirty||w.isNew?'primary':'',W.busy?'disabled':'');h+=b('issue','Issue',I.lock,'',W.busy?'disabled':'');
     h+=`<label class="wo-btn" title="Add the items from an Excel, CSV or PDF — a supplier quotation, a BOQ, an earlier work order">${I.up}<span>Import items (Excel / PDF)</span><input type="file" accept=".xls,.xlsx,.csv,.pdf" data-import-items hidden></label>`}
   h+=b('print','Print / PDF',I.print,w.status==='Issued'?'primary':'');
-  if(w.status==='Issued'&&e)h+=b('revise','Revise','');
+  if(w.status==='Issued'&&e)h+=b('revise','Revise','','','title="It is locked since it was issued. Revise starts a new revision; the issued copy is kept"');
   if(e&&!w.isNew)h+=b('duplicate','Duplicate',I.copy,'ghost');
   if(e&&w.status!=='Cancelled'&&!w.isNew&&(w.status==='Issued'||w.revision||w.issuedAt))h+=b('cancel','Cancel WO','','ghost danger');
   if(e&&w.status==='Draft'&&!w.isNew&&!w.revision&&!w.issuedAt)h+=b('delete','Delete draft','','ghost danger');
   if(e&&w.status==='Cancelled'&&!w.signedCopy&&!(w.revisions||[]).some(x=>x.signedCopy))h+=b('delete','Delete','','ghost danger');
+  if(w.status==='Issued')h+=`<span class="wo-lockhint">Issued and locked.${e?' To change it, press Revise.':''}</span>`;   // 1D75
   return h;
 }
 function autosize(){host.querySelectorAll('.wo-form textarea').forEach(t=>{t.style.height='auto';t.style.height=Math.min(420,t.scrollHeight+2)+'px'})}
@@ -559,16 +560,18 @@ async function listAct(a,id){
       if(!W.settings)await refresh();W.cur=copyOf(w);W.dirty=true;render();toTop();toast('A new draft made from '+esc(o.woNo)+' — check it and save')}
     catch(e){toast(esc(e.message),'bad')}return}
   if(a==='del'){
-    if(neverIssued(o)){if(!confirm('Delete the draft '+o.woNo+'? This cannot be undone.'))return;
+    if(neverIssued(o)){if(!(await askYes({title:`Delete the draft ${o.woNo}?`,text:'This cannot be undone.',button:'Delete',no:'Keep it',bad:true})))return;
       try{await api('/api/quotation-workorders/'+encodeURIComponent(id),{method:'DELETE'});await reloadList();render();toast('Draft '+esc(o.woNo)+' deleted')}catch(e){toast(esc(e.message),'bad')}return}
-    if(o.status==='Cancelled'){if(!confirm('Delete the cancelled work order '+o.woNo+'? This cannot be undone.'))return;   // 1D02
+    if(o.status==='Cancelled'){if(!(await askYes({title:`Delete the cancelled work order ${o.woNo}?`,text:'This cannot be undone.',button:'Delete',no:'Keep it',bad:true})))return;   // 1D02
       try{await api('/api/quotation-workorders/'+encodeURIComponent(id),{method:'DELETE'});if(W.cur&&W.cur.id===id){W.cur=null;W.dirty=false}await reloadList();render();toast(esc(o.woNo)+' deleted')}catch(e){toast(esc(e.message),'bad')}return}
-    const r=prompt('Why is '+o.woNo+' cancelled? (an issued work order is kept, marked Cancelled)','');if(r==null)return;
-    if(r.trim().length<5){toast('Write why it is cancelled','bad');return}
+    const r=await askFor({title:`Cancel ${o.woNo}?`,text:'It was issued, so it is kept and marked Cancelled.',label:'Why is it cancelled?',hint:'For example: another supplier does the job',need:'Write why it is cancelled.',button:'Cancel the work order',no:'Keep it',bad:true});if(r==null)return;
     try{await api('/api/quotation-workorders/'+encodeURIComponent(id)+'/cancel',{method:'POST',body:{reason:r.trim()}});await reloadList();render();toast(esc(o.woNo)+' cancelled')}
     catch(e){toast(esc(e.message),'bad')}return}
 }
-async function leaveOk(){return !W.dirty||confirm('This work order has unsaved changes. Leave without saving?')}
+/* 1D75 · the question before something that counts: a box of the system (bm_ask.js) */
+const askYes=async o=>window.BMAsk?BMAsk.yes(o):Promise.resolve(confirm([o.title,o.warn,o.text].filter(Boolean).join('\n\n')));
+const askFor=async o=>{if(window.BMAsk)return BMAsk.why(o);const r=prompt(o.title,'');if(r==null)return null;if(r.trim().length<5){toast(o.need||'Write a few words first','bad');return null}return r.trim()};
+async function leaveOk(){return !W.dirty||askYes({title:'Leave without saving?',text:'This work order has changes that are not saved yet.',button:'Leave',no:'Stay',bad:true})}
 function payload(){const w=W.cur;if(!w.id&&!w.newId)w.newId=uuid();return {id:w.id||'',newId:w.id?undefined:w.newId,revision:w.isNew?(w.revision||0):undefined,woNo:w.woNo,header:w.header,lines:w.lines,headNote:w.headNote,notes:w.notes,jobNote:w.jobNote||'',terms:w.terms,
   jobs:(w.jobs||[]).length>1?w.jobs:[],stops:w.stops||[],split:w.split||'auto',
   sstMode:w.sstMode,sstPercent:w.sstPercent,sstAmount:w.sstAmount,supplierAcceptance:w.supplierAcceptance!==false,updatedAt:w.updatedAt||'',source:w.source||null,
@@ -642,21 +645,20 @@ async function act(a){
   if(a==='fromquote'){fromQuoteDialog();return}
   if(!w)return;
   if(a==='save'){await save();return}
-  if(a==='review'){if(W.dirty&&!confirm('There are unsaved changes. Review the saved work order?'))return;
+  if(a==='review'){if(W.dirty&&!(await askYes({title:'Review the saved work order?',text:'The changes on this page are not saved yet: only the saved work order is marked as reviewed.',button:'Mark as reviewed'})))return;
     if(W.reviewing)return;W.reviewing=true;host.querySelectorAll('[data-act="review"]').forEach(b=>{b.disabled=true;b.textContent='Saving…'});   // one click, one review
     try{const d=await api('/api/quotation-workorders/'+encodeURIComponent(w.id)+'/review',{method:'POST',body:{note:''}});takeIn(d.order,w,W.dirty,d.order.woNo);await reloadList();W.reviewing=false;renderKeep();toast(`${I.check} Marked as reviewed — everyone can see it`,'good')}
     catch(e){W.reviewing=false;render();toast(esc(e.message),'bad')}return}
   if(a==='issue'){const ap=w._approved,jc=liveCheck()||(ap?{...ap,diff:Math.round((totals(w).subtotal-ap.approved)*100)/100}:null),off=jc&&jc.diff!=null&&Math.abs(jc.diff)>=0.01;   // 1D21: the question says it when the amount is not the approved one
-    if(!complete()||!confirm(`Issue ${w.woNo}?${off?`\n\nIt is ${cur$(jc.currency)} ${money(Math.abs(jc.diff))} ${jc.diff>0?'more':'less'} than approved in ${jc.job&&jc.job.number||'the job'} (${jc.currency||'MYR'} ${money(jc.approved)} before SST).\n\n`:' '}It is locked afterwards — to change it you press Revise.`))return;
+    if(!complete()||!(await askYes({title:`Issue ${w.woNo}?`,rows:[['To',w.header.supplier],['Total',`${cur$(w.header.currency)} ${money(totals(w).total)}`]],warn:off?`It is ${cur$(jc.currency)} ${money(Math.abs(jc.diff))} ${jc.diff>0?'more':'less'} than approved in ${jc.job&&jc.job.number||'the job'} (${cur$(jc.currency)} ${money(jc.approved)} before SST).`:'',text:'It is locked after this. To change it, press Revise.',button:'Issue & lock'}))||W.cur!==w)return;
     hold(true);let id=w.id;if(W.dirty||w.isNew){const o=await save(true);if(!o){hold(false);return}id=o.id}
     const o=await transition('issue','',id);if(o)toast(`${I.lock} ${esc(o.woNo)} issued — print it for signing`,'good');return}
-  if(a==='revise'){const r=prompt('What changes in this revision? (printed in the history, e.g. “Add payment term”)','');if(r==null)return;
-    if(r.trim().length<5){toast('Write a few words on what changes','bad');return}
+  if(a==='revise'){const r=await askFor({title:`Revise ${w.woNo}`,text:'It opens again for changes. Issue it again after that: the new revision number is printed on it.',label:'What changes?',hint:'For example: add the payment term',need:'Write a few words on what changes.',button:'Start the revision'});if(r==null||W.cur!==w)return;
     const o=await transition('revise',r.trim());if(o){toast(`Revision ${o.revision} started — change it, then Issue it again`,'good');
       if(W.cur&&W.cur.id===o.id&&!W.cur.headNote){W.cur.headNote=`REVISION ${W.cur.revision} : ${r.trim().toUpperCase()}`;W.dirty=true;render()}}return}
-  if(a==='cancel'){const r=prompt('Why is '+w.woNo+' cancelled?','');if(r==null)return;if(r.trim().length<5){toast('Write why it is cancelled','bad');return}
+  if(a==='cancel'){const r=await askFor({title:`Cancel ${w.woNo}?`,text:'It is kept and marked Cancelled.',label:'Why is it cancelled?',hint:'For example: another supplier does the job',need:'Write why it is cancelled.',button:'Cancel the work order',no:'Keep it',bad:true});if(r==null||W.cur!==w)return;
     if(await transition('cancel',r.trim()))toast(esc(w.woNo)+' cancelled');return}
-  if(a==='delete'){if(!confirm('Delete the '+(w.status==='Cancelled'?'cancelled work order ':'draft ')+w.woNo+'? This cannot be undone.'))return;
+  if(a==='delete'){if(!(await askYes({title:`Delete the ${w.status==='Cancelled'?'cancelled work order':'draft'} ${w.woNo}?`,text:'This cannot be undone.',button:'Delete',no:'Keep it',bad:true}))||W.cur!==w)return;
     hold(true);
     try{await api('/api/quotation-workorders/'+encodeURIComponent(w.id),{method:'DELETE'});if(W.cur===w){W.cur=null;W.dirty=false}await reloadList();render();toast(esc(w.woNo)+' deleted')}catch(e){hold(false);toast(esc(e.message),'bad')}return}
   if(a==='duplicate'){if(!(await leaveOk()))return;W.cur=copyOf(w);W.dirty=true;render();toTop();toast('A new draft made from '+esc(w.woNo)+' — check it and save');return}
@@ -667,7 +669,7 @@ async function act(a){
     catch(e){toast(esc(e.message),'bad')}return}
   if(a==='addline'){readAll();w.lines.push(newLine(w.lines[w.lines.length-1]));W.dirty=true;render();const ts=host.querySelectorAll('[data-l="description"]');ts[ts.length-1]?.focus();return}
   if(a==='stdterms'){const std=String((W.settings&&W.settings.terms)||'').trim();if(!std){toast('No standard terms are kept yet — type them once in Letterhead &amp; terms (on the list of work orders).','bad');return}   // 1D21: it emptied the terms typed here
-    if(w.terms&&!confirm('Replace the terms with the standard terms?'))return;w.terms=(W.settings&&W.settings.terms)||'';W.dirty=true;render();return}
+    if(w.terms&&!(await askYes({title:'Use the standard terms?',text:'They replace the terms that are on this work order now.',button:'Replace'})))return;if(W.cur!==w)return;w.terms=(W.settings&&W.settings.terms)||'';W.dirty=true;render();return}
 }
 function readAll(){/* every input writes the model on input — nothing to read */}
 function vendorFill(name){
@@ -739,7 +741,7 @@ async function importExcel(file){
       woNo:exists?W.nextNumber:(dr.woNo||W.nextNumber),autoNo:exists||!dr.woNo?W.nextNumber:''};
     W.dirty=true;
     const st=W.settings||{};const noStd=!st.letterhead||!st.letterhead.company||!st.terms;
-    if(noStd&&(d.letterhead?.company||d.terms)&&confirm('Use the letterhead and the terms of this Excel work order as the company standard for new work orders?\n\n'+(d.letterhead?.company||'')+'\n'+(d.letterhead?.lines||[]).join('\n'))){
+    if(noStd&&(d.letterhead?.company||d.terms)&&await askYes({title:'Keep this letterhead for new work orders?',rows:[['Company',d.letterhead?.company],['Address',(d.letterhead?.lines||[]).join(', ')]],text:'The letterhead and the terms of this Excel file become the standard for every new work order.',button:'Keep as standard',no:'Not now'})){
       try{W.settings=await api('/api/quotation-workorders/settings',{method:'POST',body:{...st,letterhead:d.letterhead,terms:d.terms||st.terms||'',footerNote:d.footerNote||st.footerNote||'',itemCode:st.itemCode||'',supplierAcceptance:st.supplierAcceptance!==false}});
         toast('Letterhead and terms saved as the standard','good')}catch(e){toast(esc(e.message),'bad')}}
     render();
@@ -1026,7 +1028,7 @@ function printPreview(w){
 
 /* ───────── events ───────── */
 function bind(){
-  host.addEventListener('click',e=>{
+  host.addEventListener('click',async e=>{
     const t=e.target.closest('[data-lact],[data-act],[data-open],[data-filter],[data-sst],[data-lmove],[data-ldup],[data-ldel],[data-openq],[data-revcmp],[data-revprint],[data-mitem],[data-wo-ov],[data-wo-stage],[data-wo-sup],[data-wo-dl],[data-wo-diff],[data-wo-page]');if(!t||!host.contains(t)||t.disabled)return;
     const d=t.dataset;
     // 1C70: the overview, the progress strip
@@ -1048,7 +1050,7 @@ function bind(){
     const row=t.closest('[data-line]');if(!row||ro())return;const i=+row.dataset.line;const ls=W.cur.lines;
     if(d.lmove!==undefined){const j=i+(+d.lmove);if(j<0||j>=ls.length)return;[ls[i],ls[j]]=[ls[j],ls[i]];W.dirty=true;render();return}
     if(d.ldup!==undefined){ls.splice(i+1,0,{...ls[i],id:uuid()});W.dirty=true;render();return}
-    if(d.ldel!==undefined){if(String(ls[i].description||'').trim()&&!confirm('Remove item '+(i+1)+'?'))return;ls.splice(i,1);W.dirty=true;render();return}
+    if(d.ldel!==undefined){const w=W.cur,x=ls[i],t=String(x.description||'').split('\n')[0].trim();if(t&&!(await askYes({title:`Remove item ${i+1}?`,rows:[['Item',t]],button:'Remove',no:'Keep it',bad:true})))return;const at=ls.indexOf(x);if(at<0||W.cur!==w)return;ls.splice(at,1);W.dirty=true;render();return}
   });
   host.addEventListener('input',e=>{
     const el=e.target;

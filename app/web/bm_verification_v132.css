@@ -724,10 +724,16 @@ html[data-theme="light"] .bm-explain-upload-status.bad { color:#9f2638; }
 .vx-match-left,.vx-match-msg{margin:0;padding:9px 16px 0;font-size:12.5px;color:var(--bm-muted);overflow-wrap:anywhere}
 .vx-match-msg{padding-bottom:12px;color:var(--c-good,#1c7a4f);font-weight:650}
 .vx-match-msg.bad{color:var(--c-bad,#b3314c)}
-.vx-match-one{display:grid;gap:4px;margin:14px 0 0;min-width:0}
-.vx-match-one label{display:grid;gap:5px;font-size:12.5px;font-weight:700}
+.vx-match-one{display:grid;gap:4px;margin:12px 0 0;min-width:0}
+.vx-match-one label{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 14px;align-items:center;font-size:12.5px;font-weight:700}
 .vx-match-one select{width:100%;min-width:0;max-width:100%}
-.vx-match-one small{font-size:12px;color:var(--bm-muted)}
+.vx-match-one small{display:block;font-size:12px;font-weight:500;color:var(--bm-muted)}
+@media(max-width:620px){.vx-match-one label{grid-template-columns:minmax(0,1fr)}}
+/* 1D75: the question the reason answers, over the form; what a difference looks like is marked, never chosen */
+.bm-why .bm-ask{margin:10px 0 10px;font-size:15.5px;line-height:1.35;font-weight:700;color:var(--bm-text);overflow-wrap:anywhere}
+.bm-explain-chips button[data-likely]{border-color:var(--bm-blue,#3f6fc4)!important;box-shadow:inset 0 0 0 1px var(--bm-blue,#3f6fc4)}
+.bm-explain-chips button i{font-style:normal;font-size:11px;font-weight:600;margin-left:7px;opacity:.72}
+.vx-match-all{margin:10px 16px 2px}
 .vx-match-one .vx-match-msg{padding:0}
 .vx-match-one .vx-match-msg:empty{display:none}
 @media(max-width:760px){.vx-match-r{grid-template-columns:minmax(0,1fr)}.vx-match-r.head{display:none}}
@@ -789,3 +795,24 @@ html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body.bm-v130 .vx-read
 .vx-read-go .flow-primary{flex:1 1 240px}
 @media(max-width:860px){.layout>main.vx-two{grid-template-columns:minmax(0,1fr)}.layout>main.vx-two>*{grid-column:1!important}.vx-two>.vx-paper{margin-top:14px}.vx-two>.vx-paper iframe{height:560px}}
 @media(max-width:620px){.vx-paper :is(iframe,img){display:none}.vx-paper-open{display:block;padding:11px;border:1px solid var(--vx-line);border-radius:12px;text-align:center;text-decoration:none;font-weight:600}}
+.vx-flow-tools{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.vx-flow-head>.vx-review-seal{margin-left:auto}
+.vx-forjob{display:grid;gap:10px;min-width:0;margin-top:4px;padding-top:14px;border-top:1px solid var(--bm-line)}
+.vx-forjob p{margin:0;font-size:12.5px;line-height:1.45;color:var(--bm-muted)}
+.vx-forjob p b{display:block;font-size:14px;color:var(--bm-text)}
+/* 1D75: on a phone: the two amounts and their difference side by side under the name of the row, and a fee that agrees takes half the room */
+@media(max-width:640px){
+ html:not(#v1):not(#v2) body #bmDetailSide table.bm-compare.bm-stack tbody tr{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(64px,auto)!important;gap:0 10px!important;padding:8px 12px!important}
+ html:not(#v1):not(#v2) body #bmDetailSide table.bm-compare.bm-stack tbody tr>th{grid-column:1/-1;margin-bottom:3px}
+ html:not(#v1):not(#v2) body #bmDetailSide table.bm-compare.bm-stack tbody tr>td:last-child{text-align:right!important}
+ html body #review .bm-dash-fee[data-tone="same"] .bm-fee-cmp{display:none}
+ html body #bmDetailSide .bm-side-head{flex-direction:column-reverse;gap:8px}
+ html body #bmDetailSide .bm-side-head>*{width:100%}
+ html body #bmDetailSide .bm-side-head .bm-side-nav{justify-content:flex-end}
+}
+/* 1D75: the figures of an invoice add up: quoted + difference + what has no quotation price = the invoice */
+@media(min-width:981px){html body .bm-dash-kpis[data-n="5"]{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(max-width:980px){html body .bm-dash-kpis[data-n="5"]>div:last-child{grid-column:1/-1}}
+html:not(#v1) body .bm-dash-kpis[data-n="5"]>*:nth-child(5){background:linear-gradient(150deg,color-mix(in srgb,var(--c-cobalt,#1d4fb8) 14%,transparent),transparent 70%)!important}
+html:not(#v1) body .bm-dash-kpis small{text-transform:none;letter-spacing:0;font-size:12px}
+@media(max-width:620px){html:not(#v1) body .bm-dash-kpis strong{font-size:19px;white-space:nowrap}html:not(#v1) body .bm-dash-kpis>div{padding:12px 12px 12px 14px}}

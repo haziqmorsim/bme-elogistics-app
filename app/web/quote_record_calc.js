@@ -42,6 +42,9 @@
    *  the sizes it is for */
   // 1D24: "Container haulage 40' | 1.000 UNIT", "Depot gate | 1 UNIT": charged for each container, whatever unit it is written in
   const PER_BOX = /haulage|\bdepot\b|\bgate\b|stuffing|\bthc\b|terminal\s+handling|lift\s*-?\s*o(?:n|ff)|\bseal\b|container\s+(?:wash|clean)/i;
+  // 1D75: "Haulage RM 855.00 / trip" of a quotation for 3 containers: each container is a trip of its own (as quote_rows.py box_haul)
+  const BOX_HAUL = /\b(?:haulage|trucking)\b|\bcontainer\b.*\b(?:transport\w*|delivery)\b/i, ROAD_ONLY = /\b(?:lorry|lori|\d+(?:\.\d+)?\s*-?\s*(?:t|tons?|tonnes?|tonners?))\b/i;
+  const boxHaul = l => unitOf(l) === 'TRIP' && BOX_HAUL.test(String(l.type || '')) && !ROAD_ONLY.test(String(l.type || ''));
   const perBox = l => unitOf(l) === 'UNIT' && (boxes(l.type).length > 0 || PER_BOX.test(String(l.type || '')));
   /** 1D34 · air freight is charged on the bigger of the weight and the size: 1 CBM = 166.67 kg (the airlines' 1:6000). The kg of the size when it is
    *  the bigger one and the quotation has a price per kg, else null. The pages say it and the user decides */
@@ -61,12 +64,13 @@
       if (said > 0) return said;
       // 1D26: "seal 10 x RM 12" of a paper for 10 containers follows the containers the job ships
       if (n(cargo.conts) > 0 && n(line.qty) > 1 && view && u !== 'TRIP' && u !== 'DAY' && u !== 'HOUR' && cargoOf(view).conts === n(line.qty)) return n(cargo.conts);
+      if (n(cargo.conts) > 0 && view && boxHaul(line) && view.mode === 'FCL' && cargoOf(view).conts === (n(line.qty) || 1)) return n(cargo.conts);
       return n(line.qty) > 0 ? n(line.qty) : 1; }
     if (u === 'CBM') return cbm != null ? cbm : 1;
     if (u === 'W/M') { const w = Math.max(cbm || 0, kg != null ? kg / 1000 : 0); return w > 0 ? Math.round(w * 1000) / 1000 : 1; }
     if (u === 'KG') return kg != null ? kg : 1;
     if (u === 'TON') return kg != null ? Math.round(kg / 10) / 100 : 1;
-    if (u === 'TRIP') return n(cargo.trips) || 1;
+    if (u === 'TRIP') return Math.max(n(cargo.trips) || 1, boxHaul(line) ? n(cargo.conts) || 1 : 1);
     if (u === 'CONT') return n(cargo.conts) || 1;
     if (u === '%') return null;
     // 1D24: for another quantity a crane of 2 days stays 2 days; "seal 10 x RM 12" of a paper for 10 containers follows the containers

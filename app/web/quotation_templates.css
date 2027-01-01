@@ -201,7 +201,7 @@ body.embedded:not(.worksheet-focus) .qx-modal.embedded-visible-modal .qx-modal-c
 html[data-theme="light"] .qs-step b{background:rgba(78,129,236,.12);color:#3064d6}
 .qs-step small{font-weight:500;color:var(--wb-muted);font-size:12px}
 .qs-wrap{counter-reset:qs}.qs-step b:empty::before{counter-increment:qs;content:counter(qs)}   /* 1D21: the steps shown are numbered 1, 2, 3 … (one was "2b") */
-.qs-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
+.qs-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));gap:8px}
 .qt-scn{display:grid;gap:3px;text-align:left;padding:10px 12px;border-radius:12px;border:1px solid var(--wb-border);background:var(--wb-raised);color:var(--wb-ink);cursor:pointer;min-height:68px}
 .qt-scn strong{font-size:13.5px}
 .qt-scn small{color:var(--wb-muted);font-size:11.5px;line-height:1.35}
@@ -585,6 +585,13 @@ html[data-theme="light"] .lqp-table small.lqp-gap{color:#8a5200}
 /* 1D34 · what the invoice check says of a price stays inside its own cell */
 .quote-grid [data-computed]:has(.bm-verify-badge){white-space:normal!important}
 .quote-grid [data-computed] .bm-verify-badge{max-width:100%;white-space:normal!important;text-align:center}
+/* 1D75: what the invoice check says stands under the amount: beside it, it ran over the price of the next supplier */
+#quoteEditor .quote-grid [data-computed] .bm-verify-badge{display:block!important;width:max-content;max-width:100%;margin:2px 0 0 auto!important;padding:1px 7px;font-size:10.5px!important}
+/* … and what adds to a worksheet is not offered where nothing can be added */
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f):not(#c8g) body #quoteEditor:is(.qx-final,.management-locked) #worksheetPanel #worksheetCommands{display:none!important}
+/* … and a unit is read whole: "CONTAINER", "SHIPMENT" were cut in the middle of a letter */
+html body #quoteEditor:not(#q1) #worksheetPanel .quote-grid input[data-key="uom"]{font-size:calc(12px * var(--sheet-zoom,1))!important;padding-left:5px!important;padding-right:2px!important;text-overflow:ellipsis}
+@media(min-width:1200px){html body #worksheetPanel:is([data-supplier-count="1"],[data-supplier-count="2"]) .quote-grid .worksheet-uom-col{width:calc(98px * var(--sheet-zoom,1))!important}}
 /* 1D34 · the supplier's invoice of an approved job, in the job list; the marks of a job stand side by side when there is room */
 @media (min-width:761px){#quoteLibrary .q-status-cell{flex-flow:row wrap!important}}
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f):not(#c8g) body #quoteLibrary .quotation-status.status-inv{background:transparent!important;border:1px solid var(--c-line3,#b9c4d8)!important;color:var(--c-ink2,#44536e)!important}
@@ -618,3 +625,7 @@ html[data-theme="dark"] .qx-links .qxl-r,html[data-theme="dark"] .qx-links foote
 #quoteEditor .bid-rate-wrap .qx-qsrc.moved,html[data-theme="light"] #quoteEditor .bid-rate-wrap .qx-qsrc.moved{border:1px solid #b45309;background:#fef3c7;color:#92400e;opacity:1}
 @media(max-width:900px){.qx-links .qxl-r.h{display:none}.qx-links .qxl-r{grid-template-columns:minmax(0,1fr)}.qx-links .qxl-r .do,.qx-links footer{justify-content:flex-start}.qx-links .qxl-r>span[data-l]::before{content:attr(data-l) ": "}}
 @media print{.qx-links{display:none!important}}
+/* 1D75: the name of a supplier over his prices: whole in a locked job (nothing to remove there), with … where it does not fit */
+#quoteEditor .grid-supplier-name input{text-overflow:ellipsis}
+#quoteEditor .grid-supplier-name:has(>.sup-x:disabled){grid-template-columns:auto minmax(0,1fr)!important}
+#quoteEditor .grid-supplier-name>.sup-x:disabled,#quoteEditor.qx-final #qxArrangeBtn:disabled,#quoteEditor.management-locked #qxArrangeBtn:disabled{display:none!important}

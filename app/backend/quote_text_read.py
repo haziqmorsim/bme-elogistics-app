@@ -2635,7 +2635,7 @@ def _prose_fee(text, mode='', bare=False, named=False):
 def _reckoned(cells):
     """1D29 · "THC 40HC | 575.00 | CTR | x 2 | 1,150.00" under no heading: a price, how many and the amount that agree say themselves what
     each figure is — {'rate', 'qty', 'unit', 'amount', 'currency'}, else None. Never for words that are no fee, never for one figure alone."""
-    if not 4 <= len(cells) <= 7 or not re.search(r'[A-Za-z]{3}|\b[BD]\s*/\s*[LO]\b', cells[0]) or TOTAL_RX.search(cells[0]) or SKIP_RX.search(cells[0]) or _CARGO_LINE.match(cells[0]):
+    if not 4 <= len(cells) <= 7 or not re.search(r'[A-Za-z]{3}|\b(?:[BD]\s*/\s*[LO]|[OA]\s*[/.]\s*F)\b', cells[0]) or TOTAL_RX.search(cells[0]) or SKIP_RX.search(cells[0]) or _CARGO_LINE.match(cells[0]):
         return None
     price, qty, unit, cur = [], None, '', ''
     for c in [y for x in cells[1:] for y in (lambda m: m.groups() if m and unit_in(m.group(1)) else (x,))(re.fullmatch(r'\s*((?:per\s+|/\s*)?[A-Za-z/]{2,12}?)\s*(x\s*\d{1,3})\s*', x, _F))]:
@@ -2661,7 +2661,14 @@ def _reckoned(cells):
             return None
         price.remove(n)
         qty = n
-    if len(price) != 2 or qty is None or not qty or not unit or unit == '%' or cur not in ('', 'MYR') or abs(price[0] * qty - price[1]) > .011:
+    if len(price) != 2 or qty is None or not qty or not unit or unit == '%':
+        return None
+    if cur not in ('', 'MYR'):                             # 1D75: "3 | USD 985.00 | 11,609.31": the price in USD, the amount in RM ("3 USD" was taken for the price)
+        fx, lo_hi = price[1] / (price[0] * qty) if price[0] > 0 else 0, {'USD': (3.2, 5.5), 'EUR': (3.8, 6.2), 'SGD': (2.6, 3.9), 'CNY': (.5, .8)}.get(cur)
+        if lo_hi and lo_hi[0] <= fx <= lo_hi[1]:
+            return {'rate': price[0], 'qty': qty, 'unit': unit, 'currency': cur, 'exRate': round(fx, 4)}
+        return {'rate': price[0], 'qty': qty, 'unit': unit, 'currency': cur} if abs(fx - 1) < 1e-6 else None
+    if abs(price[0] * qty - price[1]) > .011:
         return None
     return {'rate': price[0], 'qty': qty, 'unit': unit, 'amount': price[1], 'currency': cur}
 
@@ -3466,6 +3473,8 @@ def _reading(doc):
     quote_rows.tidy(fees, unit_in, box_unit)
     if mode == 'FCL' and shipped:
         quote_rows.per_box(fees, n_box or 1)
+    if mode == 'FCL' and n_box > 1:
+        quote_rows.haul_trips(fees, n_box, q, meta.get('sstPercent'))
     if not [f for f in fees if f['rate'] and not f['cond']] and (q.get('before') or q.get('total')):
         # one price for the whole job ("Total lump sum: RM 12,000.00") — kept as one fee, as quoted
         fees.append(_finish(_fee('Lump sum, as quoted', rate=q.get('before') or (q['total'] - (q.get('sst') or 0)), unit='LOT',
@@ -4129,7 +4138,8 @@ def _sst_lines(fees, meta, text):
     local = re.search(r'\b(?:sst|tax)[^.\n]{0,60}\blocal\s+charges\b|\blocal\s+charges\b[^.\n]{0,40}\bsst\b', text, _F)
     for f in fees:
         k = quote_kinds.kind({'type': f['description'], 'section': f['section'], 'uom': f['unit']})
-        f['sst'] = k != 'freight' and (not local or (f['currency'] or 'MYR') == 'MYR') and f['cond'] != 'incl' and (f['currency'] or 'MYR') in ('MYR', 'USD', 'SGD', 'EUR', 'CNY')     # 1D41: Malaysian SST is not on a fee in rupiah
+        here = k != 'freight' or re.search(r'\b(?:vgm|solas|verified\s+gross\s+mass|weigh(?:ing|bridge))\b', f['description'], _F)      # 1D75: the weighing of the container is done here, for all that it stands with the freight
+        f['sst'] = bool(here) and (not local or (f['currency'] or 'MYR') == 'MYR') and f['cond'] != 'incl' and (f['currency'] or 'MYR') in ('MYR', 'USD', 'SGD', 'EUR', 'CNY')     # 1D41: Malaysian SST is not on a fee in rupiah
 
 
 def _amounts(t):

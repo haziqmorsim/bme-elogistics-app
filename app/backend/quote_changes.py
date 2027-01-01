@@ -157,7 +157,8 @@ def _qty(line, cargo, own=False):
     if u == 'TON':
         return int(kg / 10 + .5) / 100 if kg else 1          # (1D33: half up, as the browser does)
     if u == 'TRIP':
-        return _num(cargo.get('trips')) or 1
+        import quote_rows      # 1D75: the haulage of several containers, per trip: a trip for each of them
+        return max(_num(cargo.get('trips')) or 1, (_num(cargo.get('conts')) or 1) if quote_rows.box_haul(line.get('type')) else 1)
     if u == 'CONT':
         return _num(cargo.get('conts')) or 1
     if u == '%':

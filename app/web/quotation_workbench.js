@@ -1241,7 +1241,7 @@ function refreshManagementStatus(){if(doc&&cantEdit()){const q=$('#qxPjq');if(q)
  const why=$('#finalSupplierWhy');if(why)why.textContent=locked&&!waiting?'':rec?(select.value===rec.id?`Chosen for you: ${rec.name} has the lowest total of the suppliers that priced every fee (RM ${MONEY(rec.gross)}). Pick another if the scope differs.`:`Lowest complete total: ${rec.name} · RM ${MONEY(rec.gross)}.`):'No supplier has priced every fee yet.';
  pickPaint(select,rec,stage,locked&&!waiting,mine,why);
  // 1C23: a locked quotation can still be compared with past prices (the History panel only reads)
- panel.querySelectorAll('input,textarea,select').forEach(el=>{el.disabled=shut&&!el.closest('#historyPricePanel,#jaPage')&&!(reopen&&el.id==='cooReturnReason')});   // 1C79: Analysis keeps its filters (it edits nothing on a locked job)
+ panel.querySelectorAll('input,textarea,select').forEach(el=>{el.disabled=shut&&!el.closest('#historyPricePanel,#jaPage')&&el.id!=='feeQuickSearch'&&!(reopen&&el.id==='cooReturnReason')});   // 1D75: a locked job is read: its fees can be searched   // 1C79: Analysis keeps its filters (it edits nothing on a locked job)
  panel.querySelectorAll('button').forEach(el=>{
   if(el.id==='quotationMoreActions'||el.id==='duplicateQuotation'||el.id==='backLibrary'||el.id==='worksheetExit'||el.id==='worksheetExpand'||el.id==='sheetMoveLeft'||el.id==='sheetMoveRight'||el.id==='sheetZoomOut'||el.id==='sheetZoomIn'||el.id==='exportJson'||el.id==='exportCsv'||el.id==='printQuotation'||el.id==='historyToggle'||el.id==='checkPriceHistory'||el.dataset.jump)return;
   // 1C67: reading, comparing and the next step stay open on a locked quotation — "Create work order" (the step after the
@@ -1312,8 +1312,10 @@ function askAgain(){
 // 1D31: one press, one step — a double click sent the job back (or on) twice, with two notices
 let WF_BUSY=false;
 async function workflowAction(action){if(WF_BUSY)return;WF_BUSY=true;try{return await workflowStep(action)}finally{WF_BUSY=false}}
+/* 1D75 · the question before something that counts: a box of the system with what it is about (bm_ask.js) */
+const askYes=o=>window.BMAsk?BMAsk.yes(o):Promise.resolve(confirm([o.title,o.warn,o.text].filter(Boolean).join('\n\n')));
 async function workflowStep(action){
- if(!doc)return;
+ if(!doc)return;const asked=doc.id,same=()=>!!doc&&doc.id===asked;   // … and the answer counts for the job it was asked about
  // 1C65: whoever sends it is the preparer, whoever approves it is the manager — when the names were not typed
  const nm=meName();
  if(nm&&action==='to_manager'&&!String(doc.meta.preparedBy||'').trim()){doc.meta.preparedBy=nm;syncProjectInputs(doc.meta);dirty=true}
@@ -1323,7 +1325,7 @@ async function workflowStep(action){
  if(action==='to_manager'&&jobDir(doc.meta)==='Local'){const id=$('#pickSupplier')?.value||'',s=doc.suppliers.find(x=>x.id===id);if(!s&&doc.suppliers.some(x=>String(x.name||'').trim()&&tot(x).priced>0)){$('#pickSupplierBox')?.scrollIntoView({block:'center'});$('#pickSupplier')?.focus({preventScroll:true});return toast('Choose the supplier first, then send it to the manager.')}
   if(s&&doc.meta.pickedSupplierId!==id){doc.meta.pickedSupplierId=id;dirty=true}}
  // 1C99: sent without one complete price the manager can only send it back — say so before it goes
- if(action==='to_manager'&&!doc.suppliers.some(s=>String(s.name||'').trim()&&tot(s).priced>0)&&!confirm('No named supplier has a complete price yet (rate, QTY and UOM), so the manager cannot approve this job. Send it anyway?'))return;
+ if(action==='to_manager'&&!doc.suppliers.some(s=>String(s.name||'').trim()&&tot(s).priced>0)&&(!(await askYes({title:'Send it without a complete price?',text:'No named supplier has a complete price yet (rate, QTY and UOM), so the manager cannot approve this job.',button:'Send it anyway',no:'Go back'}))||!same()))return;
  if(dirty&&action!=='coo_review'&&!(await save()))return;
  let credential='',supplier_id='',reason='';
  if(action==='to_preparing'){reason=String(document.getElementById('cooReturnReason')?.value||'').trim();if(reason.length<10)return askBack()}      // 1D72: the reason comes from the box (askBack), which says too what goes with an approval that is taken back
@@ -1335,7 +1337,8 @@ async function workflowStep(action){
   // 1D21: what the total leaves out is said before the approval — fees the chosen supplier has not priced, and a fumigation / insurance line without a rate
   const gone=tot(selected).missing,L=svcList(),bare=[...new Map(L.filter(x=>String(x.name||x.kind||'').trim()).map(x=>[svcKind(x),x])).values()].filter(x=>!L.some(y=>svcKind(y)===svcKind(x)&&svcAmount(y)!==null)).map(x=>String(x.name||x.kind).trim());
   const out=[...(gone?[`${gone} fee${gone===1?'':'s'} ${selected.name} has not priced`]:[]),...(bare.length?[`${bare.slice(0,4).join(', ')} (no rate yet)`]:[])];
-  if(!confirm(`APPROVE and LOCK ${doc.quotationNumber||''} with ${selected.name}? It cannot be edited after that, unless you send it back.${out.length?`\n\nNot in the total: ${out.join(' and ')}.`:''}`))return;
+  const g=qxGrand(selected);
+  if(!(await askYes({title:`Approve ${doc.quotationNumber||'this job'}?`,rows:[['Project',doc.meta.project],['Supplier',String(selected.name).trim()],[g.svc?'Comparison':'Total',`RM ${MONEY(g.gross)}${g.sst?' with SST':''}`],...(g.svc?[[svcWords(),`RM ${MONEY(g.svc)}`],['Total',`RM ${MONEY(g.grand)}`]]:[])],warn:out.length?`Not in the total: ${out.join(' and ')}.`:'',text:'The job is locked after this. To change it, send it back.',button:'Approve & lock'}))||!same())return;
   // V19A: no browser credential prompt; finalization remains an explicit confirm action.
  }
  try{
@@ -1660,7 +1663,7 @@ $('#quotationList').onclick=async e=>{const wc=e.target.closest('[data-wo-chip]'
   if(deletingQuotationIds.has(id))return;
   const number=item?.quotationNumber||'this job';
   const finalized=item?.status==='Finalized';
-  if(!confirm(`Permanently delete ${number}${finalized?' — it is approved and locked':''}?\n\nThis cannot be undone. Its job number may be used again for a new job; saved or printed copies may still exist.`))return;
+  if(!(await askYes({title:`Delete ${number} for good?`,warn:finalized?'It is approved and locked.':'',text:'This cannot be undone. Its job number may be used again for a new job; saved or printed copies may still exist.',button:'Delete for good',no:'Keep it',bad:true}))||deletingQuotationIds.has(id))return;
   deletingQuotationIds.add(id);
   const row=b.closest('tr');
   row.setAttribute('aria-busy','true');b.textContent='Deleting…';
@@ -1770,14 +1773,14 @@ $('#supplierTotals').addEventListener('change',e=>{
  }
  changed();renderTotals();
 });
-$('#showFxColumn').addEventListener('change',e=>{if(!doc)return; if(!e.target.checked){const foreign=flatRows().some(({r})=>Object.values(r.bids||{}).some(b=>b.fx&&Number(b.fx)!==1));if(foreign){if(!confirm('This job has exchange rates other than 1. Hide Ex Rate and reset all exchange rates to 1 MYR?')){e.target.checked=true;return;}for(const {r} of flatRows())for(const b of Object.values(r.bids||{}))b.fx='1';}}doc.meta.showFx=e.target.checked;renderSections();renderTotals();changed()});
+$('#showFxColumn').addEventListener('change',async e=>{if(!doc)return;const D0=doc; if(!e.target.checked){const foreign=flatRows().some(({r})=>Object.values(r.bids||{}).some(b=>b.fx&&Number(b.fx)!==1));if(foreign){if(!(await askYes({title:'Hide the exchange rate?',text:'This job has prices in another currency. Without the column every exchange rate becomes 1, so those prices would count as RM.',button:'Hide it',no:'Keep it',bad:true}))||doc!==D0){e.target.checked=true;return;}for(const {r} of flatRows())for(const b of Object.values(r.bids||{}))b.fx='1';}}doc.meta.showFx=e.target.checked;renderSections();renderTotals();changed()});
 $('#addSupplier').onclick=()=>{if(doc.suppliers.length>=MAX_SUPPLIERS)return toast(`Up to ${MAX_SUPPLIERS} suppliers per job`);doc.suppliers.push({id:uuid(),name:'',discount:'0',...newSst(jobDir(doc.meta)),equipmentPlan:[]});renderSupplierBar();renderSections();renderTotals();scheduleSupplierFit();changed()};
 $('#removeSupplier').onclick=()=>{const s=doc&&doc.suppliers[doc.suppliers.length-1];if(s)dropSupplier(s.id)};
 /** 1D21 · any supplier can be taken out (only the last one could). It asks when the supplier has a name or prices. A comparison
  *  keeps two columns: with only two, the column is emptied — its QTY and UOM stay for the next supplier */
-function dropSupplier(id){if(!doc||cantEdit())return;const i=doc.suppliers.findIndex(s=>s.id===id);if(i<0)return;const s=doc.suppliers[i],named=String(s.name||'').trim(),name=named||`Supplier ${i+1}`;
+async function dropSupplier(id){if(!doc||cantEdit())return;const D0=doc;const i=doc.suppliers.findIndex(s=>s.id===id);if(i<0)return;const s=doc.suppliers[i],named=String(s.name||'').trim(),name=named||`Supplier ${i+1}`;
  const n=flatRows().filter(({r})=>String(r.bids?.[id]?.rate??'').trim()).length;
- if((named||n)&&!confirm(`Remove ${name}${n?` and its ${n} price${n===1?'':'s'}`:''} from this job?`))return;
+ if((named||n)&&(!(await askYes({title:`Remove ${name}?`,text:n?`Its ${n} price${n===1?'':'s'} in this job ${n===1?'goes':'go'}, too.`:'It has no price in this job.',button:'Remove',no:'Keep it',bad:true}))||doc!==D0||doc.suppliers[i]!==s))return;
  const two=doc.suppliers.length<=2;
  if(two){const nu={id:uuid(),name:'',discount:'0',...newSst(jobDir(doc.meta)),equipmentPlan:[]};doc.suppliers[i]=nu;for(const {r} of flatRows()){const b=r.bids?.[id];if(b){r.bids[nu.id]={rate:'',qty:b.qty??'',uom:b.uom||'',fx:'1'};delete r.bids[id]}}}
  else{doc.suppliers.splice(i,1);for(const {r} of flatRows())if(r.bids)delete r.bids[id]}
@@ -1918,14 +1921,14 @@ function moveFeeWithinSection(rowId,step){
  if(reorderMode)moved?.focus({preventScroll:true});
  return true;
 }
-function handleSectionClick(e){if(reorderMode)return;const b=e.target.closest('button');if(!b)return;
+async function handleSectionClick(e){if(reorderMode)return;const b=e.target.closest('button');if(!b)return;
 const secId=b.dataset.addFee||b.dataset.editSection||b.dataset.deleteSection;
  if(b.dataset.addFee)return openFeePicker(secId);
  if(b.dataset.editSection){renameSection(secId);return;}
- if(b.dataset.deleteSection){const s=doc.sections.find(x=>x.id===secId);if(confirm(`Delete section “${s.name}” and ${s.rows.length} fee lines?`)){doc.sections=doc.sections.filter(x=>x.id!==secId);renderSections();renderTotals();changed()}return;}
+ if(b.dataset.deleteSection){const s=doc.sections.find(x=>x.id===secId),D0=doc;if(!s.rows.length||await askYes({title:`Delete the section “${s.name}”?`,text:`Its ${s.rows.length} fee${s.rows.length===1?'':'s'} and their prices go, too.`,button:'Delete',no:'Keep it',bad:true})&&doc===D0){doc.sections=doc.sections.filter(x=>x.id!==secId);renderSections();renderTotals();changed()}return;}
  if(b.dataset.detail)return openFeeDetails(b.dataset.detail);
  if(b.dataset.removeSupplier)return dropSupplier(b.dataset.removeSupplier);
- if(b.dataset.removeFee){const f=findFee(b.dataset.removeFee);if(f&&confirm('Delete this fee row and all supplier prices?')){f.sec.rows=f.sec.rows.filter(r=>r.id!==f.row.id);renderSections();renderTotals();changed()}}}
+ if(b.dataset.removeFee){const f=findFee(b.dataset.removeFee);const D0=doc,nm=f?String(f.row.name||'').split('\n')[0].trim():'',has=f&&Object.values(f.row.bids||{}).some(b=>String(b?.rate??'').trim());if(f&&(!has&&!nm||await askYes({title:`Delete ${nm?`“${nm}”`:'this fee'}?`,text:has?'The prices of every supplier for it go, too.':'No supplier has a price for it.',button:'Delete',no:'Keep it',bad:true})&&doc===D0)){f.sec.rows=f.sec.rows.filter(r=>r.id!==f.row.id);renderSections();renderTotals();changed()}}}
 for(const [button,step] of [['#sheetMoveLeft',-1],['#sheetMoveRight',1]])$(button).addEventListener('click',()=>{
  if(window.QXPhoneOne&&window.QXPhoneOne.on())return window.QXPhoneOne.step(step);   // 1C87: on a phone, one supplier at a time
  const scroller=$('#sectionList .sheet-scroller');if(!scroller)return;
@@ -4331,11 +4334,11 @@ function svcInput(e){const t=e.target; if(t.dataset.svcI===undefined||!doc||cant
   const k=a&&a.dataset&&a.dataset.svcI!==undefined?{i:a.dataset.svcI,f:a.dataset.svcF,s:a.selectionStart,e:a.selectionEnd}:null;qxServicesRender();
   if(k){const n=$(`[data-svc-i="${k.i}"][data-svc-f="${k.f}"]`);if(n){n.focus();try{n.setSelectionRange(k.s,k.e)}catch(_){}}}},0)}
 let svcDrawn='';const svcSig=()=>svcList().map(y=>svcCounted(y)?1:0).join('');
-function svcClick(e){const b=e.target.closest('button');if(!b||!doc||cantEdit())return;
+async function svcClick(e){const b=e.target.closest('button');if(!b||!doc||cantEdit())return;
  if(b.dataset.svcUse!==undefined)return svcUse(+b.dataset.svcUse);
  if(b.dataset.svcAdd){const L=svcList();if(L.length>=QX_SVC_MAX)return toast(`Up to ${QX_SVC_MAX} services`);L.push({id:uuid(),kind:b.dataset.svcAdd,name:b.dataset.svcAdd==='Other service'?'':b.dataset.svcAdd,supplier:'',rate:'',qty:'1',uom:b.dataset.svcAdd==='Insurance'?'SET':'LOT',note:''});
   qxServicesRender();updateGrandTotals();renderTotals();changed();setTimeout(()=>$(`#qxSvcPanel [data-svc-i="${L.length-1}"][data-svc-f="${b.dataset.svcAdd==='Other service'?'name':'supplier'}"]`)?.focus(),30);return}
- if(b.dataset.svcDel!==undefined){const L=svcList();const x=L[+b.dataset.svcDel];if(!x)return;if(String(x.rate||'').trim()&&!confirm(`Remove ${x.name||x.kind} (${x.supplier||'no supplier'}, RM ${x.rate})?`))return;L.splice(+b.dataset.svcDel,1);if(!L.length)delete doc.services;
+ if(b.dataset.svcDel!==undefined){const L=svcList();const x=L[+b.dataset.svcDel];if(!x)return;if(String(x.rate||'').trim()&&!(await askYes({title:`Remove ${x.name||x.kind}?`,rows:[['Supplier',x.supplier||'not chosen'],['Rate',`RM ${x.rate}`]],button:'Remove',no:'Keep it',bad:true})))return;const at=svcList().indexOf(x);if(at<0)return;L.splice(at,1);if(!L.length)delete doc.services;
   qxServicesRender();updateGrandTotals();renderTotals();changed();return}
  if(b.dataset.svcMove!==undefined)return svcMoveOut()}
 /** the fumigation / insurance fees of the comparison → services: the supplier that priced it (the lowest when several
@@ -5365,9 +5368,9 @@ function qaApply(){
  if(!QA.contentOk){
   const nm=($('#qaNewName')?.value||'').trim()||(doc.suppliers.find(s=>s.id===qaTargetSid())||{}).name||QA.supplierHint||'';
   const use=QA.plan.map((p,i)=>p.use&&p.action!=='skip'?{description:QA.lines[i].description,rate:p.rate}:null).filter(Boolean);
-  qaContentCheck(use,nm).then(res=>{
+  qaContentCheck(use,nm).then(async res=>{
    if(qaShowDup({block:res.block,warn:[]}))return;
-   if(res.warn&&res.warn.length&&!QA.dupWarnOk){const u=res.warn[0];if(!confirm(`This looks like a quotation already used: ${u.match} are already in ${u.quotationNumber}${u.project?' · '+u.project:''} (${u.supplier}).\n\nApply it anyway?`))return;QA.dupWarnOk=true}
+   if(res.warn&&res.warn.length&&!QA.dupWarnOk){const u=res.warn[0];if(!(await askYes({title:'Use this quotation again?',text:`It looks like one that is used already: ${u.match} are in ${u.quotationNumber}${u.project?' · '+u.project:''} (${u.supplier}).`,button:'Use it anyway',no:'Go back'})))return;QA.dupWarnOk=true}
    QA.contentOk=true;qaApply()});
   return}
  if(!QA.source&&!QA.sourceOk){const ref=qaQuoteRef($('#qaText')?.value||'');const n=ref.toUpperCase().replace(/[^A-Z0-9]/g,'');if(n.length>=6&&/[A-Z]/.test(n)&&/\d/.test(n))QA.source={sha:'',ref,name:'pasted text'}}

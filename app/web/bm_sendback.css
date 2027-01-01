@@ -50,6 +50,16 @@ html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb-h span{font
 html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb-n>*+.bsb-h{margin-top:14px}
 html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .vx-returned{margin-top:16px;padding:15px 18px;border:1px solid color-mix(in srgb,var(--c-warn) 34%,transparent);border-radius:12px;background:var(--c-warnSoft)}
 html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .vx-returned.again{border-color:var(--c-cobaltLine);background:var(--c-cobaltSoft)}
+/* 1D75 · the question before something that counts (bm_ask.js): what it is about as names and values, and one button that says what happens */
+html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body dialog.bsb.ask{width:min(480px,calc(100vw - 28px))}
+html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb .bsb-d{margin:0;padding:0;border:1px solid var(--c-line,#dfe3ea);border-radius:12px;background:var(--c-plate2,#f7f8fa)}
+html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb .bsb-d div{display:grid;grid-template-columns:minmax(96px,34%) minmax(0,1fr);gap:12px;padding:9px 15px;margin:0;border:0}
+html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb .bsb-d div+div{border-top:1px solid var(--c-line,#dfe3ea)}
+html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb .bsb-d dt{margin:0;font-size:13.5px;line-height:1.45;font-weight:500;color:var(--c-ink3,#5a6478)}
+html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb .bsb-d dd{margin:0;font-size:14.5px;line-height:1.4;font-weight:650;color:var(--c-ink,#0f1a33);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb.ask .bsb-b{gap:12px}
+html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb .bsb-btn.bsb-go.bad{border-color:var(--c-bad,#b4322a)!important;background:var(--c-bad,#b4322a)!important;color:var(--c-plate,#fff)!important}
+html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb .bsb-btn.bsb-go.bad:hover{filter:brightness(.92)}
 @media(max-width:620px){
  html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb header{padding:16px 16px 4px}
  html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb .bsb-b{padding:8px 16px 14px;gap:15px}

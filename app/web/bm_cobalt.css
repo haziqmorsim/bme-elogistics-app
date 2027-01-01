@@ -149,7 +149,9 @@ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body :is(input:not([type=
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body :is(input,textarea)::placeholder{color:var(--c-ink4)!important;opacity:1}
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body :is(input[type=checkbox],input[type=radio]){accent-color:var(--c-cobaltFill)}
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body input[type=range]{accent-color:var(--c-cobaltFill)}
-html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body :is(input,select,textarea):disabled{background-color:var(--c-plate2)!important;color:var(--c-ink4)!important}
+/* 1D75: one id more than the rule for every field above, which took this one's colours away: a locked field looked like one to type in */
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body :is(input:not([type=checkbox]):not([type=radio]),select,textarea):disabled{background-color:var(--c-plate3)!important;color:var(--c-ink2)!important;-webkit-text-fill-color:currentColor;opacity:1!important;cursor:default}
+@media print{html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body :is(input,select,textarea):disabled{background-color:transparent!important;color:#14203a!important}}
 
 /* ── tables ──────────────────────────────────────────────────────────────────── */
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body table th{color:var(--c-ink3);font-weight:600;font-size:12.5px}
@@ -822,3 +824,5 @@ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body #landDashb
 html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body button.more[data-more]{color:#a9c4fa!important}
 /* 1D68: on the dark screen these buttons are light blue with dark words, so the key drawn in them is dark too */
 html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f):not(#c8g) body :is(.bm-explain-next,.bm-explain-save) kbd{background:rgba(9,20,45,.14)!important;color:#0b1730!important;border-color:rgba(9,20,45,.35)!important}
+/* 1D75: a button that asks to be pressed a second time stands out (the colours above took its own away: it looked switched off) */
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f):not(#c8g):not(#c8h) body.bm-v130 button.vx-btn:is(.vx-btn-warn,.vx-btn-danger):not(:disabled){background:#8f5a00!important;border-color:#7a4c00!important;color:#fff!important}
