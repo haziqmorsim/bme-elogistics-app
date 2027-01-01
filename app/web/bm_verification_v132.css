@@ -521,9 +521,9 @@ html[data-theme="light"] .vx-card,html[data-theme="light"] .vx-kpi,html[data-the
 .vx-post-svc em{font-style:normal;font-size:11px;color:var(--vx-ink-3)}.vx-post-svc em.chk{color:var(--vx-warn,#f5b84b);font-weight:650}
 .vx-post-billing{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .vx-post-amount{font-size:12.5px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;color:#d8e6ff}
-.vx-post-edit{display:flex;gap:7px;justify-content:flex-end;color:#b5c9ef;font-size:11px;font-weight:700}
-.vx-post-edit>span:last-child{font-size:17px;transition:transform .15s}
-.vx-post-fee[open] .vx-post-edit>span:last-child{transform:rotate(180deg)}
+.vx-post-edit{display:flex;gap:10px;align-items:center;justify-content:flex-end;color:#b5c9ef;font-size:12px;font-weight:700}
+.vx-post-edit>span:last-child{flex:none;width:7px;height:7px;margin-top:-4px;overflow:hidden;font-size:0;font-size-adjust:none;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .15s}
+.vx-post-fee[open] .vx-post-edit>span:last-child{margin-top:4px;transform:rotate(225deg)}
 .vx-post-fields{padding:16px;border-top:1px solid var(--vx-line);background:rgba(36,49,72,.3)}
 .vx-post-core>[hidden]{display:none!important}   /* 1D28: the road km only on a lorry fee */
 .vx-post-core{display:grid;grid-template-columns:minmax(190px,1.5fr) 1fr 1fr minmax(100px,.55fr);gap:12px}
@@ -766,6 +766,18 @@ body.bm-v130 .vx-hero-line p{margin:2px 0 0}
 .vx-ready b{display:block;font-size:14px;overflow-wrap:anywhere}
 .vx-ready small{display:block;margin-top:2px;font-size:12.5px;color:var(--vx-ink-3)}
 .vx-ready .flow-primary{padding:11px 20px}
+/* 1D77: several invoices at once: the files that wait, and the line that offers the next one */
+.vx-nextbar{margin:0 0 16px;background:var(--bm-surface)}
+.vx-nextbar[hidden],.vx-wait[hidden]{display:none}
+.vx-nextbar .ghost{padding:10px 16px}
+.vx-wait{display:grid;gap:8px;padding:12px 14px;border:1px solid var(--vx-line);border-radius:12px}
+.vx-wait>b{font-size:13px}
+.vx-wait ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.vx-wait li{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:12.5px;color:var(--vx-ink-3)}
+.vx-wait li span{min-width:0;overflow-wrap:anywhere}
+.vx-wait li button{flex:none;font-size:12.5px}
+.vx-nth{margin-left:8px;font-size:13px;font-weight:500;color:var(--vx-ink-3)}
+@media(max-width:560px){.vx-nextbar button{flex:1 1 100%}.vx-nextbar .flow-primary{order:1}.vx-nextbar .ghost{order:2}details.vx-ship>summary .vx-ship-title{flex:1 1 0;min-width:0}}
 .vx-read{gap:12px}
 .vx-read .vx-read-job{margin:4px 0 0;font-size:13.5px;line-height:1.5}
 .vx-read .vx-read-job small{margin-left:8px;font-size:12.5px;color:var(--vx-ink-3)}

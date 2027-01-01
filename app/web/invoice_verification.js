@@ -22,7 +22,7 @@ function wizard(step){
  if(heading)heading.textContent=step==='compare'?'Invoice review':'Scan a supplier invoice';
  const aside=document.querySelector('.layout>aside');
  if(aside)aside.classList.toggle('bm-hide',step!=='details'||!!state.wide);
- vxPaperShow();
+ vxPaperShow();vxWaitShow();
  const main=document.querySelector('.layout>main');
  if(main){main.classList.toggle('bm-stage-compare',step==='compare');main.classList.remove('bm-stage-coo','bm-stage-manager');}
  const label=E('vxReviewLabel');
@@ -113,10 +113,10 @@ function showSelectedPdf(){
  vxFreshPick();state.many=null;
  // the pages chosen for one PDF say nothing about the next one: page 2 of the first was the only page read of the second
  if(E('pageMode').value!=='all'){E('pageMode').value='all';E('pageRange').value='';E('pageMode').dispatchEvent(new Event('change',{bubbles:true}));}
- resetScanPreview();
+ resetScanPreview();state.file=E('pdf').files[0]||null;state.tried=false;
  wizard('details');
  E('message').classList.remove('vx-toast-on');
- const file=E('pdf').files[0];
+ const file=state.file;
  const label=document.querySelector('.vx-drop-name');
  if(label)label.textContent=file?file.name+' · '+(file.size<1048576?Math.max(1,Math.round(file.size/1024))+' KB':(file.size/1048576).toFixed(1)+' MB'):'';
  E('overall').textContent=file?'PDF selected · Ready to scan':'No invoice selected';
@@ -126,17 +126,56 @@ function showSelectedPdf(){
  if(vxPaperShow())E('review').scrollIntoView({block:'nearest'});
 }
 E('clearScan').onclick=()=>{E('pdf').value='';showSelectedPdf();msg('Current scan cleared.');};
-E('pdf').addEventListener('change',showSelectedPdf);
+/* 1D77 · several invoices at once, like the quotations: the first one is checked, the others wait here. Each time one is saved (or left out) the next one
+   comes with one click, its job found on its own paper. The files are only remembered while this page is open */
+const vxFileOk=f=>/\.(pdf|png|jpe?g|webp|bmp|tiff?)$/i.test(f&&f.name||''),vxSameFile=(a,b)=>!!a&&!!b&&a.name===b.name&&a.size===b.size&&a.lastModified===b.lastModified;
+Object.assign(state,{file:null,waiting:[],nth:1,total:1,done:''});
+function vxSetFile(f){const dt=new DataTransfer();if(f)dt.items.add(f);E('pdf').files=dt.files;}
+function vxTake(files){
+ const all=[...files||[]],good=all.filter(vxFileOk),odd=all.length-good.length,cur=state.file&&!state.record?state.file:null;
+ if(!all.length){showSelectedPdf();return}
+ if(!good.length){vxSetFile(cur);msg('Choose the invoice as a PDF, or a photo of it (PNG, JPEG).',true);return}
+ const left=odd?` ${odd} other file(s) left out: an invoice is a PDF or a photo.`:'';
+ if(cur&&state.waiting.length){   // one is open and others wait: the new ones come after them
+  const more=good.filter(f=>!vxSameFile(f,cur)&&!state.waiting.some(w=>vxSameFile(w,f)));
+  state.waiting.push(...more);state.total+=more.length;vxSetFile(cur);vxWaitShow();
+  msg((more.length?`${more.length} more invoice(s) after the others.`:'These invoices are in the list already.')+left);return}
+ state.waiting=[...good.slice(1),...state.waiting.filter(w=>!good.some(f=>vxSameFile(w,f)))];state.nth=1;state.total=1+state.waiting.length;
+ vxSetFile(good[0]);showSelectedPdf();if(left)msg(left.trim());
+}
+function vxNextFile(){
+ const f=state.waiting.shift();if(!f){vxWaitShow();return}
+ state.nth++;vxSetFile(f);showSelectedPdf();E('scan').click();
+}
+const vxManyLeft=()=>state.many&&state.many.done.size?state.many.x.invoices.length-state.many.done.size:0;
+/** the list under the file, and the line that offers the next one: the rest of this PDF, the files that wait, or — when this one is finished for the person — the next invoice of the own queue */
+function vxWaitShow(){
+ const n=state.waiting.length,idle=!state.file||!!state.record,here=vxManyLeft(),mine=n||here||!state.record||state.done!==state.record.id||state.step!=='compare'?[]:(state.overview?.queue||[]).filter(x=>x.id!==state.record.id),hero=document.querySelector('header.vx-top'),label=E('pdf').closest('label');
+ let list=document.querySelector('.vx-wait'),bar=E('vxNextBar');
+ if(!list&&label){list=document.createElement('div');list.className='vx-wait';label.after(list)}
+ if(!bar&&hero){bar=document.createElement('div');bar.id='vxNextBar';bar.className='vx-ready vx-nextbar';bar.setAttribute('role','status');hero.after(bar)}
+ if(list){list.hidden=!n;list.innerHTML=n?`<b>${n} ${idle?'waiting':`more after this one`}</b><ul>${state.waiting.map((f,i)=>`<li><span>${esc(f.name)}</span><button type="button" class="vx-linkbtn" data-vx-drop="${i}" aria-label="Leave out ${esc(f.name)}">Leave out</button></li>`).join('')}</ul>${idle||state.tried?`<button type="button" class="ghost" data-vx-next>${idle?'Scan the next one':'Skip to the next file'}</button>`:''}`:''}
+ if(bar){const on=mine.length||(n||here)&&idle&&!(here&&state.step==='details');bar.hidden=!on;
+  bar.innerHTML=!on?'':here?`<div><b>This PDF has ${here} more invoice${here===1?'':'s'}</b><small>They are checked one at a time.${n?` ${n} more file${n===1?' waits':'s wait'} after that.`:''}</small></div><button type="button" class="flow-primary" data-vx-on>Go on</button>`
+   :mine.length?`<div><b>${mine.length} more invoice${mine.length===1?' is':'s are'} waiting for you</b><small>Next: ${esc([mine[0].quotationNumber,mine[0].invoiceRef,mine[0].supplier].filter(Boolean).join(' \u00b7 '))}</small></div><button type="button" class="flow-primary" data-vx-mine="${esc(mine[0].id)}">Open it</button>`
+   :`<div><b>${n} more invoice${n===1?' is':'s are'} waiting</b><small>Next: ${esc(state.waiting[0].name)}</small></div><button type="button" class="ghost" data-vx-drop="all">Leave ${n===1?'it':'them'} out</button><button type="button" class="flow-primary" data-vx-next>Scan the next one</button>`}
+}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-vx-next],[data-vx-drop],[data-vx-on],[data-vx-mine]');if(!b)return;
+ if('vxNext' in b.dataset){vxNextFile();return}
+ if('vxOn' in b.dataset){wizard('details');return}
+ if('vxMine' in b.dataset){b.disabled=true;openReview(b.dataset.vxMine).finally(()=>{b.disabled=false});return}
+ const all=b.dataset.vxDrop==='all',gone=all?state.waiting.splice(0):state.waiting.splice(Number(b.dataset.vxDrop),1);state.total-=gone.length;vxWaitShow();
+ msg(gone.length===1?`${gone[0].name} is left out.`:`${gone.length} invoice(s) left out.`)});
+E('pdf').addEventListener('change',()=>vxTake(E('pdf').files));
 (function vxDropZone(){
  const input=E('pdf');const label=input?.closest('label');if(!input||!label||label.classList.contains('vx-drop'))return;
  label.classList.add('vx-drop');
- label.insertAdjacentHTML('beforeend','<span class="vx-drop-art" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></span><span class="vx-drop-title">Drop the invoice here</span><span class="vx-drop-sub">A PDF or a photo of it, or click to choose. The scan starts when you press Scan invoice PDF</span><span class="vx-drop-name"></span>');
+ label.insertAdjacentHTML('beforeend','<span class="vx-drop-art" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 16V4m0 0-4.5 4.5M12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></span><span class="vx-drop-title">Drop the invoice here</span><span class="vx-drop-sub">PDFs or photos, one or several, or click to choose. The scan starts when you press Scan invoice PDF</span><span class="vx-drop-name"></span>');
  const area=document.querySelector('.layout')||label;
  const on=e=>{if(state.step==='details'&&[...(e.dataTransfer?.types||[])].includes('Files')){e.preventDefault();label.classList.add('over');}};
  const off=()=>label.classList.remove('over');
  area.addEventListener('dragover',on);area.addEventListener('dragenter',on);area.addEventListener('dragleave',e=>{if(!area.contains(e.relatedTarget))off();});
- area.addEventListener('drop',e=>{const all=[...(e.dataTransfer?.files||[])],f=all.find(x=>/\.(pdf|png|jpe?g|webp|bmp|tiff?)$/i.test(x.name));off();if(!all.length||state.step!=='details')return;e.preventDefault();
-  if(!f){msg('Drop the invoice as a PDF, or a photo of it (PNG, JPEG).',true);return}if(all.length>1)msg(`One file at a time: ${f.name} is taken. Drop the others after it.`);const dt=new DataTransfer();dt.items.add(f);input.files=dt.files;input.dispatchEvent(new Event('change',{bubbles:true}));});
+ area.addEventListener('drop',e=>{const all=e.dataTransfer?.files;off();if(!all?.length||state.step!=='details')return;e.preventDefault();vxTake(all)});
 })();
 function selectedPages(){
  if(E('pageMode').value!=='selected')return '';
@@ -171,7 +210,7 @@ E('scan').onclick=()=>busy(E('scan'),async()=>{
    E('review').innerHTML=`<div class="notes">The scan did not finish: ${esc(error.message)}. Check the PDF and try again.</div>`;
   }
   throw error;
- }finally{stopProgress();scanRequest=null;}
+ }finally{stopProgress();if(scanRequest&&scanRequest.signal===signal)scanRequest=null;if(!signal.aborted){state.tried=true;vxWaitShow();}}
 });
 // V136A: scan first, then AI chooses the quotation and supplier column (the reviewer can change it).
 const vxDateFields=[
@@ -254,7 +293,7 @@ async function vxManyOpen(i){
  state.scanToken=m.x.pdfScanToken;state.sourceFile=m.x.sourceFile||state.sourceFile;
  E('supplierReason').value='';E('currencyVerified').checked=false;
  E('pageMode').value='selected';E('pageMode').dispatchEvent(new Event('change',{bubbles:true}));E('pageRange').value=(inv.pages||[]).join(',');
- m.now=i;state.ocr={...m.x,invoices:[inv],pageCount:(inv.pages||[]).length,pagesScanned:inv.pages||[]};
+ m.now=i;vxWaitShow();state.ocr={...m.x,invoices:[inv],pageCount:(inv.pages||[]).length,pagesScanned:inv.pages||[]};
  E('review').innerHTML='<div class="notes" role="status">Looking for its job…</div>';
  if(!state.quote||!E('supplier').value)await vxAutoPick(state.ocr,new AbortController().signal);else await vxCheckDuplicates(inv);
  await vxRenderScan(state.ocr);
@@ -358,7 +397,7 @@ const preview=`<details class="bm-scan-fee-disclosure vx-read-fees${(x.pageCount
 const jobSay=hasQuote?`<p class="vx-read-job">For job <b>${esc(state.quote.quotationNumber||'')}${state.quote.meta?.projectNo||state.quote.meta?.project?' \u00b7 '+esc(state.quote.meta.projectNo||state.quote.meta.project):''}</b>, <b>${esc(quotationSupplier)}</b>${state.pickWhy?`<small>${esc(state.pickWhy)}</small>`:''} <button type="button" class="vx-linkbtn" data-vx-job>Change</button></p>`:'';
 const flow=`<div class="scan-flow vx-read" id="scanFlow" role="region" aria-label="What was read on the invoice">
  ${state.many&&state.many.now>=0?`<p class="vx-many-at">Invoice ${state.many.now+1} of ${state.many.x.invoices.length} in this PDF <button type="button" class="vx-linkbtn" data-many-back="1">all invoices</button></p>`:''}
- <div><h3>${hasQuote?'What was read':'Which job is this invoice for?'}</h3>${jobSay}${trips?'<p>Multi-trip invoice. Review the service date, route, DO and lorry for each fee.</p>':''}</div>
+ <div><h3>${hasQuote?'What was read':'Which job is this invoice for?'}${state.total>1?` <small class="vx-nth">${state.nth} of ${state.total}</small>`:''}</h3>${jobSay}${trips?'<p>Multi-trip invoice. Review the service date, route, DO and lorry for each fee.</p>':''}</div>
  ${hasQuote?'':vxQuotePicker()}
  ${scanNotesHtml(inv)}
  <div class="scan-verify"><label>Invoice number<input id="flowInvoiceRef" value="${esc(E('invoiceRef').value)}" maxlength="100"></label><label>How many fees are on it<input id="flowFeeCount" type="number" min="1" max="100" value="${candidates.length}"></label></div>
@@ -367,7 +406,7 @@ const flow=`<div class="scan-flow vx-read" id="scanFlow" role="region" aria-labe
  ${vxDupHtml()}${hasQuote?vxProjectHtml(inv):''}
  <div class="scan-verify"><label class="checkline wide"><input id="flowReviewed" type="checkbox"> I checked the invoice number, the amounts and the currency against the PDF</label>
  ${pageChoice?'<label class="checkline wide"><input id="flowCompleteInvoice" type="checkbox"> These selected pages contain the complete invoice and totals</label>':''}</div>
- ${hasQuote?'<div class="vx-read-go"><button type="button" id="flowCreate" class="flow-primary">Continue to AI Comparison →</button><button type="button" class="ghost" data-vx-again>Scan another</button></div>':''}
+ ${hasQuote?'<div class="vx-read-go"><button type="button" id="flowCreate" class="flow-primary">Continue to AI Comparison →</button>'+(state.waiting.length?'<button type="button" class="ghost" data-vx-next>Skip this one</button>':'<button type="button" class="ghost" data-vx-again>Scan another</button>')+'</div>':''}
  <p class="advice" id="flowValidation" role="status">${hasQuote?'This saves a review draft.':'Choose the job and its supplier on the left to start the comparison.'}</p>
  </div>`;
 vxWide(hasQuote);E('review').innerHTML=flow+(hasQuote?supplierNotice+anchors:'');vxPaperShow(Number(inv.pages?.[0]||x.pagesScanned?.[0])||1);
@@ -1641,6 +1680,8 @@ async function loadOverview(){
  try{const soon=state.overviewSoon;state.overviewSoon=null;state.overview=await (soon||api('/api/invoice-verification/overview'));renderOverview();updateQueueBadge();}
  catch(e){box.innerHTML=`<div class="vx-empty"><b>Overview unavailable</b><span>${esc(e.message)}</span></div>`;}
 }
+/** who waits for whom has changed: the number on the tab and in the menu, and the line that offers the next one */
+function vxQueueSoon(){api('/api/invoice-verification/overview').then(o=>{state.overview=o;updateQueueBadge();vxWaitShow();}).catch(()=>{});}
 function updateQueueBadge(){
  const n=state.overview?.totals?.awaitingMe||0,badge=E('vxQueueBadge');
  if(badge){badge.hidden=!n;badge.textContent=String(n);}
@@ -1925,9 +1966,9 @@ async function vxWorkflowAction(act,button,said){
  if(act==='coo_finalize'){const rec=state.record;if(!(await askYes(approveAsk(rec)))||state.record!==rec)return;}
  return busy(button,async()=>{
   const d=await api(`/api/invoice-verification/${state.record.id}/workflow`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:act,reason})});
-  state.record=d.record;state.wf={};state.postCodes=null;state.journeyDraft=null;render();loadRecords().catch(()=>{});state.overview=null;
+  state.record=d.record;state.wf={};state.postCodes=null;state.journeyDraft=null;state.done=act==='coo_finalize'&&!d.record.inJourney?'':d.record.id;render();loadRecords().catch(()=>{});state.overview=null;
   msg({user_complete:'Sent to the Manager for approval.',manager_submit:'Moved to approval.',return_user:'Sent back. What has to change stands at the top of the invoice.',return_manager:'Sent back. What has to change stands at the top of the invoice.',coo_finalize:state.record?.inJourney?'Invoice approved.':'Invoice approved. Its fees can go into Journey now: check them below.',coo_review:'Marked as reviewed — everyone on it can see your review.'}[act]+' '+((window.BMNotifySent&&BMNotifySent.text(d.notified))||''));window.BMNotifySent&&BMNotifySent(d.notified);
-  api('/api/invoice-verification/overview').then(o=>{state.overview=o;updateQueueBadge();}).catch(()=>{});
+  vxQueueSoon();
  });
 }
 /* 1D75 · the check on paper (invoice_sheet.js) and the list in Excel (the button of the top bar: bm_export_switch.js) */
@@ -2001,7 +2042,7 @@ E('review').addEventListener('submit',async e=>{
    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({acknowledge:true,lines})
   });
   if(state.record?.id===rec.id){state.record=data.record;state.postCodes=null;state.journeyDraft=null;render();}
-  state.overview=null;loadRecords().catch(()=>{});
+  state.done=rec.id;state.overview=null;loadRecords().catch(()=>{});vxQueueSoon();
   if(window.parent!==window)window.parent.postMessage({type:'BM_LEDGER_CHANGED'},location.origin);   // 1D21: Journey behind this page shows them too
   msg(plu(`${data.record.journeyPosting.feeIds.length} fee(s) added to Journey.`));
  }catch(err){
