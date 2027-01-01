@@ -1346,7 +1346,7 @@ async function workflowStep(action){
    method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({action,credential,supplier_id,reason})});
   doc=result.quotation;doc._dbRevision=result.updatedAt;dirty=false;if(action==='to_preparing'&&document.getElementById('cooReturnReason'))document.getElementById('cooReturnReason').value='';
-  refreshManagementStatus();refreshWorkflow();status('Job '+result.status,true);toast(action==='to_preparing'?`Sent back${backTo()?' to '+backTo():''}.`:action==='to_manager'?'Sent to the manager.':'Workflow: '+result.status);
+  refreshManagementStatus();refreshWorkflow();status('Job '+result.status,true);toast(action==='to_preparing'?`Sent back${backTo()?' to '+backTo():''}.`:action==='to_manager'?'Sent to the manager.':action==='finalize'?'Approved and locked.':'Workflow: '+result.status);
   if(action==='to_preparing')try{$('#qxHold').scrollIntoView({block:'center',behavior:'smooth'})}catch(_){}
   try{BUDGET&&BUDGET.open(doc)}catch(_){}   // 1D13: approved — the quote is taken off the budget (sent back: it is free again)
   // V1C·16: the server tells the manager / COO itself (Approvals bell, and e-mail when it is set up)

@@ -575,7 +575,8 @@ html[data-theme="light"] .vx-card,html[data-theme="light"] .vx-kpi,html[data-the
 
 /* ── V136A: scan-first flow — drop zone, live progress, AI quotation pick ── */
 label.vx-drop{position:relative;display:grid!important;justify-items:center;gap:4px;padding:22px 14px 16px!important;border:1.5px dashed rgba(193,214,251,.45)!important;border-radius:16px!important;
-  background:radial-gradient(260px 120px at 50% 0%,rgba(160,190,248,.12),transparent 70%),rgba(32,45,67,.5)!important;cursor:pointer;text-align:center;transition:border-color .2s,background .2s,transform .2s;font-size:0!important}
+  background:radial-gradient(260px 120px at 50% 0%,rgba(160,190,248,.12),transparent 70%),rgba(32,45,67,.5)!important;cursor:pointer;text-align:center;transition:border-color .2s,background .2s,transform .2s;font-size:0!important;font-size-adjust:none}
+label.vx-drop>*{font-size-adjust:.53}
 label.vx-drop:hover,label.vx-drop.over{border-color:#a0bef8!important;background:radial-gradient(260px 120px at 50% 0%,rgba(160,190,248,.22),transparent 70%),rgba(32,45,67,.6)!important;transform:translateY(-1px)}
 label.vx-drop.over{box-shadow:0 0 0 4px rgba(160,190,248,.18)}
 label.vx-drop input[type=file]{position:absolute!important;inset:0;opacity:0;cursor:pointer;width:100%!important;height:100%!important}

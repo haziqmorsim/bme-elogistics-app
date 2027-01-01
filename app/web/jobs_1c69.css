@@ -112,7 +112,7 @@ html body #quoteLibrary .quotation-row-actions .qa-icon{position:relative}
 @media (max-width:700px){#quoteEditor .project-fields{grid-template-columns:minmax(0,1fr)!important}#quoteEditor .project-fields>*{min-width:0}#quoteEditor .project-fields input,#quoteEditor .project-fields select{width:100%;min-width:0;box-sizing:border-box}}
 /* 1C71 · "+ incl." on the row you point at is a small round "+" in the cell's corner — the pill covered the first
    digits of the total (4,400.00 read ",400.00"); its words stay for the tooltip and screen readers */
-html body #quoteEditor .quote-grid td.amount .qi-add:not(.hint){left:2px;top:2px;width:17px;height:17px;min-height:0!important;padding:0!important;border-radius:50%!important;font-size:0!important;line-height:0!important;display:grid;place-items:center}
+html body #quoteEditor .quote-grid td.amount .qi-add:not(.hint){left:2px;top:2px;width:17px;height:17px;min-height:0!important;padding:0!important;border-radius:50%!important;font-size:0!important;font-size-adjust:none;line-height:0!important;display:grid;place-items:center}
 html body #quoteEditor .quote-grid td.amount .qi-add:not(.hint)::before{content:'+';font-size:12px;font-weight:800;line-height:1}
 
 /* 1C72 · the fee-by-fee ticks are optional: nothing ticked is a quiet line */

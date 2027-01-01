@@ -527,7 +527,7 @@ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bmf.rail-off .bmf-r
  html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body main.wrap>section.heading.bmf-on>div:not(.bmf){width:min(470px,60%)!important}
 }
 @media (min-width:821px) and (max-width:1320px){
- html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body:not(.bm-nav-minimized) header.topbar .topright #exportBtn{font-size:0!important;line-height:0!important;overflow:hidden!important;display:inline-flex!important;align-items:center!important;justify-content:center!important}
+ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body:not(.bm-nav-minimized) header.topbar .topright #exportBtn{font-size:0!important;font-size-adjust:none;line-height:0!important;overflow:hidden!important;display:inline-flex!important;align-items:center!important;justify-content:center!important}
  html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body:not(.bm-nav-minimized) header.topbar .topright #exportBtn::before{font-size:16px!important;line-height:1!important}
 }
 /* a tablet: the words sit above the model, as on a phone */

@@ -1238,9 +1238,9 @@ async function saveSideExplanation(form){
   const d=await api(`/api/invoice-verification/${state.record.id}/lines/${lineId}/explain`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason,evidencePending:pending,reasonCategory:category})});
   const here=takeAnswer(d.record,lineId);if(here===null){msg('Reason saved.');return;}
   const left=dashboardData(state.record).rows.filter(x=>x.needsExplanation);
-  const nextUp=left.find(x=>x.id!==lineId);
+  const nextUp=toExplain(lineId).find(x=>x.id!==lineId);
   msg(`Reason saved. ${left.length?left.length+' fee(s) still need a reason.':'Every difference has a reason — press Submit to Manager.'} Journey unchanged.`);
-  if(here){if(nextUp||left.length)showSide(nextUp?nextUp.id:lineId);else{closeSide();E('review').querySelector('.vx-flow,.vx-flow-card')?.scrollIntoView({behavior:'smooth',block:'start'})}}   // 1D30: the last one: back to the button that sends it
+  if(here){if(nextUp)showToExplain(nextUp.id);else if(left.length)showSide(lineId);else{closeSide();E('review').querySelector('.vx-flow,.vx-flow-card')?.scrollIntoView({behavior:'smooth',block:'start'})}}   // 1D30: the last one: back to the button that sends it
  }catch(err){status.textContent='Not saved: '+err.message;status.classList.add('bad');btn.disabled=false;}
 }
 // ───────── V132A · formatting + quotation → invoice bridge (waterfall) ─────────
@@ -1296,13 +1296,22 @@ function lineBlockers(l){if(!l||l.status==='VerifiedQuotation'||l.status==='Conf
 const HARD_BLOCKERS=['Quotation fee no longer exists for this supplier','Verify invoice NET and positive quantity before confirmation','Correct or confirm fee description first','Invoice printed NET does not reconcile with all fee rows'];
 const BLOCKER_HELP={'Explain OCR description correction':'The fee name was changed from the scanned text — the User must write why (Full review form → OCR correction reason).','Reviewer must inspect the uploaded transport evidence':'A Manager must open the trip proof and confirm it matches this trip.','Transport charge requires an attached DO, Gate Pass, Trip Record or POD':'The User must attach the DO / POD / gate pass / trip record.','Explain why this fee is billed again':'Another invoice of this job charges this fee already. The User writes which trip or service this one is for.','Explain exceptions or flag the fee for more evidence':'The User must explain the difference (at least 10 characters).','Unquoted fee requires an explicit explanation':'Not in the quotation — the User must explain who approved it.','Invoice printed NET does not reconcile with all fee rows':'The fee rows do not add up to the printed invoice NET — fix the scanned amounts.','Verify invoice NET and positive quantity before confirmation':'The amount or the quantity is missing, or the amount is negative. A credit note does not go to Journey by itself: lower the fee on the first invoice.'};
 const CODES=window.BM_VERIFICATION_CODES||{};
+/** 1D76: the fees that still need a reason in the order of the list on the page, from the open one on (it went by the lines of the invoice: from the first one to the third) */
+function toExplain(from){
+ const L=feeNavIds(),at=L.findIndex(x=>x.id===from),left=L.map((x,i)=>[x,i]).filter(([x])=>x.needsExplanation);
+ return [...left.filter(([x,i])=>i>at),...left.filter(([x,i])=>i<=at)].map(([x])=>x);
+}
+/** … opened with the question in sight and the cursor in its field, also when it opens by itself after the one before */
+function showToExplain(id){
+ showSide(id);const r=feeNavIds().find(x=>x.id===id)||{},proofOnly=r.className==='evidence'&&(r.diagnostic||{}).key==='service';   // the price is right, only the paper of the trip is missing: the cursor stands on its file
+ setTimeout(()=>{const s=E('bmDetailSide');((proofOnly&&s.querySelector('.bm-proof-file'))||s.querySelector('.bm-explain-text'))?.focus({preventScroll:true});sideSettle()},30);
+}
 function openNextExplanation(){
  if(!state.record)return;
  const left=dashboardData(state.record).rows.filter(x=>x.needsExplanation);
  if(!left.length){msg('No fee is waiting for a reason. Press Submit to Manager.');return;}
- const open=!E('bmDetailSide').hidden;const cur=state.record.lines.findIndex(l=>l.id===state.selectedFee);
- const after=(!open&&left.find(x=>x.id===state.selectedFee))||left.find(x=>x.index>cur)||left[0];
- showSide(after.id);setTimeout(()=>{E('bmDetailSide').querySelector('.bm-explain-text')?.focus({preventScroll:true});sideSettle()},30);
+ const open=!E('bmDetailSide').hidden;
+ showToExplain(((!open&&left.find(x=>x.id===state.selectedFee))||toExplain(state.selectedFee)[0]).id);
 }
 // V130A keyboard-first review: no mouse needed once the invoice is scanned.
 document.addEventListener('keydown',e=>{

@@ -304,7 +304,7 @@ body.bm-nav-minimized #bmSideMenu .bm-group-icon{width:30px!important;height:30p
 /* V55: atomic icon-only sidebar collapse, no text reflow during width animation */
 #bmSideMenu{transition:none!important;overflow:hidden!important;contain:layout style;}
 #bmSideMenu .bm-menu-title,#bmSideMenu .bm-nav-text,#bmSideMenu .bm-group-caption,#bmSideMenu .bm-group-chevron,#bmSideMenu .bm-account-user{min-width:0;}
-body.bm-nav-minimized #bmSideMenu .bm-menu-title,body.bm-nav-minimized #bmSideMenu .bm-nav-text,body.bm-nav-minimized #bmSideMenu .bm-group-caption,body.bm-nav-minimized #bmSideMenu .bm-group-chevron,body.bm-nav-minimized #bmSideMenu .bm-account-user{display:none!important;visibility:hidden!important;width:0!important;max-width:0!important;max-height:0!important;overflow:hidden!important;font-size:0!important;line-height:0!important;padding:0!important;margin:0!important;}
+body.bm-nav-minimized #bmSideMenu .bm-menu-title,body.bm-nav-minimized #bmSideMenu .bm-nav-text,body.bm-nav-minimized #bmSideMenu .bm-group-caption,body.bm-nav-minimized #bmSideMenu .bm-group-chevron,body.bm-nav-minimized #bmSideMenu .bm-account-user{display:none!important;visibility:hidden!important;width:0!important;max-width:0!important;max-height:0!important;overflow:hidden!important;font-size:0!important;font-size-adjust:none;line-height:0!important;padding:0!important;margin:0!important;}
 body.bm-nav-minimized #bmSideMenu .viewtabs .viewtab{gap:0!important;overflow:hidden!important;white-space:nowrap!important;}
 body.bm-nav-minimized #bmSideMenu .viewtabs .viewtab .bm-nav-ico{margin:auto!important;flex-shrink:0!important;}
 body.bm-nav-minimized #bmSideMenu button,body.bm-nav-minimized #bmSideMenu a{overflow:hidden!important;}

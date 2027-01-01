@@ -394,7 +394,7 @@ html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-
 @media (min-width:821px) and (max-width:1320px){
  body:not(.bm-nav-minimized) .topbar .topright{gap:6px!important;flex-wrap:nowrap!important;min-width:0}
  body:not(.bm-nav-minimized) .topbar .topright :is(.bmf-lab,.bmf-k,.bmn-lab,.theme-toggle-label){display:none!important}
- body:not(.bm-nav-minimized) .topbar .topright #exportBtn{font-size:0!important;width:40px;padding:0!important;display:inline-grid;place-items:center}
+ body:not(.bm-nav-minimized) .topbar .topright #exportBtn{font-size:0!important;font-size-adjust:none;width:40px;padding:0!important;display:inline-grid;place-items:center}
  body:not(.bm-nav-minimized) .topbar .topright #exportBtn::before{content:"↓";font-size:16px}
 }
 @media (min-width:821px) and (max-width:1000px){
