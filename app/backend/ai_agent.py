@@ -541,6 +541,21 @@ def ask(ctx, question, history=None, memory='', user=None, progress=None, page=N
     return _ask_claude(ctx, question, history, memory, user, progress, page, files)
 
 
+def app_guide(question, page=None):
+    """1D78: how it is done in this app, when the question asks for it. Claude knows the trade, not our pages and buttons. '' for every other question."""
+    try:
+        import assistant_guide
+        import assistant_plus
+        q = assistant_plus.to_english(question)
+        if not (assistant_guide.ASKS_HOW.search(q) or assistant_guide.COMMAND.search(q)):
+            return ''
+        h = assistant_guide.howto(q, str((page or {}).get('view') or ''))
+    except Exception:  # noqa: BLE001 — the answer does not depend on it
+        return ''
+    return '' if not h else ('HOW IT IS DONE IN THIS APP (its own guide: right about the pages and the buttons. Use these names and no others; leave it out when the question is about something else)\n%s\n%s'
+                             % (h['title'], '\n'.join('%d. %s' % (i + 1, x) for i, x in enumerate(h['steps']))))
+
+
 def _ask_claude(ctx, question, history, memory, user, progress, page=None, files=None):
     main = model()
     kind = depth(question)
@@ -567,6 +582,9 @@ def _ask_claude(ctx, question, history, memory, user, progress, page=None, files
     pre = prefetch(ctx, question, steps, refs, progress)
     if pre:
         page_sys = page_sys + [{'type': 'text', 'text': pre}]
+    how = app_guide(question, page)
+    if how:
+        page_sys = page_sys + [{'type': 'text', 'text': how}]
     deadline = time.time() + float(os.environ.get('BM_AI_SECONDS') or (40 if kind == 'quick' else 90 if files else 60))
     text = ''
     for step in range(MAX_STEPS + 1):

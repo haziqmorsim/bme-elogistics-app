@@ -7,17 +7,18 @@
 if(window.BMBuddy||!document.body)return;
 const escapeHtml=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const VIEWS={journey:'Journey',insights:'Insights',table:'Data Table',invoice:'Invoice Intelligence',land:'Excel Import Center',quotation:'Jobs',
-  verification:'AI Verification',supplier:'Supplier Quotes',packing:'Packing Lists',manage:'Manage Fees',master:'Master List',request:'Request',workorder:'Work Orders',delivery:'Deliveries'};
+  verification:'AI Verification',supplier:'Supplier Quotes',packing:'Packing Lists',manage:'Manage Fees',master:'Master List',request:'Request',workorder:'Work Orders',delivery:'Deliveries',lorry:'Quote Data'};
 const ROOTS={journey:'timelineShell',insights:'insightsView',table:'tableView',invoice:'invoiceView',land:'landDashboard',supplier:'supplierWorkflowView',
   packing:'packingView',manage:'manageView',master:'masterListView',request:'requestView',workorder:'workOrderView',delivery:'deliveryView'};
 const FRAMES={quotation:'quotationFrame',verification:'verificationFrame'};
 // what each page is for — shown when there is no AI to explain it, and the questions worth asking there
 const HELP={
- quotation:['**+ Create Job** starts a new one; open a job to compare its suppliers line by line.','Type each supplier\'s rate and quantity in its column — fees subtotal, SST, grand total and the lowest supplier update by themselves.','Map supplier quote reads a supplier\'s PDF, Excel or e-mail into its column.','When it is complete, press **Send to Manager**; once approved it is locked and a draft work order is made from it.'],
- workorder:['**Blank work order** starts an empty one; **From approved job** fills in the supplier, lines, rates and SST.','Save keeps a draft; Issue locks it and it can be printed for signing.','After signing, Upload the signed copy (a scan or a phone photo) on the issued work order.','Revise makes the next revision — the issued copy stays under Earlier issued copies.'],
+ quotation:['**+ Create Job** starts a new one. Type the project number: its quotations in Quote Data come in by themselves.','Every supplier has a column. The lowest price is marked, and the totals and SST update by themselves.','**Analysis** shows each fee beside its earlier prices. **Map supplier quote** puts one more quotation into the table.','When it is complete, press **Send to Manager** at the end of the job. Once approved it is locked, and a draft work order is made from it.'],
+ lorry:['**Scan quotations** reads the suppliers\' files, one or several: PDF, Excel, a photo or the whole e-mail. Check what was read, then save.','Every line is one project: its suppliers, the lowest price today and how long the prices are good. Click it to see each quotation and its paper.','**Compare** puts the suppliers of one project side by side, and **Start a job** takes them into a job.','**Local Quotes** are the lorry prices inside Malaysia. **Price Requests** asks a supplier for a price with a link.'],
+ workorder:['When a job is approved, its work order stands here as a draft. **From approved job** and **Blank work order** start one by hand.','Check it, then press **Issue**: it is locked, and **Print / PDF** makes the paper for the supplier.','After signing, **Upload the signed copy** (a scan or a phone photo) on the issued work order.','**Revise** makes the next revision. The issued copy stays under Earlier issued copies.'],
  request:['New trip: the customer, From and To (the road distance is worked out), the vehicles and how long the price must be valid.','Then scan the suppliers\' quotations — their vehicle rates fall into place — and confirm.','A quoted trip links to its job and, later, its work order.'],
 delivery:['New delivery: the trip (From and To — the road distance and the lorry\'s driving time are worked out), the vehicle ordered and the one that came.','Photos: one list by stage — take or attach them; the times fill in from the photos, or press Now.','Driver link: send the driver a link for this delivery\'s photos and times only; stop it any time.'],
- verification:['Scan the supplier\'s invoice and choose its job (J-number).','Each fee is compared with the job\'s quote: matched fees are fine, differences need a reason.','Submit the review for manager approval; the COO reviews it afterwards.'],
+ verification:['**+ Scan new invoice**: drop the supplier\'s invoice, one or several. The job is found by the project number on it.','Each fee stands beside the price of the job. Blue is the same, orange is another price, red was never quoted, purple is a lorry trip without its proof.','**Explain next fee** asks for the reason, or for the delivery order of a trip. Then press **Submit to Manager**.','The manager approves the fees and the invoice, and adds them to Journey.'],
  invoice:['Drop invoices (PDF or photos) — the fee lines, service codes and segments are read for you.','Check the lines, then confirm to add them to the records.'],
  insights:['Totals, charts and the cost map for the records that match the filters.','Change the filters to focus on a project, supplier, route or period.'],
  journey:['Each shipment from factory to site, stage by stage, with the fees paid at each stage.','Use the filters to find a project; click a fee to see its record.'],
@@ -34,6 +35,7 @@ const ASK={
  workorderList:['Which work orders are still drafts?','How much did we issue this month?','How do I make a work order from a job?'],
 delivery:['Which deliveries are still missing photos?','Which lorries were not as ordered?','Where did the lorries wait longest?'],
  deliveryOne:['Summarise this delivery','Which photos are still missing?','Was the lorry as ordered, and how long did it wait?'],
+ lorry:['How do I scan a quotation?','Which quotations end soon?','How do I compare the suppliers?'],
  request:['Have we quoted a similar trip before?','What should I do next for this trip?','Which vehicle is right for this cargo?'],
  verification:['Why is this invoice different from the quote?','Which fees still need a reason?','Is this invoice ready to submit?'],
  verificationList:['Which invoice reviews still need attention?','How do I check a new invoice?','What does each review stage mean?'],
@@ -78,8 +80,11 @@ function snapshot(root,limit){
  try{walk(root)}catch(_){}
  return out.replace(/[ \t]+\n/g,'\n').replace(/\n[ \t]+/g,'\n').replace(/\n{2,}/g,'\n').replace(/ {2,}/g,' ').trim().slice(0,limit)}
 function view(){return (document.body.dataset.bmView||'journey')}
+/** 1D78: Quote Data had no name here ("You're on BoilerMech") and no help. What stands on the screen: the list, a project, a quotation, Compare … */
+const quotePage=()=>['requestView','lorryView'].map(id=>document.getElementById(id)).find(e=>e&&visible(e));
+function quoteLabel(title){const h=[...(quotePage()?.querySelectorAll('h2,h3')||[])].find(visible),t=h?h.textContent.replace(/\s+/g,' ').trim().slice(0,60):'';return t?title+' \u00b7 '+t:title}
 function pageLabel(){const v=view(),title=VIEWS[v]||'BoilerMech';
- try{if(FRAMES[v]){const w=document.getElementById(FRAMES[v])?.contentWindow;if(w&&typeof w.BMPageContext==='function')return w.BMPageContext()?.label||title}
+ try{if(v==='lorry')return quoteLabel(title);if(FRAMES[v]){const w=document.getElementById(FRAMES[v])?.contentWindow;if(w&&typeof w.BMPageContext==='function')return w.BMPageContext()?.label||title}
   const mod=v==='workorder'?window.BMWorkOrders:v==='request'?window.BMTripRequests:v==='delivery'?window.BMDeliveries:null;if(mod&&typeof mod.context==='function')return mod.context()?.label||title}catch(_){}
  return title}
 function pageContext(){
@@ -88,6 +93,7 @@ function pageContext(){
   if(FRAMES[v]){const f=document.getElementById(FRAMES[v]);const w=f&&f.contentWindow;const d=f&&f.contentDocument;
    if(w&&typeof w.BMPageContext==='function'){const c=w.BMPageContext()||{};facts=c.facts||null;label=c.label||label}
    if(d&&d.body)text=snapshot(d.body,facts?3500:6000);try{sel=String(w.getSelection()||'').trim()}catch(_){}}
+  else if(v==='lorry'){label=quoteLabel(title);text=snapshot(quotePage()||document.querySelector('main'),6000)}
   else{const mod=v==='workorder'?window.BMWorkOrders:v==='request'?window.BMTripRequests:v==='delivery'?window.BMDeliveries:null;
    if(mod&&typeof mod.context==='function'){const c=mod.context()||{};facts=c.facts||null;label=c.label||label}
    text=snapshot(document.getElementById(ROOTS[v])||document.querySelector('main'),facts?3000:6000)}

@@ -8,24 +8,40 @@ import re
 
 # (key, page, patterns — any of them, title, steps)
 HOWTO = [
-    ('job_create', 'quotation', (r'\b(create|make|add|start|open|new)\b.{0,24}\b(jobs?|quotations?)\b', r'\bhow\b.{0,20}\bquot(e|ation)s?\b.{0,12}\bstart\b'),
+    ('job_create', 'quotation', (r'\b(create|make|start|open|new)\b.{0,24}\bjobs?\b', r'\badd\b(?!.{0,16}\bquot).{0,24}\bjobs?\b', r'\b(create|make|start)\b.{0,16}\bquotations?\b', r'\bhow\b.{0,20}\bquot(e|ation)s?\b.{0,12}\bstart\b'),
      'Create a job', (
         'Open **Jobs** in the left menu and press **+ Create Job**.',
-        'Choose **Export**, **Import** or **Local** (a lorry inside Malaysia), then fill in the project header: Project No./PO No., who it is for, origin and destination (step 01).',
-        'Add a column for each supplier with **+ Supplier**, then type each rate and quantity — or press **Map supplier quote** and give it the supplier\'s PDF, Excel or e-mail (step 02).',
-        'Check the totals (step 03), press **Save job**, then **Send to Manager** (step 04).')),
+        'Choose **Export**, **Import** or **Local** (a lorry inside Malaysia) and type the project number. Its quotations in Quote Data come in by themselves, with the places.',
+        'Every supplier has a column and the lowest price is marked. Take the tick away at a supplier you do not want, then press **Create job**.',
+        'No quotation in Quote Data yet? Scan it there first (**Quote Data** → **Scan quotations**), or type the prices in the job: **+ Supplier** makes a column, **+ Add fee** a line.',
+        'Check the totals, then press **Send to Manager** at the end of the job.')),
     ('job_supplier', 'quotation', (r'\b(add|new|another|insert|remove|delete)\b.{0,20}\bsuppliers?\b', r'\bsuppliers?\b.{0,12}\bcolumn\b'),
      'Add a supplier to a job', (
         'Open the job and go to step 02, **Enter supplier rates**.',
         'Press **+ Supplier** — a new column appears; type the supplier\'s name at its top. (On an empty job add a fee first with **+ Add fee**; the columns show with it.)',
         'Type the rates, or press **Map supplier quote** to read them from the supplier\'s file.',
         '**− Supplier** takes the last column away again.')),
-    ('job_map', 'quotation', (r'\b(scan|read|upload|import|map|attach)\b.{0,30}\b(suppliers?|quot\w*)\b.{0,20}\b(quot\w*|pdf|file|excel|offer)?\b',),
-     'Read a supplier\'s quotation into a job', (
-        'Open the job and press **Map supplier quote** (step 02).',
-        'Choose the supplier\'s PDF, photo, Excel or e-mail, and the supplier column it belongs to.',
-        'Check the lines it read against the file, correct what is wrong, then put them into the column.',
-        'Rates you want to keep for later trips go to **Quote Data** with **New quote record**.')),
+    ('job_map', 'quotation', (r'\bmap\b.{0,30}\b(suppliers?|quot\w*)\b', r'\b(scan|read|upload|import|attach|add|put|get)\b.{0,40}\bquot\w*\b.{0,24}\b(jobs?|columns?|worksheet)\b'),
+     'Put a quotation into a job that is open', (
+        'Open the job and press **Map supplier quote** above the table (step 02).',
+        'Choose the quotation from Quote Data, or give it the supplier\'s PDF, photo, Excel or e-mail, and choose the supplier column it belongs to.',
+        'Check on which line each price goes, correct what is wrong, then apply it.',
+        'A new job does not need this: it takes the quotations of its project number by itself.')),
+    ('quote_scan', 'lorry', (r'\b(scan|read|upload|import|add|drop|enter|key in|type in|put in)\b.{0,30}\bquot\w*\b(?!.{0,24}\b(?:jobs?|columns?|worksheet)\b)',
+                             r'\b(scan|read|upload|import)\b.{0,30}\bsuppliers?\b.{0,20}\b(prices?|rates?|offers?|pdf|files?|excel|e-?mails?)\b'),
+     'Scan a supplier\'s quotation', (
+        'Open **Quote Data** and press **Scan quotations**. Choose the files, one or several: PDF, Excel, a photo or the whole e-mail.',
+        'Check what was read beside the paper: the supplier, from and to, the project number and every fee. The total says whether it is the same as on the paper.',
+        'A price is wrong? Click it and type the right one over it. Something else? **Show all fields**.',
+        'Press **Save quote record**, or **Save and open the next** when there are more. A job with this project number takes the prices by itself.')),
+    ('quote_compare', 'lorry', (r'\bcompare\b.{0,30}\b(suppliers?|quot\w*|offers?)\b', r'\b(how|where)\b.{0,30}\b(cheapest|lowest)\b.{0,12}\b(suppliers?|prices?)\b'),
+     'Compare the suppliers of a project', (
+        'Open **Quote Data** → **Compare** and choose the project number. The lowest total is green and at the top; every fee stands side by side below it.',
+        'Take the tick away at a supplier to leave it out. **Start a job** takes them into a job.')),
+    ('quote_delete', 'lorry', (r'\b(delete|remove|withdraw|restore|bring back|put back)\b.{0,30}\bquot\w*\b', r'\b(delete|remove)\b.{0,16}\bprojects?\b', r'\bdeleted\b.{0,24}\bquot\w*\b'),
+     'Delete a quotation, or bring it back', (
+        'In **Quote Data**, open the project: **Delete project** takes all its quotations away. Inside a quotation **Withdraw** takes only that one. Your jobs stay as they are.',
+        'Deleted by mistake? It stays under the list for 2 days: **Put back**.')),
     ('job_fee', 'quotation', (r'\b(add|new|insert|remove|delete)\b.{0,16}\b(fees?|fee lines?|sections?|cost sections?|rows?)\b',),
      'Add a fee line to a job', (
         'Open the job, step 02.',
@@ -38,10 +54,20 @@ HOWTO = [
         'The manager chooses the supplier and presses **✓ Approve · Finalize & Lock**, or **Send back** and says what has to change.',
         'A job that came back says at the top what has to change. Change it, then press **Send it again**.',
         'An invoice is sent for approval in **AI Verification** with **Submit to Manager**.')),
+    ('job_back', 'quotation', (r'\b(send|sent|give|gave)\b.{0,24}\bback\b', r'\breject\w*\b', r'\breturn\b.{0,24}\b(jobs?|invoices?|user)\b'),
+     'Send a job or an invoice back, and send it again', (
+        'Open it from **Approvals** and press **Send back** (in a job at step 04).',
+        'Click what has to change, for example the price is too high or a fee is missing, and the supplier it is about. Write a few words.',
+        'Whoever prepared it is told, and reads it at the top of the job. They change it, press **Send it again** and say what was changed.')),
+    ('job_budget', 'quotation', (r'\b(set|change|give|enter|type|transfer|move|where)\b.{0,24}\bbudgets?\b', r'\bbudgets?\b.{0,24}\b(set|change|transfer|move|how)\b'),
+     'The budget of a job', (
+        'Open the job: **Set budget** stands under its totals. Type the amount and press **Save budget**. You see at once what would be left with the lowest supplier.',
+        '**Change budget** corrects it, **Transfer balance** gives what is left to another job.')),
     ('job_approve', 'quotation', (r'\bhow\b.{0,24}\bapprove\b', r'\bapprove\b.{0,24}\b(a|the|this|my)\b.{0,12}\b(jobs?|quotations?|invoices?)\b', r'\bwho can approve\b', r'\bcan\b.{0,24}\bapprove\b', r'\bset\b.{0,14}\bapprover\b', r'\bapprov\w* right'),
      'Approve a job or an invoice', (
         'The **Approvals** button at the top of every page lists what waits for you.',
         'Open the job, choose the supplier under step 04 and press **✓ Approve · Finalize & Lock**. It is locked and a draft work order is made from it.',
+        'An invoice: **Approve AI-clear fees** takes the fees that agree, **Open next fee to approve** the others one by one. Then **Approve · finalize**, and **Review & add to Journey**.',
         'To give it back, press **Send back**, click what has to change and write a few words. Whoever prepared it is told, and sees it at the top of the job.',
         'Who may approve is set by an admin: **User Management → Edit** the account → the Approve right. It does not have to be a manager.')),
     ('job_edit_locked', 'quotation', (r'\b(edit|change|unlock|reopen|re-open|modify)\b.{0,30}\b(approved|locked|finali[sz]ed)\b', r'\b(can ?not|can\'?t|unable to)\b.{0,12}\b(edit|change)\b.{0,20}\b(jobs?|quotations?|rates?|prices?)\b', r'\bwhy\b.{0,20}\blocked\b'),
@@ -58,7 +84,7 @@ HOWTO = [
     ('job_duplicate', 'quotation', (r'\b(duplicate|copy|clone|repeat|reuse)\b.{0,24}\b(jobs?|quotations?)\b',),
      'Copy a job', ('In **Jobs**, press **Duplicate** on the job\'s line (or open it → **More actions** → **Duplicate job**).',
                     'The copy has its own job number and starts at Preparing; the first one stays as it is.')),
-    ('job_delete', 'quotation', (r'\b(delete|remove|cancel)\b.{0,16}\b(a |the |my |this )?(jobs?|quotations?)\b',),
+    ('job_delete', 'quotation', (r'\b(delete|remove|cancel)\b.{0,16}\b(a |the |my |this )?jobs?\b',),
      'Delete a job', ('In **Jobs**, press **Delete** on the job\'s line and confirm. You can delete only the jobs you created yourself; an administrator can delete any.',
                       'Its invoices and work orders are not deleted. The job number may be given to a later job.')),
     ('job_print', 'quotation', (r'\b(print|pdf|export|download)\b.{0,24}\b(jobs?|quotations?|comparison)\b', r'\b(jobs?|quotations?)\b.{0,20}\b(to|as|in|into)\b.{0,6}\b(pdf|excel)\b'),
@@ -66,7 +92,8 @@ HOWTO = [
                                '**Export Excel** gives the same comparison as a workbook. **↓ Export jobs** (top right of Jobs) gives the whole list.')),
     ('job_ask_rates', 'quotation', (r'\b(ask|request|email|e-mail|send)\b.{0,24}\bsuppliers?\b.{0,24}\b(rates?|prices?|quot\w*)\b', r'\bre-?quote\b'),
      'Ask suppliers for their rates', ('Open the job and press **✉ Ask suppliers for rates** (step 02).',
-                                       'Tick the suppliers; the e-mail has the shipment, the cargo and the fee list. Check it, then send it from your own mail.')),
+                                       'Tick the suppliers; the e-mail has the shipment, the cargo and the fee list. Check it, then send it from your own mail.',
+                                       'Without a job: **Quote Data** → **Price Requests** → **Ask for a price** makes a link, and the supplier types the prices there.')),
     ('job_work_order', 'workorder', (r'\b(create|make|new|start|issue|generate|do)\b.{0,24}\bwork ?-?orders?\b', r'\bwork ?-?orders?\b.{0,24}\bfrom\b.{0,12}\b(jobs?|quotations?)\b'),
      'Make a work order', (
         'When a job is approved, a draft work order is made from it by itself. You find it under **Work Orders → Draft**.',
@@ -76,7 +103,7 @@ HOWTO = [
     ('wo_send', 'workorder', (r'\b(send|e-?mail|forward|give)\b.{0,24}\bwork ?-?orders?\b',),
      'Send a work order to the supplier', (
         'Open the work order and press **Issue** — a draft cannot be sent.',
-        'Press **Print** and save it as a PDF (or print and sign it), then attach that file to your e-mail to the supplier.',
+        'Press **Print / PDF** and save it as a PDF (or print and sign it), then attach that file to your e-mail to the supplier.',
         'When the signed copy comes back, press **Upload the signed copy** so it is kept with the work order.')),
     ('wo_revise', 'workorder', (r'\b(revise|change|edit|amend|correct)\b.{0,24}\bwork ?-?orders?\b',),
      'Change an issued work order', ('Open it and press **Revise**, and write the reason. The issued copy is kept under Earlier issued copies.',
@@ -110,13 +137,17 @@ HOWTO = [
     ('packing_compare', 'packing', (r'\bcompare\b.{0,24}\b(packing|shipments?|drafts?)\b',),
      'Compare packing lists', ('Under **Packing List**, tick two or more shipments and press **Compare**.',
                                'It shows the volume, the packages and the crate sizes side by side, item by item.')),
-    ('invoice_scan', 'verification', (r'\b(scan|upload|check|verify|read|import|add|new|process)\b.{0,20}\binvoices?\b', r'\binvoices?\b.{0,16}\b(scan|scanning|check|verify)\b'),
+    ('invoice_scan', 'verification', (r'\b(scan|upload|check|verify|read|import|add|new|process)\b.{0,20}\binvoices?\b', r'\binvoices?\b.{0,16}\b(scan|scanning|verify)\b', r'\bhow\b.{0,12}\binvoice check\b'),
      'Check a supplier\'s invoice', (
         'Open **AI Verification** and press **+ Scan new invoice**.',
-        'Choose the job it belongs to (J-number), then the invoice — a PDF or a photo.',
-        'Compare the invoice number, date and fee lines with the picture of the page, correct what is wrong, and press **Confirm Invoice Details & Compare**.',
-        'Fees that match the job are done. A difference needs a reason (and proof if you have it).',
-        'Press **Submit to Manager**. Once approved, the fees go to Journey.')),
+        'Drop the invoice there, one or several: PDFs or photos. Press **Scan invoice PDF**. The job is found by the project number on it; choose it yourself only when it is not.',
+        'Compare what was read with the paper beside it, tick that you checked it, and press **Continue to AI Comparison**.',
+        'Blue fees are the same as in the job. For the others press **Explain next fee**: click the reason and write what happened. A lorry trip needs its delivery order (**Attach proof**).',
+        'Press **Submit to Manager**. The next invoice is one click away: **Scan the next one**, or **Open it**.')),
+    ('invoice_print', 'verification', (r'\b(print|export|download)\b.{0,24}\binvoices?\b', r'\binvoices?\b.{0,20}\b(to|as|in|into|for)\b.{0,10}\b(pdf|excel|finance)\b'),
+     'An invoice check on paper, or the list for Excel', (
+        'Open the invoice in **AI Verification** and press **Print / PDF**: one page with every fee, the reason and who approved it.',
+        '**Export invoices** at the top gives the invoices of the list as a file for Excel.')),
     ('invoice_returned', 'verification', (r'\breturned\b.{0,20}\binvoices?\b.{0,30}\b(what|how|do)\b', r'\b(what|how)\b.{0,30}\b(returned|sent back)\b.{0,16}\binvoices?\b'),
      'An invoice that came back to you', ('Open **AI Verification** → **Open my next task**; what has to change is at the top of the review.',
                                           'Correct the lines or add the reason and proof, then press **Submit to Manager** again and say what you changed.')),
@@ -136,18 +167,18 @@ HOWTO = [
      'Choose which fee of the job an invoice fee is', ('Open the invoice in **AI Verification** → **Match the fees**: every invoice fee has a list with the fees of the job. Choose the right one, or **Not in the quotation**; it is saved at once.',
                                                        'The same list is at the top when you click a fee. Your choice shows your name and is kept when the fees are matched again.')),
     ('quote_quantity', 'lorry', (r'\b(quantity|qty|how many (?:containers?|trips?|cbm))\b.{0,60}\b(quote data|quote records?)\b', r'\b(quote data|quote records?)\b.{0,60}\b(quantity|qty|how many)\b'),
-     'Prices for several containers, trips or CBM', ('In **Quote Data**, type the number in **Quantity** beside the filters: every price in the list is then for that many containers or trips. On the page of a route use **−** and **+**; for LCL type the CBM.',
-                                                     'In a quotation you type or scan, step 4 has the number of containers or trips it is for, and each fee has its own **Qty** box. A fee per CBM or kg follows the cargo of step 4 until you type another number.')),
+     'Prices for several containers, trips or CBM', ('Open **Quote Data** → **Compare** and the project. **−** and **+** beside **Quantity** change how many containers or trips every total is for; for LCL type the CBM.',
+                                                     'In a quotation you scan, every fee has its own **Qty**: click it and type the right one. Under **Show all fields** you find how many containers or trips it is for.')),
     ('lorries_left', 'lorry', (r'\b(how many|number of)\b.{0,24}\b(lorry|lorries|trucks?)\b.{0,30}\b(left|used|free|remain\w*|still)\b', r'\b(lorry|lorries|trucks?)\b.{0,20}\b(left|used up|used by)\b.{0,30}\b(jobs?|haulier|supplier|quot\w*)\b'),
-     'How many of a haulier\'s lorries are left', ('Open **Quote Data** → **Lorry Quotes** and the quotation: beside each lorry it says how many there are, how many approved jobs use and how many are left, with the jobs.',
+     'How many of a haulier\'s lorries are left', ('Open **Quote Data** → **Local Quotes**, then **Open** at the old lorry price lists under the table. Beside each lorry it says how many there are, how many approved jobs use and how many are left, with the jobs.',
                                                     'It follows the jobs by itself. A job gives its lorries back after its delivery date, or when the haulier\'s invoice for it is approved. A job not approved yet is shown apart.')),
-    ('quote_overwrite', 'lorry', (r'\b(overwrite|replace|update|edit|change|correct)\b.{0,30}\b(supplier(?:\'?s)? quot\w*|lorry quot\w*|quote records?|quotation in quote data)\b',),
-     'Change or replace a quotation in Quote Data', ('Open the quotation → **Edit**, change it and save. For a new quotation of the same supplier, scan it (or **Renew** a lorry quotation).',
-                                                     'You are shown what changes and asked for the reason, then **Overwrite**. The figures of before are kept with the quotation, with who changed them and why.')),
+    ('quote_overwrite', 'lorry', (r'\b(overwrite|replace|update|edit|change|correct)\b.{0,30}\b(supplier(?:\'?s)? quot\w*|lorry quot\w*|quote records?|quotation in quote data)\b', r'\b(overwrite|replace|update|edit|change|correct)\b.{0,16}\bquotations?\b'),
+     'Change or replace a quotation in Quote Data', ('Open the quotation → **Edit**, change it and save. The supplier sent a new one? Just scan it, or press **Replace with a new quotation**.',
+                                                     'You see which fees went up and which went down, and write why. Then **Overwrite**: the new prices count, and the old ones stay in the history with who changed them.')),
     ('quote_record', 'lorry', (r'\bquote records?\b', r'\b(add|save|store|keep|record)\b.{0,24}\b(lorry|supplier|haulage)\b.{0,12}\b(rates?|quot\w*)\b'),
      'Keep a supplier\'s quotation in Quote Data', ('Open **Quote Data** → **Scan quotations** and choose the supplier\'s files, one or several. Each opens in turn: check what was read, then save.',
-                                                     'To type one yourself press **New quote record**. A fee with a price for LCL, 20ft, 40ft or 40HC is one line with a box for each. Set how long the rates are valid.',
-                                                     '**Ask for new rates** writes the message for a quotation that ends soon or has ended; **Export to Excel** gives the comparison and every fee.',
+                                                     'To type one yourself press **New quote record**. Every project is one line in the list, with its suppliers, the lowest price today and how long it is good.',
+                                                     '**Ask for new rates** writes the message for a quotation that ends soon or has ended; **Export to Excel** gives the list with every fee.',
                                                      'In a job, **Lorry rates for this route →** shows the records that fit.')),
     ('password_forgot', '', (r'\b(forgot|forget|forgotten|lost|reset)\b.{0,16}\bpassword\b', r'\bpassword\b.{0,16}\b(forgot\w*|lost|reset|not work\w*)\b', r'\b(can ?not|can\'?t|unable to)\b.{0,10}\b(log ?in|sign ?in)\b', r'\blocked out\b'),
      'Forgot the password', ('On the sign-in page press **Forgot password?** and type your e-mail address — a code is sent to it.',
@@ -162,10 +193,10 @@ HOWTO = [
                                         'It works from the person\'s next page load.')),
     ('dark_mode', '', (r'\bdark ?-?mode\b', r'\blight ?-?mode\b', r'\btheme\b'), 'Dark mode', ('Press **Dark mode** at the top of the page; the choice is kept on this device.',)),
     ('export_any', '', (r'\bexport\b', r'\bdownload\b.{0,20}\b(excel|csv|list|data)\b'),
-     'Export to Excel', ('Each page has its export at the top right (**↓ Export jobs**, **↓ Export work orders**, **↓ Export deliveries**, **Export filtered CSV** for fees).',
+     'Export to Excel', ('Each page has its export at the top right (**↓ Export jobs**, **↓ Export work orders**, **↓ Export invoices**, **↓ Export deliveries**, **Export filtered CSV** for fees). Quote Data has **Export to Excel** in its list.',
                          'The list is exported with the filters you have set.')),
     ('notifications', '', (r'\b(notifications?|e-?mails?)\b.{0,24}\b(stop|turn off|not (get|receiv)\w*|where|how|missing)\b', r'\b(not|never|no)\b.{0,12}\b(get|got|receiv\w*)\b.{0,16}\be-?mails?\b'),
-     'Notifications and e-mails', ('The bell at the top lists what happened to your jobs and invoices; **Approvals** lists what waits for you.',
+     'Notifications and e-mails', ('**Approvals** at the top of every page lists what waits for you, and under it what happened to your jobs and invoices.',
                                    'E-mails go to the person who has to act. If none arrives, look in Junk first; an admin sees every e-mail and any error under **User Management → E-mail notifications → Recent e-mails**.')),
     ('journey_use', 'journey', (r'\b(what|how)\b.{0,20}\b(journey|cost map)\b.{0,12}(page|work|use|mean|for)?',),
      'The Journey page', ('It shows each shipment from the factory to the site, stage by stage, with the fees paid at each stage.',
@@ -175,7 +206,7 @@ HOWTO = [(k, page, tuple(re.compile(p, re.I) for p in pats), title, steps) for k
 
 # asked like a question about doing something ("how do I…", "where can I…", "I want to…") — or simply the command itself
 ASKS_HOW = re.compile(r'\b(how|where|steps?|guide|teach|tutorial|instructions?|show me how|want to|need to|help me|can (?:i|we|an?|the)|could i|may i|have we|way to|what (?:do|should) i do|'
-                      r'who can|who may|cannot|can ?not|can\'?t|unable|forgot|forget|not working|does ?n.t work|did ?n.t get|not (?:get|receiv)\w*|why is\b.{0,24}\blocked|trouble|problem)\b', re.I)
+                      r'who can|who may|cannot|can ?not|can\'?t|unable|by mistake|by accident|accidentally|forgot|forget|not working|does ?n.t work|did ?n.t get|not (?:get|receiv)\w*|why is\b.{0,24}\blocked|trouble|problem)\b', re.I)
 COMMAND = re.compile(r'^\s*(?:please\s+|pls\s+)?(?:create|make|add|new|import|upload|scan|combine|merge|issue|revise|duplicate|copy|delete|export|print|send|submit|invite|change|reset|compare)\b', re.I)
 
 

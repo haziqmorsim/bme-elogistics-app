@@ -386,6 +386,9 @@ def zh_lead(question, local):
 
 # ── 1C99: a question in Chinese or Malay, put into the English words the built-in answers know (answers are in English) ──
 _WORDS = (
+    # 1D78: how to do it, not what was done
+    ('怎么退回', ' how to send back '), ('怎么批准', ' how to approve '), ('怎么审批', ' how to approve '), ('怎么做', ' how to make '), ('怎样退回', ' how to send back '), ('怎样批准', ' how to approve '), ('怎样审批', ' how to approve '), ('怎样做', ' how to make '), ('如何退回', ' how to send back '), ('如何批准', ' how to approve '), ('如何审批', ' how to approve '), ('如何做', ' how to make '),
+    ('误删', ' deleted by mistake '), ('不小心', ' by mistake '), ('预算', ' budget '), ('设备', ' equipment '), ('设定', ' set '), ('设置', ' set '), ('开始', ' start '), ('打开', ' open '), ('比较', ' compare '), ('对比', ' compare '), ('检查', ' check '),
     ('是什么意思', ' meaning'), ('什么意思', ' meaning'), ('什么是', 'what is '), ('是什么', ' meaning'), ('有什么区别', ' difference '), ('有什么不同', ' difference '), ('的区别', ' difference '), ('区别', ' difference '),
     ('这个月', ' this month '), ('本月', ' this month '), ('上个月', ' last month '), ('今年', ' this year '), ('去年', ' last year '), ('这个星期', ' this week '), ('这星期', ' this week '), ('这周', ' this week '), ('本周', ' this week '),
     ('上个星期', ' last week '), ('上星期', ' last week '), ('上周', ' last week '), ('下周', ' next week '), ('今天', ' today '), ('昨天', ' yesterday '), ('明天', ' tomorrow '),
@@ -396,8 +399,8 @@ _WORDS = (
     ('还没审核', ' not approved '), ('待审核', ' waiting for approval '), ('还没签', ' not signed '), ('没签', ' not signed '), ('未签', ' not signed '), ('退回', ' returned '), ('批准', ' approved '), ('审批', ' approval '), ('审核', ' review '),
     ('装箱单', ' packing list '), ('包装单', ' packing list '), ('工作单', ' work order '), ('工单', ' work order '), ('报价单', ' quotation '), ('报价', ' quotation '), ('发票', ' invoice '), ('送货单', ' delivery order '), ('送货', ' delivery '),
     ('交货', ' delivery '), ('供应商', ' supplier '), ('最便宜', ' cheapest '), ('便宜', ' cheapest '), ('最贵', ' highest cost '), ('最新', ' latest '), ('最近', ' latest '), ('最后', ' last '), ('最重', ' heaviest '), ('重量', ' weight '), ('体积', ' cbm '),
-    ('新增', ' create '), ('新建', ' create '), ('创建', ' create '), ('建立', ' create '), ('添加', ' add '), ('加一个', ' add '), ('上传', ' upload '), ('导入', ' import '), ('扫描', ' scan '), ('导出', ' export '), ('打印', ' print '),
-    ('删除', ' delete '), ('修改', ' change '), ('更改', ' change '), ('复制', ' duplicate '), ('合并', ' combine '), ('发送', ' send '), ('发给', ' send to '), ('忘记', ' forgot '), ('密码', ' password '), ('用户', ' user '), ('账号', ' account '),
+    ('新增', ' create '), ('新建', ' create '), ('创建', ' create '), ('建立', ' create '), ('添加', ' add '), ('加一个', ' add '), ('上传', ' upload '), ('导入', ' import '), ('扫描', ' scan '), ('扫', ' scan '), ('导出', ' export '), ('打印', ' print '),
+    ('删除', ' delete '), ('修改', ' change '), ('更改', ' change '), ('改', ' change '), ('开', ' open '), ('设', ' set '), ('复制', ' duplicate '), ('合并', ' combine '), ('发送', ' send '), ('发给', ' send to '), ('忘记', ' forgot '), ('密码', ' password '), ('用户', ' user '), ('账号', ' account '),
     ('项目', ' project '), ('费用', ' fee '), ('花了', ' spent '), ('成本', ' cost '), ('价格', ' price '), ('价钱', ' price '), ('货柜', ' container '), ('集装箱', ' container '), ('尺寸', ' size '), ('大小', ' size '), ('罗里', ' lorry '), ('卡车', ' lorry '),
     ('司机', ' driver '), ('照片', ' photos '), ('图片', ' photos '), ('经理', ' manager '), ('包裹', ' packages '), ('箱子', ' crates '), ('海运', ' ocean freight '), ('运输', ' transport '), ('列出', ' list '), ('显示', ' show '), ('找', ' find '), ('查', ' find '),
     ('你好', 'hello '), ('您好', 'hello '), ('谢谢', 'thanks '), ('帮助', 'help '), ('全部', ' all '), ('所有', ' all '), ('没有', ' no '), ('缺', ' missing '), ('和', ' and '), ('跟', ' and '), ('从', ' from '), ('到', ' to '),
