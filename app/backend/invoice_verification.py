@@ -582,12 +582,61 @@ def bundle_combined_ok(line,quoted,peers):
     if any(v is None for v in vals):return False
     return money_equal(round(sum(vals),2),quoted['total'])
 
+def with_services(doc):
+    """1D79 · the job as its invoices see it. Who does the fumigation, the insurance or the lorry beside the comparison (doc['services'])
+    sends an invoice of his own: he stands among the suppliers with the prices agreed for it, under the number of his work order
+    ('svc:…'). A supplier of the comparison who does it too has it among his own fees — in an approved job only the chosen one.
+    Nothing of the job itself is changed: this is a copy to read from."""
+    if not isinstance(doc,dict) or not isinstance(doc.get('services'),list) or not doc['services']:return doc
+    try:
+        import workorders
+        groups={}
+        for x in workorders._svc_counted(doc):
+            name=clean(x.get('supplier'),160)
+            if name:groups.setdefault(workorders._svc_key(name),[name,[]])[1].append(x)
+    except Exception:return doc
+    sups=[x for x in doc.get('suppliers') or [] if isinstance(x,dict)]
+    won=doc.get('selectedSupplierId') if quotation_board.current_status(doc)=='Finalized' else None
+    more,rows,also=[],[],{}
+    for key,(name,lines) in groups.items():
+        same=next((x for x in sups if clean(x.get('name'),160) and workorders._svc_key(x.get('name'))==key and (not won or x.get('id')==won)),None)
+        sid=same['id'] if same else key
+        kinds=list(dict.fromkeys('' if (k:=clean(x.get('kind'),60) or 'Other service')=='Other service' else k for x in lines))
+        if same:also[sid]=key
+        else:more.append({'id':key,'name':name,'service':True,'what':', '.join(k for k in kinds if k) or 'Other service'})
+        for n,x in enumerate(lines,1):
+            kind,own=clean(x.get('kind'),60),clean(x.get('name'),300)
+            what=own if own and (kind in ('','Other service') or kind.lower() in own.lower()) else ' — '.join(v for v in (kind,own) if v) or 'Service'
+            qty=x.get('qty') if str(x.get('qty') if x.get('qty') is not None else '').strip() else '1'
+            rows.append({'id':'svc:'+(clean(x.get('id'),60) or f'{key[4:]}-{n}'),'name':what,
+                         'bids':{**{o['id']:{'notApplicable':True} for o in sups if o.get('id')},**{k:{'notApplicable':True} for k in groups},
+                                 sid:{'rate':x.get('rate'),'qty':str(qty).replace(',',''),'uom':x.get('uom') or ''}}})
+    if not rows:return doc
+    return {**doc,'suppliers':[{**x,'also':also[x['id']]} if x.get('id') in also else x for x in sups]+more,
+            'sections':list(doc.get('sections') or [])+[{'id':'svc','name':'Other services','rows':rows}]}
+
+def _won_by_other(quotation,supplier_id):
+    """An approved job takes the invoices of the chosen supplier, and of who does a service beside the comparison (1D79)."""
+    won=quotation.get('selectedSupplierId')
+    return bool(quotation_board.current_status(quotation)=='Finalized' and won and won!=supplier_id
+                and not any(x.get('id')==supplier_id and x.get('service') for x in quotation.get('suppliers') or []))
+
+def agreed_net(quotation,supplier_id):
+    """1D79: what was agreed with a supplier for the whole job, before SST (the services he does beside the comparison too). None = not known."""
+    import quotation_templates
+    beside=[q['total'] for q in quote_rows({**quotation,'sections':[x for x in quotation.get('sections') or [] if x.get('id')=='svc']},supplier_id)]
+    if any(v is None for v in beside):return None
+    if any(x.get('id')==supplier_id and x.get('service') for x in quotation.get('suppliers') or []):return round(sum(beside),2) if beside else None
+    own=next((x for x in quotation_templates.doc_totals({**quotation,'sections':[x for x in quotation.get('sections') or [] if x.get('id')!='svc']})['suppliers'] if x.get('id')==supplier_id),None)
+    net=numeric((own or {}).get('net'))
+    return round(net+sum(beside),2) if net else None
+
 def quote_rows(quotation,supplier_id):
     out=[]
     for section in quotation.get('sections',[]):
         for row in section.get('rows',[]):
             b=(row.get('bids') or {}).get(supplier_id) or {}
-            if b.get('notApplicable'):continue
+            if b.get('notApplicable') or not b and str(supplier_id).startswith('svc:'):continue   # 1D79: the fumigation is asked for its own fees only
             try:
                 rate,currency=quotation_board._parse_quote_rate(b.get('rate'))
             except (ValueError,TypeError):
@@ -783,17 +832,18 @@ def quotation_index():
     def build(conn):
         index=[]
         for t in payload_cache.payloads(conn,'quotation_documents'):
-            doc=json.loads(t);meta=doc.get('meta') or {}
+            doc=with_services(json.loads(t));meta=doc.get('meta') or {}
             index.append({'id':doc.get('id'),'quotationNumber':doc.get('quotationNumber') or '','updatedAt':doc.get('updatedAt') or '',
                 'label':' '.join(str(x or '') for x in (doc.get('quotationNumber'),meta.get('projectNo'),meta.get('project'),doc.get('project'),meta.get('title'))),
                 'project':meta.get('project') or doc.get('project') or meta.get('projectNo') or '',
                 'projects':_project_keys([meta.get('projectNo'),meta.get('project'),doc.get('project')]+[j.get(k) for j in meta.get('jobs') or [] if isinstance(j,dict) for k in ('project','projectNo')]),   # 1D62
                 'finalized':quotation_board.current_status(doc)=='Finalized','winner':doc.get('selectedSupplierId') or '',   # 1C66
-                'suppliers':[{'id':sup['id'],'name':sup.get('name') or '','rows':[q for q in quote_rows(doc,sup['id']) if q.get('total') is not None and not q.get('group')]}
+                'suppliers':[{'id':sup['id'],'name':sup.get('name') or '',**{k:sup[k] for k in ('service','also') if sup.get(k)},
+                              'rows':[q for q in quote_rows(doc,sup['id']) if q.get('total') is not None and not q.get('group')]}
                              for sup in doc.get('suppliers') or [] if isinstance(sup,dict) and sup.get('id')]})
         return index
     with db.connect(DB,timeout=15) as conn:
-        return snapshots.cached(conn,'quotation_suggest_index_1d62',
+        return snapshots.cached(conn,'quotation_suggest_index_1d79',
             "SELECT md5(coalesce(string_agg(id || '@' || updated_at || '#' || length(payload), ',' ORDER BY id),'')) FROM quotation_documents",(),build)
 
 def suggest_quotations(invoice):
@@ -828,15 +878,15 @@ def suggest_quotations(invoice):
         job_hit=any(len(k)>=5 and k in printed_words for k in own)
         for sup in doc['suppliers']:
             # 1C66: a finalized quotation can only be checked against the supplier that was approved on it
-            if doc.get('finalized') and doc.get('winner') and doc['winner']!=sup['id']:continue
+            if doc.get('finalized') and doc.get('winner') and doc['winner']!=sup['id'] and not sup.get('service'):continue
             ns=_supplier_name_score(name,short,sup.get('name'))
             rows=sup['rows']
             fee_hits=len(proposed_matches(lines,rows)) if lines and rows else 0
             amount_hits=sum(1 for l in lines if l['netRM'] and any(money_equal(l['netRM'],q['total']) for q in rows))
             cover=fee_hits/len(lines) if lines else 0
             score=.45*ns+.35*cover+.12*(1 if project_hit else 0)+.08*(amount_hits/len(lines) if lines else 0)
-            link=linked.get((doc.get('id'),sup['id']))
-            approved=bool(doc.get('finalized') and doc.get('winner')==sup['id'])
+            link=linked.get((doc.get('id'),sup['id'])) or linked.get((doc.get('id'),sup.get('also')))
+            approved=bool(doc.get('finalized') and (doc.get('winner')==sup['id'] or sup.get('service')))
             if link:score+=.4
             if job_hit:score+=.4
             if project_other and not link and not job_hit:score-=.12
@@ -939,7 +989,7 @@ def duplicates(invoice_ref,supplier_name,exclude=None):
 def _quote(conn,quote_id):
     row=conn.execute('SELECT payload FROM quotation_documents WHERE id=?',(quote_id,)).fetchone()
     if not row:raise KeyError('Quotation not found')
-    return json.loads(row[0])
+    return with_services(json.loads(row[0]))
 
 def _validate_identity(data):
     if not isinstance(data,dict):raise ValueError('Invalid request')
@@ -1004,7 +1054,7 @@ def create(data,actor):
         # Comparing a different supplier is fine in a draft, but cannot be
         # mistaken for an approved purchasing commitment.
         winning=quotation.get('selectedSupplierId')
-        if quotation_board.current_status(quotation)=='Finalized' and winning and winning!=supplier_id:
+        if _won_by_other(quotation,supplier_id):
             won=next((str(s.get('name') or '') for s in quotation.get('suppliers') or [] if s.get('id')==winning),'another supplier')
             raise ValueError('This job was approved with %s, not with %s. Choose %s as the supplier — or, if the job really went to %s, have the job returned and approved again with that supplier first.'
                              %(won,supplier.get('name') or 'this supplier',won,supplier.get('name') or 'this supplier'))
@@ -1479,12 +1529,12 @@ def find_existing_review(quote_id,supplier_id,invoice_ref):
 
 def records_for_quote(quote_id):
     """1C23: every AI Verification of one quotation (id, invoice no., supplier, stage) — the quotation is finalized when
-    the COO has approved all of them."""
+    the COO has approved all of them. 1D79: not the invoices of a service beside the comparison: they do not say who won the job."""
     with db.connect(DB,timeout=15) as conn:
         _table(conn)
         rows=[(t,) for t in payload_cache.payloads(conn,'bm_invoice_verifications','quote_id=?',(str(quote_id),))]
     return [{'id':r.get('id'),'quoteId':r.get('quoteId'),'supplierId':r.get('supplierId'),'invoiceRef':r.get('invoiceRef'),'workflowStage':_stage(r)}
-            for (raw,) in rows for r in [json.loads(raw)]]
+            for (raw,) in rows for r in [json.loads(raw)] if not str(r.get('supplierId') or '').startswith('svc:')]
 
 def invoices_brief(limit=3000):
     """1C66: every invoice review in short (which quotation and supplier, invoice no., stage) — for the Request chain,
@@ -1743,8 +1793,12 @@ def annotate_blockers(rec):
     if not isinstance(rec,dict) or not isinstance(rec.get('lines'),list):return rec
     try:
         with db.connect(DB,timeout=20) as conn:
-            options=quote_rows(_quote(conn,rec.get('quoteId')),rec.get('supplierId'))
+            quote=_quote(conn,rec.get('quoteId'))
+            options=quote_rows(quote,rec.get('supplierId'))
             rec['otherInvoices'],billed=_billed_before(conn,rec,options)
+            try:rec['jobNet']=agreed_net(quote,rec.get('supplierId'))
+            except Exception:rec['jobNet']=None
+            rec['serviceId']=next((x['also'] for x in quote.get('suppliers') or [] if x.get('id')==rec.get('supplierId') and x.get('also')),'')
             try:rec['inJourney']=_in_journey(conn,rec)
             except Exception:rec['inJourney']=None
         summary=invoice_net_reconciliation(rec)
@@ -1851,7 +1905,8 @@ def quotation_reconciliation_summary(quote_id):
     for (raw,) in rows:
         rec=json.loads(raw)
         reviews.append({'id':rec['id'],'supplierId':rec.get('supplierId'),'supplier':rec.get('supplier'),
-                        'invoiceRef':rec.get('invoiceRef'),'stage':_stage(rec),'journeyPosting':rec.get('journeyPosting')})
+                        'invoiceRef':rec.get('invoiceRef'),'stage':_stage(rec),'journeyPosting':rec.get('journeyPosting'),
+                        'net':round(sum((numeric(x.get('netRM')) or 0) for x in rec.get('lines') or [] if isinstance(x,dict)),2)})
         for line in rec.get('lines',[]):
             if line.get('status') not in ('VerifiedQuotation','Flagged') and not line.get('quoteRowId'):continue
             status=line.get('status') or 'Pending'
@@ -1866,7 +1921,25 @@ def quotation_reconciliation_summary(quote_id):
                 'netRM':line.get('netRM'),'reason':line.get('reason') or '',
                 'confirmedAt':line.get('confirmedAt'),'reviewId':rec.get('id'),
                 'reviewLineId':line.get('id')})
-    return {'lines':result,'reviews':reviews}
+    return {'lines':result,'reviews':reviews,'together':_together(quote,reviews)}
+
+def _together(quote,reviews):
+    """1D79: what each supplier of an approved job sent invoices for, against what was agreed with him (before SST)."""
+    if quotation_board.current_status(quote) not in ('Finalized','Manager Approved'):return []
+    won,out=quote.get('selectedSupplierId'),[]
+    for sup in quote.get('suppliers') or []:
+        mine=[r for r in reviews if r.get('supplierId')==sup.get('id')]
+        if not mine or not (sup.get('id')==won or sup.get('service')):continue
+        agreed,net=agreed_net(quote,sup['id']),round(sum(r['net'] for r in mine),2)
+        out.append({'supplierId':sup['id'],'supplier':sup.get('name') or '','n':len(mine),'invoiced':net,'agreed':agreed,
+                    'more':None if agreed is None else round(net-agreed,2)})
+    return out
+
+def suppliers_for_invoice(quote_id):
+    """1D79: who can send an invoice for a job: the suppliers compared, and who does a service beside the comparison."""
+    with db.connect(DB,timeout=15) as conn:
+        quote=_quote(conn,quote_id)
+    return [{'id':x['id'],'name':x.get('name') or '',**({'service':True,'what':x.get('what') or ''} if x.get('service') else {})} for x in quote.get('suppliers') or [] if x.get('id')]
 
 def flag_line(rid,line_id,data,actor):
     """COO/Admin can hold a bad OCR fee without requiring a plausible amount or route.
@@ -2184,7 +2257,7 @@ def post_to_journey(rid, data, actor):
         if not evidence or normalized(evidence[0])!=normalized(rec['sourceFile']):
             raise ValueError('The original invoice PDF must be available in the Evidence Library')
         quote=_quote(conn,rec['quoteId'])
-        if quotation_board.current_status(quote)=='Finalized' and quote.get('selectedSupplierId') not in (None,'',rec['supplierId']):
+        if _won_by_other(quote,rec['supplierId']):
             raise ValueError('Invoice supplier differs from the winning supplier on the locked quotation')
         supplier=next((x for x in quote.get('suppliers') or [] if x['id']==rec['supplierId']),None)
         if not supplier or not supplier_name_matches(rec['supplier'],supplier.get('name')):

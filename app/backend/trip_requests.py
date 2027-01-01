@@ -935,7 +935,7 @@ def check_content(supplier, lines, quotation_id=''):
         if quotation_id and doc.get('id') == quotation_id:
             continue
         for sup in doc.get('suppliers') or []:
-            rows = [r for r in sup.get('rows') or [] if r.get('rate') is not None]
+            rows = [r for r in sup.get('rows') or [] if r.get('rate') is not None and not str(r.get('id') or '').startswith('svc:')]
             if not rows:
                 continue
             used, hit = set(), 0

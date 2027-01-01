@@ -38,7 +38,7 @@ def invoices_of(records):
     out = {}
     for r in records or []:
         k = r.get('quoteId')
-        if not k:
+        if not k or str(r.get('supplierId') or '').startswith('svc:'):      # 1D79: the fumigation's invoice: the supplier's own is still to come
             continue
         x = out.setdefault(k, {'n': 0, 'open': 0, 'posted': 0, 'net': 0.0})
         x['n'] += 1

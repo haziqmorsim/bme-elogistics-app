@@ -1,6 +1,7 @@
 /* 1D75 · AI Verification on paper and in Excel: one checked invoice as an A4 sheet (Print / save as PDF), and the list of the checks as a CSV.
    BMInvoiceSheet.html(rec, x)  → the sheet; x: {rows: the fees as the page shows them, left: fees of the job that are not on the invoice,
-                                   orders: [{woNo, revision, currency, subtotal}], stage: in words, reviewed: who reviewed it, now: Date}
+                                   orders: [{woNo, revision, currency, subtotal}], stage: in words, reviewed: who reviewed it, now: Date,
+                                   together: every invoice of the job {name, others: [{ref, net}], all, against} (1D79), null = it is the only one}
    BMInvoiceSheet.print(rec, x) → opens it in a window of its own and prints it; false when the browser did not allow the window
    BMInvoiceSheet.csv(list, x)  → the text of the CSV; x.stage(record) → its stage in words
    Nothing is worked out here that the page does not show: the figures are the page's own. */
@@ -53,6 +54,7 @@
 <tfoot><tr><td class="l" colspan="2">Before SST</td><td class="n">${money(cents(quoted))}</td><td class="n">${money(cents(net))}</td><td class="n">${signed(cents(net - quoted))}</td><td></td></tr>${sst && fits ? `<tr><td class="l" colspan="3">SST</td><td class="n">${money(sst)}</td><td></td><td></td></tr>` : ''}${gross !== null && fits ? `<tr><td class="l" colspan="3">Total on the invoice</td><td class="n">${money(gross)}</td><td></td><td></td></tr>` : ''}</tfoot></table>
 <p class="sum">${sums.length ? sums.map(([k, v]) => `${esc(k)}: <b>RM ${money(Math.abs(cents(v)))}</b>`).join(' &nbsp;·&nbsp; ') : 'Every fee is the same as quoted.'}</p>
 ${(x.left || []).length ? `<p class="left">Quoted, and not on this invoice: ${x.left.slice(0, 14).map(q => esc(q.name) + ' RM ' + money(q.total)).join(', ')}${x.left.length > 14 ? ` and ${x.left.length - 14} more` : ''}.</p>` : ''}
+${x.together ? `<p class="left">Other invoices for this job: ${x.together.others.slice(0, 8).map(o => esc(o.ref) + ' RM ' + money(o.net)).join(', ')}. ${esc(x.together.name)}: <b>RM ${money(x.together.all)}</b>${x.together.against ? ', ' + esc(x.together.against) : ''}.</p>` : ''}
 <div class="sig">${sign('Prepared by', made && made.by || rec.userReviewedBy || rec.createdBy, at(made && made.at || rec.userReviewedAt || rec.createdAt))}${sign('Approved by', approved ? ok && ok.by || rec.cooApprovedBy : '', at(ok && ok.at || rec.cooApprovedAt))}${sign('Reviewed by', x.reviewed || '', '')}</div>
 <p class="foot">Printed ${esc(at(x.now || new Date()))}${rec.sourceFile ? ' · from ' + esc(rec.sourceFile) : ''}</p></body></html>`;
   }

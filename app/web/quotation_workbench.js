@@ -122,6 +122,11 @@ function renderLinkedInvoices(markup){
  rows.dataset.rendered=markup;
 }
 const linkedInvoiceMessage=message=>`<p class="qx-invoice-empty">${esc(message)}</p>`;
+/** 1D79 · an approved job: what each supplier sent invoices for, against what was agreed with him (before SST, worked out by the server) */
+function invoicedAgainst(list){
+ const L=(list||[]).filter(x=>x&&x.agreed!==null&&x.agreed!==undefined);if(!L.length)return '';
+ return `<ul class="qx-invoice-sum">${L.map(x=>{const over=x.more>.02,same=Math.abs(x.more)<=.02;
+  return `<li class="${over?'over':same?'same':'less'}"><span>${L.length>1?esc(x.supplier)+': ':''}RM ${MONEY(x.invoiced)} invoiced${x.n>1?` on ${x.n} invoices`:''}, RM ${MONEY(x.agreed)} approved</span><b>${over?`RM ${MONEY(x.more)} more than approved`:same?'The same as approved':`RM ${MONEY(-x.more)} less than approved`}</b></li>`}).join('')}</ul>`}
 async function refreshReconciliationMarks(){
  const id=doc?.id;
  if(!id||linkedInvoiceRequest?.id===id)return;
@@ -148,11 +153,11 @@ async function refreshReconciliationMarks(){
    const approved=r.stage==='COO_APPROVED';
    const label=posted?'In Journey':stages[r.stage]||'In review';
    const count=r.journeyPosting?.feeIds?.length;
-   const detail=posted?(count?`${count} fee${count===1?'':'s'} added`:''):approved?'Ready to add to Journey':'';
+   const detail=[Number(r.net)?`RM ${MONEY(r.net)} before SST`:'',posted?(count?`${count} fee${count===1?'':'s'} added`:''):approved?'Ready to add to Journey':''].filter(Boolean).join(' · ');   // 1D79: how much it is
    return `<div class="qx-invoice-row"><div class="qx-invoice-id"><strong>${esc(r.invoiceRef||'Invoice')}</strong><span>${esc(r.supplier||'')}</span></div>
     <div class="qx-invoice-progress"><span class="qx-invoice-chip ${approved?'qx-invoice-approved':''}">${esc(label)}</span>${detail?`<small>${esc(detail)}</small>`:''}</div>
     <a class="qx-invoice-link" href="invoice_verification.html?returnQuote=${encodeURIComponent(id)}#review=${encodeURIComponent(r.id)}" data-linked-review="${esc(r.id)}" aria-label="${esc((approved&&!posted?'Review and add':'Open review for')+' '+(r.invoiceRef||'invoice'))}">${approved&&!posted?'Review & add':'Open review'} ↗</a></div>`;
-  }).join(''):linkedInvoiceMessage('No linked invoices yet.'));
+  }).join('')+invoicedAgainst(result.together):linkedInvoiceMessage('No linked invoices yet.'));
   showReconciliationMarks();
  }catch(e){
   if(!isCurrent())return;

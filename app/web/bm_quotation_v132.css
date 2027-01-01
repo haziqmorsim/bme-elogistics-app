@@ -152,6 +152,11 @@ html body #quoteEditor #worksheetPanel #sectionList .quote-grid td.value.amount 
 .qx-invoice-link{display:inline-flex;justify-content:center;padding:9px 12px;border-radius:9px;color:#eaf2ff;background:rgba(160,190,248,.09);border:1px solid rgba(160,190,248,.3);font-size:12px;font-weight:700;text-decoration:none;white-space:nowrap}
 .qx-invoice-link:hover{background:rgba(160,190,248,.18)}
 .qx-invoice-link:focus-visible{outline:2px solid #c1d6fb;outline-offset:3px}
+/* 1D79: the invoices of an approved job against what was approved */
+.qx-invoice-sum{list-style:none;margin:0;padding:11px 16px;border-top:1px solid rgba(179,193,220,.28);display:grid;gap:6px}
+.qx-invoice-sum li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 18px;font-size:12.5px;color:var(--muted)}
+.qx-invoice-sum b{font-weight:750;color:#dfe9fb}.qx-invoice-sum .over b{color:#f3b96a}.qx-invoice-sum .same b{color:#8fd8ac}
+html[data-theme="light"] .qx-invoice-sum b{color:#1f2b45}html[data-theme="light"] .qx-invoice-sum .over b{color:#a8520b}html[data-theme="light"] .qx-invoice-sum .same b{color:#0d7350}
 .qx-invoice-empty{display:block;margin:0;padding:15px 16px;font-size:12px;color:var(--muted)}
 html[data-theme="light"] .qx-invoice-chip{color:#244da6;background:#eaeef6;border-color:#bcc5d7}
 html[data-theme="light"] .qx-invoice-chip.qx-invoice-approved,html[data-theme="light"] .qx-invoice-link{color:#2a54ac;background:#ecf0f7;border-color:#b8c5dc}

@@ -54,6 +54,11 @@ HOWTO = [
         'The manager chooses the supplier and presses **✓ Approve · Finalize & Lock**, or **Send back** and says what has to change.',
         'A job that came back says at the top what has to change. Change it, then press **Send it again**.',
         'An invoice is sent for approval in **AI Verification** with **Submit to Manager**.')),
+    ('job_services', 'quotation', (r'\b(add|put|type|enter|where|include)\b.{0,24}\b(fumigation|insurance|survey|other services?)\b', r'\b(fumigation|insurance|survey|other services?)\b.{0,24}\b(in|to|into) (?:a|the|my) job\b'),
+     'Fumigation, insurance and other services in a job', (
+        'Open the job in **Jobs**. Under the price table press **+ Fumigation**, **+ Insurance** or **+ Other**.',
+        'Type who charges it, the price and how many. It is added to the total of every supplier, because it comes from another company.',
+        'After the approval its supplier gets a work order of his own, and his invoice is checked in **AI Verification** like the others.')),
     ('job_back', 'quotation', (r'\b(send|sent|give|gave)\b.{0,24}\bback\b', r'\breject\w*\b', r'\breturn\b.{0,24}\b(jobs?|invoices?|user)\b'),
      'Send a job or an invoice back, and send it again', (
         'Open it from **Approvals** and press **Send back** (in a job at step 04).',
@@ -144,6 +149,13 @@ HOWTO = [
         'Compare what was read with the paper beside it, tick that you checked it, and press **Continue to AI Comparison**.',
         'Blue fees are the same as in the job. For the others press **Explain next fee**: click the reason and write what happened. A lorry trip needs its delivery order (**Attach proof**).',
         'Press **Submit to Manager**. The next invoice is one click away: **Scan the next one**, or **Open it**.')),
+    ('invoice_parts', 'verification', (r'(?<!scan )(?<!upload )(?<!read )(?<!import )\b(several|two|three|second|another|part(?:ial)?|more than one|twice|double|duplicate)\b.{0,30}\binvoices?\b(?!.{0,24}\b(?:at once|same time|in one go)\b)', r'\binvoices?\b.{0,40}\b(twice|same job|one job|in parts|already (?:invoiced|billed|paid))\b',
+                                        r'\b(billed|charged|invoiced|paid)\b.{0,12}\btwice\b', r'\b(fumigation|insurance|survey|other service)s?\b.{0,30}\binvoices?\b', r'\binvoices?\b.{0,30}\b(fumigation|insurance|survey)\b'),
+     'Several invoices for one job', (
+        'Scan each of them in **AI Verification**. The line under **Your action** adds them up: the same as quoted, more than quoted, or not invoiced yet.',
+        'A fee that was on another invoice already says **Billed twice?** Ask the supplier before you go on.',
+        'The fumigation or insurance company sends its own invoice: scan it the same way. It is compared with its price under **Other services** in the job.',
+        'In the job, **Linked invoices** shows every invoice, its amount, and all of them against what was approved.')),
     ('invoice_print', 'verification', (r'\b(print|export|download)\b.{0,24}\binvoices?\b', r'\binvoices?\b.{0,20}\b(to|as|in|into|for)\b.{0,10}\b(pdf|excel|finance)\b'),
      'An invoice check on paper, or the list for Excel', (
         'Open the invoice in **AI Verification** and press **Print / PDF**: one page with every fee, the reason and who approved it.',

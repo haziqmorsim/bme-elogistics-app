@@ -732,6 +732,15 @@ html[data-theme="light"] .bm-explain-upload-status.bad { color:#9f2638; }
 @media(max-width:620px){.vx-match-one label{grid-template-columns:minmax(0,1fr)}}
 /* 1D75: the question the reason answers, over the form; what a difference looks like is marked, never chosen */
 .bm-why .bm-ask{margin:10px 0 10px;font-size:15.5px;line-height:1.35;font-weight:700;color:var(--bm-text);overflow-wrap:anywhere}
+/* 1D79: a part of the quantity: the sentence stands ready */
+html body .bm-say{display:grid;gap:8px;margin:0 0 10px}
+html body .bm-say button{all:unset;box-sizing:border-box;display:flex;align-items:baseline;gap:10px;width:100%;padding:10px 12px;border:1px dashed var(--bm-line-strong,#9db2d8);border-radius:10px;cursor:pointer;font-size:13px;line-height:1.4;color:var(--bm-text);font-family:inherit}
+html body .bm-say button b{flex:none;font-size:12px;font-weight:750;color:var(--bm-teal,#1c4fb8)}
+html body .bm-say button span{min-width:0;overflow-wrap:anywhere}
+html body .bm-say button:hover{border-style:solid;background:var(--bm-surface-2,rgba(28,79,184,.06))}
+html body .bm-say button:focus-visible{outline:2px solid var(--bm-focus,#1c4fb8);outline-offset:2px}
+html body .bm-say label.inline{display:flex;align-items:center;gap:8px;margin:0;font-size:12.5px;font-weight:500;color:var(--bm-text-2,inherit)}html body .bm-say label:has(:disabled){opacity:.55}
+html body .bm-say label.inline input.bm-say-all{flex:none;width:16px;min-width:16px;height:16px;margin:0}html body .bm-say label.inline span{flex:1;min-width:0}
 .bm-explain-chips button[data-likely]{border-color:var(--bm-blue,#3f6fc4)!important;box-shadow:inset 0 0 0 1px var(--bm-blue,#3f6fc4)}
 .bm-explain-chips button i{font-style:normal;font-size:11px;font-weight:600;margin-left:7px;opacity:.72}
 .vx-match-all{margin:10px 16px 2px}

@@ -1157,7 +1157,7 @@ class Handler(SimpleHTTPRequestHandler):
         a quotation finalized that way waits for the invoice again. Never stops the verification step itself."""
         try:
             qid=rec.get('quoteId');stage=rec.get('workflowStage')
-            if not qid:return None
+            if not qid or str(rec.get('supplierId') or '').startswith('svc:'):return None   # 1D79: the invoice of the fumigation does not say who won the job
             if stage=='COO_APPROVED':
                 linked=verification.records_for_quote(qid)
                 if quotation_board.get_status(qid) in ('Preparing','Manager Review'):
@@ -2064,9 +2064,9 @@ class Handler(SimpleHTTPRequestHandler):
             if not rid:return self.respond(200,{'codes':verification.journey_codes()})
             try:return self.respond(200,{'codes':verification.journey_codes(),'suggest':verification.journey_suggestions(rid)})
             except KeyError:return self.respond(404,{'error':'Verification not found'})
-        vsummary=re.fullmatch(r'/api/invoice-verification/quotation/([a-fA-F0-9-]{36})/summary',url)
-        if vsummary:
-            try:return self.respond(200,verification.quotation_reconciliation_summary(vsummary.group(1)))
+        vsummary=re.fullmatch(r'/api/invoice-verification/quotation/([a-fA-F0-9-]{36})/(summary|suppliers)',url)
+        if vsummary:   # 1D79: suppliers = who can send an invoice for the job, the fumigation's or the insurance's supplier too
+            try:return self.respond(200,verification.quotation_reconciliation_summary(vsummary.group(1)) if vsummary.group(2)=='summary' else {'suppliers':verification.suppliers_for_invoice(vsummary.group(1))})
             except KeyError:return self.respond(404,{'error':'This job no longer exists — it may have been deleted'})
             except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)})
         if url in ('/api/invoice-verification/cost-history','/api/quotation-cost-history'):
