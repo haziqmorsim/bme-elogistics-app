@@ -183,6 +183,8 @@ def fix_fee(fee, measures=()):
         figs = _figures(raw)
         printed = lambda v, d=0.005: any(abs(f[0] - v) < d for f in figs)
         one_x_amount = abs(q - 1) < 1e-9 and abs(p - net) < 0.006
+        if not one_x_amount and printed(q, 0.0005) and printed(p) and abs(q * p - net) <= 0.0051:
+            return False          # 1D72: "3 | 235.00 | 3 | 765.00 | 3,000.00": 3 x 235.00 stands there and is the amount; 0.235 x 3,000.00 was made of it
         pick = best_pair(raw, net, q, p, tol=0.0051)
         strong = False
         if pick:

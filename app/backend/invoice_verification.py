@@ -183,7 +183,7 @@ def _fee_family_c(value):
 def match_score(a,b):
     return _match_score(str(a or ''),str(b or ''))
 
-_OFTEN_ONE=({'CUSTOMS_CLEARANCE','CUSTOMS_DECLARATION','FORWARDING'},{'HANDLING','AGENCY','ADMIN'},{'DOCUMENTATION','BILL_OF_LADING'},{'EDI','MANIFEST'},{'FUMIGATION','ISPM'},{'DEPOT_GATE','GATE_PASS'})      # as SOFT of web/fee_types.js
+_OFTEN_ONE=({'CUSTOMS_CLEARANCE','CUSTOMS_DECLARATION','FORWARDING'},{'HANDLING','AGENCY','ADMIN'},{'DOCUMENTATION','BILL_OF_LADING'},{'EDI','MANIFEST'},{'FUMIGATION','ISPM'},{'DEPOT_GATE','GATE_PASS'},{'INSPECTION','SURVEY'},{'INSPECTION','CUSTOMS_EXAMINATION'},{'RIGGING','LOADING_UNLOADING'})      # as SOFT of web/fee_types.js
 _BARE_LORRY=re.compile(r'(?:(?:TRANSPORT(?:ATION)?|HAULAGE|DELIVERY)\s+(?:BY\s+)?)?(?:LORRY|LORRIES|TRUCKS?|PRIME\s+MOVERS?)(?:\s+(?:HIRE|RENTAL|TRANSPORT(?:ATION)?|SERVICES?))?(?:\s+(?:CHARGES?|FEES?|COSTS?))?')
 _TRAILER,_LORRY=re.compile(r'\bTRAILERS?\b',re.I),re.compile(r'\bLORR(?:Y|IES)\b|\bTRUCKS?\b',re.I)
 @functools.lru_cache(maxsize=60000)
@@ -204,7 +204,7 @@ def _match_score(a,b):
     import fee_map
     try:
         ma,mb=fee_map.classify(a),fee_map.classify(b)
-        verdict=fee_map.same_fee(ma,mb) if ma.types and mb.types else None
+        verdict=fee_map.same_fee(ma,mb) if ma.types and mb.types and not fee_map.unlike(ma,mb) else None
     except Exception:   # noqa: BLE001 — the fee words below still decide
         ma=mb=verdict=None
     # 1D24: a 20-ton trailer and a 20-ton lorry of the same tonnage are the same vehicle under two names
@@ -214,6 +214,7 @@ def _match_score(a,b):
                      or not _sizes(str(x))[0] and not _sizes(str(y))[0] and _sizes(str(x))[1] and _sizes(str(x))[1]==_sizes(str(y))[1]):   # 1D32: or, no tonnage written, of the same length
             return match_score(_TRAILER.sub('LORRY',str(x)),y)
     base=_word_score(a,b)
+    if ma and mb and fee_map.unlike(ma,mb) and any({ma.primary,mb.primary}<=g for g in _OFTEN_ONE) and not _hard_conflict(a,b):return max(base,.55)      # 1D72: "Inspection fee" of a quoted "Survey fee": offered
     # 1D32: "K2 declaration" of a quoted "Customs clearance": most suppliers mean the same work. Offered, never paired by itself unless the amount says so
     if verdict=='' and {ma.primary,mb.primary}=={'CUSTOMS_CLEARANCE','CUSTOMS_DECLARATION'} and len(ma.types)==len(mb.types)==1 \
             and not ({ma.side,mb.side}=={'ORIGIN','DESTINATION'}) and not _hard_conflict(a,b):
@@ -275,7 +276,7 @@ def _hard_conflict(a,b,kind=''):
     for pair in ({'ORIGIN','DESTINATION'},{'IMPORT','EXPORT'},{'FCL','LCL'}):
         if wa & pair and wb & pair and wa & pair != wb & pair:return True
     if (wa ^ wb) & ({'DG','OVERTIME','BUNDLED','BASE','INCREASE','DETENTION','DEMURRAGE','WAITING','LIFT_ON','LIFT_OFF'}
-                    -({'WAITING','DETENTION','DEMURRAGE'} if kind=='WAITING' else {'DG'} if kind.startswith('DG_') else set())):return True
+                    -({'WAITING','DETENTION','DEMURRAGE'} if kind=='WAITING' else {'DG'} if kind.startswith('DG_') else {'OVERTIME'} if kind=='OVERTIME' else set())):return True
     if 'SURCHARGE' in wa ^ wb:
         # "THC surcharge" is not the THC; "OOG surcharge" is the OOG charge (a surcharge by its nature)
         import fee_map
@@ -604,7 +605,7 @@ def quote_rows(quotation,supplier_id):
                         'section':section.get('name') or '', 'tonnage':row.get('tonnage') or '',
                         'container':row.get('container') or '', 'lengthFt':row.get('lengthFt') or '',
                         'uom':b.get('uom') or '', 'rate':rate,'qty':qty,'total':total,
-                        'source':b.get('sourceRef') or '','includes':_clean_includes(b.get('includes')),**({'group':True} if parts else {})}))
+                        'source':b.get('sourceRef') or '','includes':_clean_includes(b.get('includes')) or _clean_includes(whole_parts.names(b)),**({'group':True} if parts else {})}))      # 1D72: a sum that was changed by hand still covers its fees
     return out
 
 # 1D24: one unit under its different spellings ("CTR" / "Container", "KGS" / "KG", "SHPT" / "Job")

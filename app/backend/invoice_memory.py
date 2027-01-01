@@ -262,7 +262,7 @@ def apply(scan, pages=None, known=()):
                     used_stamps.add(p)
                     break
         current = project_code(doc.get('shipment'))
-        if re.match(r'^(?!MP|PB|ST)[A-Z]{1,3}\d{4}-\d{2,4}(?:/|$)', current) and not printed_projects([current], known_all):
+        if re.match(r'^(?!MP|PB|ST|MT\d{4}\b)[A-Z]{1,3}\d{4}-\d{2,4}(?:/|$)', current) and not printed_projects([current], known_all):
             # 1C23: "PROJECT NO : JL2609-026/LE0101-023" on a forwarder's invoice is the forwarder's own job file,
             # not a BoilerMech project — kept as a reference, the project comes from the stamp / memory / the user
             doc['supplierJobRef'] = doc.get('shipment')

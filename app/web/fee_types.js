@@ -1,7 +1,7 @@
 /* BoilerMech 1D32 — what a fee is, by its name: the browser's copy of fee_map.py (the map the invoice check, the price
    history and Master List use). "Map supplier quote" asks it before it puts a supplier's price on a fee of the job:
    "Freight surcharge" is not the ocean freight, "B/L amendment" is not the B/L fee, "Surrender B/L" is the telex release.
-   TYPES, SECONDARY, NOISE and SUB must stay identical to fee_map.py — tests/python/test_v1d32.py compares the two, and the
+   TYPES, LATE, SECONDARY, NOISE and SUB must stay identical to fee_map.py — tests/python/test_v1d32.py compares the two, and the
    answers for some hundred names. No DOM; sizes, vehicles and places are judged by quote_aligner.js itself. */
 (function(root){'use strict';
 const TYPES=[
@@ -40,14 +40,14 @@ const TYPES=[
  ["OOG","Out of gauge (OOG) surcharge","\\bOOG\\b|\\bOUT\\s+OF\\s+GAUGE\\b|\\bODC\\b|\\bOVER\\s*(?:WIDTH|HEIGHT|DIMENSION)\\b"],
  ["DG_SUBMISSION","DG submission / port approval","\\bDG\\s+(?:SUBMISSION|APPROVAL|DECLARATION|PERMIT)\\b|\\bLPK\\b(?!\\s+(?:PORT|TARIFF))|\\bLEMBAGA\\s+PELABUHAN\\b"],
  ["DG_SURVEY","DG survey / inspection","\\bDG\\s+(?:SURVEY\\w*|CARGO\\s+INSPECTION|INSPECTION)\\b"],
- ["DG_SURCHARGE","DG surcharge","\\bDG\\s+(?:SURCHARGE|FEE|CHARG\\w*)\\b|\\bDANGEROUS\\s+GOODS?\\s+SURCHARGE\\b|\\bIMO\\s+SURCHARGE\\b"],
- ["CONTAINER_MAINTENANCE","Container maintenance (CMC)","\\bCMC\\b|\\b(?:CONTAINER|EQUIPMENT)\\s+MAINT[AE]N[AE]NCE\\b"],
+ ["DG_SURCHARGE","DG surcharge","\\bDG\\s+(?:CARGO\\s+)?(?:SURCHARGE|FEE|CHARG\\w*|HANDLING)\\b|\\bDANGEROUS\\s+(?:GOODS?|CARGO)\\s+(?:SURCHARGE|FEES?|CHARG\\w*|HANDLING)\\b|\\bIM(?:O|DG)\\s+(?:SURCHARGE|FEES?|CHARG\\w*)\\b|\\bHAZ(?:MAT|ARDOUS)\\b"],
+ ["CONTAINER_MAINTENANCE","Container maintenance (CMC)","\\bCMC\\b|\\b(?:CONTAINER|EQUIPMENT)\\s+MAINT[AE]N[AE]NCE\\b|\\bEMF\\b|\\bEQUIPMENT\\s+MANAGEMENT\\b"],
  ["CHANNEL_MAINTENANCE","Channel maintenance","\\bCHANNEL\\s+MAINT[AE]N[AE]NCE\\b|\\bDREDGING\\b"],
  ["CONTAINER_CLEANING","Container cleaning / ARC","\\bCLEANING\\b|\\bWASHING\\b|\\bARC\\b|\\bDIRTY\\s+CONTAINERS?\\b"],
  ["CARGO_TRACKING_NOTE","Cargo tracking note (ECTN / BSC)","\\bECTN\\b|\\bBE?SC\\b|^\\s*CTN\\s+(?:FEES?|CHARG\\w*|APPLICATION)|\\bCARGO\\s+TRACKING\\s+NOTE\\b|\\bBORDEREAU\\b"],
  ["SEAL","Container seal","\\bSEAL(?:S|ING)?\\b"],
  ["VGM","VGM / SOLAS weighing","\\bVGM\\b|\\bSOLAS\\b|\\bSOLAR\\s+(?:CHARG\\w*|FEES?)\\b|\\bVERIFIED\\s+GROSS\\s+MASS\\b|\\bWEIGH(?:T|ING)?\\s*BRIDGE\\b|\\bWEIGHING\\b|\\bWEIGHT\\s+CERTIFICATE\\b"],
- ["TELEX","Telex / surrender release","\\bTELEX\\b|\\bSURRENDER\\w*\\b|\\bEXPRESS\\s+RELEASE\\b"],
+ ["TELEX","Telex / surrender release","\\bTELEX\\b|\\bSURRENDER\\w*\\b|\\bEXPRESS\\s+RELEASE\\b|\\bT\\s*/\\s*R\\s+(?:FEES?|CHARG\\w*)\\b|^\\s*T\\s*/\\s*R\\s*$|\\bTLX\\b"],
  ["SMK","SMK (customs e-declaration)","\\bSMK\\b"],
  ["EDI","EDI / Dagang Net","\\bEDI\\b|\\bELECTRONIC\\s+DATA\\b|\\bDAGANG\\s*NET\\b|\\bE\\s*-\\s*DECLARATION\\b|\\bU\\s*-?\\s*CUSTOMS\\b"],
  ["AIR_WAYBILL","Air waybill (AWB)","\\b[HM]?\\s?AWB\\b|\\bAIR\\s*-?\\s*WAY\\s*-?\\s*BILL\\b"],
@@ -85,7 +85,7 @@ const TYPES=[
  ["STUFFING","Stuffing / unstuffing","\\b(?:UN)?STUFF\\w*\\b|\\bLOADING\\s+INTO\\s+CONTAINER\\b|\\bDEVANNING\\b|\\bVANNING\\b"],
  ["LOADING_UNLOADING","Loading / unloading labour","\\b(?:UN)?LOADING\\b|\\bLABOU?R\\b|\\bRIGGERS?\\b|\\bMANPOWER\\b|\\bWORKERS\\b|\\bSTEVEDOR\\w*\\b"],
  ["CRANE","Crane hire","\\bCRANES?\\b|\\bCRAN(?:AGE|GE)\\b|\\bHIAB\\b"],
- ["FORKLIFT","Forklift","\\bFORK\\s*LIFTS?\\b"],
+ ["FORKLIFT","Forklift","\\bFORK\\s*LIFTS?\\b|\\bF\\s*/\\s*L\\s+(?:CHARG\\w*|FEES?|RENTAL|HIRE)\\b|\\bREACH\\s*-?\\s*STACKERS?\\b"],
  ["LASHING","Lashing / securing","\\bLASHING\\b|\\bSECURING\\b|\\bCHO(?:C)?KING\\b|\\bDUNNAGE\\b|\\bSTRAPPING\\b"],
  ["PACKING","Packing / crating","\\bPACKING\\b|^\\s*PACKAGING\\b|\\bPALLETI[SZ]\\w*\\b|\\bCRATING\\b|\\bWOODEN\\s+(?:CASE|CRATE|BOX)\\w*\\b|\\bRE\\s*-?\\s*PACKING\\b|\\b(?:SHRINK\\s*-?\\s*)?WRAP(?:PING)?\\b|^\\s*PALLETS?\\b\\s*(?:CHARG\\w*|FEES?|COSTS?)?(?=\\s*(?:$|[-:;(@*]|,\\s|/\\s*\\d|\\d|X\\s|PER\\s|SUBJECT\\s|FOR\\s|AT\\s|FROM\\s))"],
  ["THC","Terminal handling (THC)","\\bTHC\\b|\\bTERMINAL\\s+HANDLING\\b|\\bTERMINAL\\s+CHARG\\w*\\b"],
@@ -94,10 +94,11 @@ const TYPES=[
  ["PORT_CHARGES","Port charges / port dues","\\bPORT\\s+(?:CHARG\\w*|DUES?|FEES?|TARIFFS?|HANDLING)\\b|\\bWHARFAGE\\b|\\bWHARF\\s+(?:CHARG\\w*|FEES?|DUES?)\\b"],
  ["LOCAL_CHARGES","Local charges","\\bLOCAL\\s+CHARG\\w*\\b|^\\s*(?:ORIGIN|DEST(?:INATION)?|EXPORT|IMPORT|POL|POD)\\s+CHARG\\w*\\s*$"],
  ["WAREHOUSE_HANDLING","Warehouse handling","\\bWAREHOUSE\\s+HANDLING\\b"],
- ["HANDLING","Handling","\\bHANDLING\\b|\\bHANDLE\\b"],
+ ["HANDLING","Handling","\\bHANDLING\\b|\\bHANDLE\\b|^\\s*H\\s*/\\s*C\\s*(?:FEES?|CHARG\\w*)?\\s*$"],
  ["STORAGE","Storage / warehouse","\\bST(?:OR|RO)AGE\\b|\\bSTORE\\s+RENT\\w*\\b|\\bWAREHOUS\\w*\\b(?!\\s+(?:LIFT\\w*|(?:UN)?LOADING|(?:UN)?STUFFING|LABOU?R|MANPOWER|CRANE|FORKLIFT)\\b)"],
  ["ESCORT","Escort","\\bESCORT\\b|\\bPILOT\\s+(?:CARS?|VEHICLES?)\\b"],
  ["PERMIT","Permit","\\bPERMIT\\b|\\bJPJ\\b|\\bAPAD\\b"],
+ ["REDELIVERY","Re-delivery","\\bRE\\s*-?\\s*DELIVER\\w*\\b|\\bSECOND\\s+DELIVERY\\b|\\bFAILED\\s+DELIVERY\\b"],
  ["AIR_FREIGHT","Air freight","\\bAIR\\s*FREIGHT\\b|\\bAIR\\s+CARGO\\b"],
  ["OCEAN_FREIGHT","Ocean / sea freight","\\b(?:OCEAN|SEA|DOMESTIC|COASTAL|BARGE|VESSEL|BASIC|MAIN|MARINE)\\s+FREIGHT\\b|\\bSEAFREIGHT\\b|\\bTRANSPORT\\w*\\s*\\(\\s*SEA\\s*\\)|(?<!ROAD )(?<!LAND )(?<!INLAND )(?<!AIR )\\bFREIGHT\\b(?!\\s+(?:COLLECT|PREPAID|FORWARD|RATE\\s+(?:SURCHARGE|INCREASE|RESTORATION)))|\\bFAK\\b|\\bDIRECT\\s+LOADING(?:\\s+TO\\s+VESSEL)?\\b|\\bSHIPPING\\s+CHARG\\w*\\b|\\bPORT\\s+TO\\s+PORT\\b|\\bDOOR\\s+TO\\s+PORT\\b|\\bLINER\\s+TERMS?\\b|\\bCY\\s*/\\s*CY\\b|^\\s*BARGE(?:\\s+(?:CHARTER|HIRE|CHARG\\w*|FEES?))?\\s*$|\\b(?:BARGE|VESSEL|LANDING\\s+CRAFT|LCT)\\b.*\\b(?:CHARTER|HIRE)\\b|^\\s*BARGE\\s+\\d{2,3}\\s*(?:FT|FEET|\\')\\s*$"],
  ["TRANSPORT","Land transport / haulage","\\bTRANSPORT\\w*\\b|\\bH(?:AU|UA)L(?:AGE|IER|ING)\\b|\\bTRUCK\\w*\\b|\\bLORR(?:Y|IES)\\b|\\bTRAILERS?\\b|\\bLOW(?:ER)?\\s*-?\\s*(?:LOADER|BED(?:D?ER)?|BOY)S?\\b|\\bLO\\s*-\\s*(?:LOADER|BED)\\b|\\bL\\s*/\\s*LOADER\\b|\\bPRIME\\s+MOVER\\b|\\bFLAT\\s*-?\\s*BED\\w*\\b|\\bSELF\\s*-?\\s*LOADERS?\\b|\\bTILT\\s*-?\\s*(?:TRAY|BED)S?\\b|\\bTIPPERS?\\b|\\bHIAB\\s+\\d+\\s*-?\\s*T(?:ON(?:NE)?S?)?\\b|\\b\\d+\\s*-?\\s*T(?:ON(?:NE)?S?)?\\s+HIAB\\b|\\bMULTI\\s*-?\\s*AXLES?\\b|\\b(?:STEP|DROP)\\s*-?\\s*DECKS?\\b|\\b\\d+\\s*-?\\s*T(?:ON(?:NE)?S?)?\\s+VANS?\\b|\\bVANS?\\s+\\d|\\bSIDE\\s*-?\\s*(?:LOADER|LIFTER)\\b|\\bCURTAIN\\s*-?\\s*SIDERS?\\b|\\bLAST\\s+MILE\\b|\\bDELIVER(?:Y|IES|ED)\\b|\\bPICK\\s*-?\\s*UP\\b|\\bCOLLECTION\\b|\\bCARTAGE\\b|\\bDRAYAGE\\b|\\bINLAND\\b|\\bDOUBLE\\s+AXLE\\b|\\bROAD\\s+FREIGHT\\b|\\bINLAND\\s+FREIGHT\\b|\\bLINE\\s*-?\\s*HAUL\\b|\\bLAND\\s+(?:FREIGHT|TRANSPORT)\\b|\\bLAND\\s+TO\\s+LAND\\b|\\bPORT\\s+TO\\s+(?:SITE|DOOR|FACTORY|WAREHOUSE)\\b|\\b(?:FACTORY|SITE|DOOR|WAREHOUSE)\\s+TO\\s+(?:PORT|JETTY|SITE|DOOR|WAREHOUSE)\\b"],
@@ -110,9 +111,30 @@ const TYPES=[
  ["ADMIN","Administration fee","^\\s*PROCESSING\\s*(?:FEES?|CHARG\\w*)?\\s*$|^\\s*ADMIN\\b\\s*(?:FEES?|CHARG\\w*|COSTS?)?(?=\\s*(?:$|[-:;(@*]|,\\s|/\\s*\\d|\\d|X\\s|PER\\s|SUBJECT\\s|FOR\\s|AT\\s|FROM\\s))"],
  ["CANCELLATION","Cancellation","\\bCANCEL(?:L?ATIONS?|LED)?\\b|\\bFUTILE\\s+TRIP\\b|\\bDEAD\\s*-?\\s*FREIGHT\\b"],
  ["OTHER","Other / service charges","^(?:OTHER|MISC\\w*\\.?|SUNDRY|SERVICE)\\s+(?:CHARG\\w*|FEES?|COSTS?|ITEMS?)(?=\\s*(?:$|[-:;(@*]|,\\s|/\\s*\\d|\\d|X\\s|PER\\s|SUBJECT\\s|FOR\\s|AT\\s|FROM\\s))|^\\s*(?:OTHERS|MISC\\.?)\\s*$|\\bMISCELLANEOUS\\b|\\bSUNDRIES\\b"]];
+// 1D72: names that say none of the fees above, looked at only then (LATE of fee_map.py)
+const LATE=[
+ ["OVERTIME","Overtime / after hours","\\bOVER\\s*-?\\s*TIME\\b|^\\s*O\\s*/?\\s*T\\s+(?:CHARG\\w*|FEES?)\\s*$|\\bAFTER\\s+(?:OFFICE|WORKING)\\s+HOURS?\\b|\\b(?:SUNDAY|SATURDAY|HOLIDAY|NIGHT|WEEKEND)\\s+(?:SURCHARGES?|CHARG\\w*|FEES?|WORK\\w*|RATES?)\\b"],
+ ["MOBILISATION","Mobilisation / demobilisation","\\b(?:DE\\s*-?\\s*)?MOBILI[SZ]ATION\\b|\\bMOB\\b|\\bDE\\s*-?\\s*MOB\\b"],
+ ["EMPTY_RETURN","Empty return","\\bEMPTY\\s+(?:CONTAINERS?\\s+)?RETURN\\w*\\b|\\bRETURN\\w*\\s+(?:OF\\s+)?(?:THE\\s+)?EMPTY\\b|\\bEMPTY\\s+(?:RUN|TRIP)\\b"],
+ ["BANK_CHARGE","Bank charges","\\bBANK\\s+CHARG\\w*\\b|\\bT\\s*/?\\s*T\\s+(?:CHARG\\w*|FEES?)\\b|\\bTELEGRAPHIC\\s+TRANSFER\\b"],
+ ["CONTAINER_DAMAGE","Container damage / repair","\\bCONTAINERS?\\s+(?:DAMAGE\\w*|REPAIR\\w*)\\b|\\b(?:DAMAGED?|REPAIR\\w*)\\s+(?:OF\\s+)?CONTAINERS?\\b"],
+ ["CONTAINER_DEPOSIT","Container deposit","\\bCONTAINERS?\\s+DEPOSIT\\b|\\bDEPOSIT\\s+(?:FOR|OF)\\s+CONTAINERS?\\b"],
+ ["REEFER","Reefer plug-in / power","\\bPLUG\\w*\\s*-?\\s*IN\\b|\\bREEFER\\b|\\bELECTRICITY\\b|\\bGEN\\s*-?\\s*SET\\b"],
+ ["INSPECTION","Inspection","^\\s*(?:CARGO\\s+|CONTAINER\\s+)?INSPECTIONS?\\s*(?:FEES?|CHARG\\w*)?\\s*$"],
+ ["RIGGING","Rigging / machinery moving","\\bRIGGING\\b|\\bMACHINERY\\s+MOVING\\b|\\bJACKING\\b"],
+ ["LABELLING","Labelling / marking","\\b(?:RE\\s*-?\\s*)?LABELL?ING\\b|\\bMARKING\\b"],
+ ["SUPERVISION","Supervision","\\bSUPERVIS\\w*\\b"],
+ ["BOND","Customs bond / bank guarantee","\\bCUSTOMS?\\s+BOND\\b|\\bBOND\\s+(?:FEES?|CHARG\\w*)\\b|\\bBANK\\s+GUARANTEE\\b|\\bBG\\s+(?:FEES?|CHARG\\w*)\\b"],
+ ["TALLY","Tally","\\bTALLY(?:ING)?\\b"],
+ ["EIR","Equipment handover (EIR)","\\bEIR\\b|\\bEQUIPMENT\\s+HAND\\s*-?\\s*OVER\\b|\\bINTERCHANGE\\s+RECEIPT\\b"],
+ ["FREE_TIME","Free time extension","\\bFREE\\s+(?:TIME|DAYS?)\\b"],
+ ["RETURN_TRIP","Return trip","\\bRETURN\\s+(?:TRIP|LOAD|JOURNEY)\\b|\\bBACK\\s*-?\\s*(?:HAUL|LOAD)\\w*\\b"],
+ ["EXTRA_MOVE","Extra movement","\\b(?:EXTRA|ADDITIONAL)\\s+MOVEMENTS?\\b"],
+ ["MANIFEST","Manifest","\\bE\\s*-?\\s*MANIFEST\\b"],
+ ["NO_SHOW","No show / roll over","\\bNO\\s*-?\\s*SHOW\\b|\\bROLL\\s*-?\\s*OVER\\b|\\bSHUT\\s*-?\\s*OUT\\b"]];
 const SECONDARY=new Set(["DG_SURCHARGE", "OOG"]),NOISE=new Set(["ADMIN", "ALL", "AND", "AT", "BY", "CHARGE", "CHARGER", "CHARGERS", "CHARGES", "CHG", "CHGS", "COST", "COSTS", "FEE", "FEES", "FOR", "IN", "INCLUDED", "MYR", "NOT", "OF", "ON", "ONE", "PER", "PROVIDE", "RM", "SERVICE", "SERVICES", "SUPPLY", "SURCHARGE", "SURCHARGES", "THE", "TRIP", "TRIPS", "USD", "WAY", "WITH"]),SUB=new Set(["ADDITIONAL", "AMEND", "AMENDMENT", "APPLICATION", "CANCELLATION", "CARPENTER", "CERTIFICATE", "CERTIFICATES", "CORRECTION", "COURIER", "DEMOBILIZATION", "EMPTY", "ENDORSEMENT", "EXPRESS", "EXTRA", "HOLIDAY", "MOBILISATION", "MOBILIZATION", "NIGHT", "OVERTIME", "PHARMACY", "REISSUE", "RETURN", "ROUND", "SPECIAL", "SUNDAY", "SURVEYOR", "SWITCH", "UNSTUFF", "UNSTUFFING", "URGENT", "WOODEN"]);
 const TWICE=new Set('EMERGENCY_SURCHARGE LOW_SULPHUR_FUEL LOW_SULPHUR BAF FAF CAF TAF GRI PEAK_SEASON WAR_RISK IMBALANCE ISPS THC CONTAINER_MAINTENANCE VGM EDI AIR_WAYBILL BILL_OF_LADING DELIVERY_ORDER'.split(' '));   // a short name and the same name in full are said once
-const RX=TYPES.map(([k,,p])=>[k,new RegExp(p)]),KEEP_PLACE=new Set(['PACKING','STORAGE','JETTY','CRANE','LIFT_ON_OFF','FORWARDING']);
+const RX=TYPES.map(([k,,p])=>[k,new RegExp(p)]),LATE_RX=LATE.map(([k,,p])=>[k,new RegExp(p)]),LABEL=Object.fromEntries([...LATE,...TYPES].map(([k,l])=>[k,l])),KNOWN=new Set(TYPES.map(t=>t[0])),KEEP_PLACE=new Set(['PACKING','STORAGE','JETTY','CRANE','LIFT_ON_OFF','FORWARDING']);
 const SURCHARGE=new Set('OVERWEIGHT OVERLENGTH HAULAGE_RECOVERY COST_RECOVERY AGENCY_RECOVERY EMERGENCY_SURCHARGE LOW_SULPHUR LOW_SULPHUR_FUEL LOW_SULPHUR_ANY BAF FAF CAF TAF GRI PEAK_SEASON WAR_RISK CONGESTION ISPS IMBALANCE CANAL EMISSION REMOTE_AREA FREIGHT_RATE_SURCHARGE RATE_RESTORATION THC_RATE_INCREASE'.split(' '));
 const strip=(t,set)=>t.replace(new RegExp('^['+set+']+|['+set+']+$','g'),'');
 const ROUTE_END=/\s+(?:-\s*)?(?:\d{1,2}\s*['’′]?\s*(?:GP|HC|HQ|FT|FR|OT|DC)\b|\d{2}\s*['’′](?=\s|$)|\d+\s*(?:T|TON\w*|FT)\b|DATED\b|ON\s+\d|DO\s+\S+|D\/O\b|INV\b|\(|\+|,\s*(?:INCLUDED|INCL)\b|-\s+(?=[^-]*\d{3,})|,?\s*(?:INCL(?:UDED|UDING|USIVE)?|EXCL(?:UDED|UDING|USIVE)?)\.?\b|-\s*(?:OPEN\s*TOP|FLAT\s*RACK|HIGH\s*CUBE|DG\b|REEFER|DRY|GENERAL\s+PURPOSE|STANDARD)\b|-\s*(?:20|40|45)\b).*$/;
@@ -167,6 +189,7 @@ let CUSTOM=[];const memo=new Map();
 /** the names a person mapped in Master List › Fee name mapping: [[name, type]] */
 function setNames(pairs){CUSTOM=(pairs||[]).map(([a,k])=>[std(a).trim(),k]).filter(x=>x[0]).sort((a,b)=>b[0].length-a[0].length)
   .map(([a,k])=>[new RegExp('(?<![A-Z0-9])'+a.replace(/[.*+?^${}()|[\]\\/-]/g,'\\$&').replace(/ /g,'\\s+')+'(?![A-Z0-9])'),k]);memo.clear()}
+const SIZE_WORDS=/(?<![A-Z0-9.])(?:\d{1,2}\s*X\s*)?(?:20|40|45)\s*(?:['\u2019\u2032`]|FT\b|FEET\b)?\s*-?\s*(?:GP|HC|HQ|DC|DV|FR|OT|RF|STD)?(?:\s*(?:CONTAINERS?|CNTRS?|CTRS?))?(?![A-Z0-9])/g;
 const std=t=>root.BMFeeNames?root.BMFeeNames.standard(t):String(t==null?'':t).toUpperCase();
 /** {types, side, dg, words}: the kinds of fee a name says, most specific first; [] when it says none */
 function classify(name){const key=String(name==null?'':name);let out=memo.get(key);if(out)return out;
@@ -182,24 +205,26 @@ function classify(name){const key=String(name==null?'':name);let out=memo.get(ke
  const inside=/\bINCL(?:UD(?:ED|ING|ES)|USIVE)?\b\.?\s+(?:OF\s+|FROM\s+)?/.exec(part);if(inside&&!/\b(?:NOT|EXCL\w*)\s+INCL/.test(part)&&find(part.slice(0,inside.index))[0].length){[types,taken]=find(part.slice(0,inside.index));types=[...types];
   for(const k of find(part.slice(inside.index+inside[0].length))[0])if(!types.includes(k)&&k!=='HANDLING'&&k!=='OTHER')types.push(k)}
  if(!types.length&&part!==s){const gone=new Set(places.match(/[A-Z]+/g)||[]);[types,taken]=find((s.match(/[A-Z0-9/'’()]+/g)||[]).filter(w=>!gone.has(w)).join(' '))}
+ if(!types.length){const bare=part.replace(SIZE_WORDS,' ').trim();if(bare&&bare!==part.trim())[types,taken]=find(bare)}   // 1D72: "PCS 20'", "EIC 40HC"
  if(!types.length){if(/\bPORT\s+TO\s+PORT\b|\bDOOR\s+TO\s+PORT\b|\bLINER\s+TERMS?\b|\bCY\s*\/\s*CY\b/.test(s))types=['OCEAN_FREIGHT'];
   else if(/\bLAND\s+TO\s+LAND\b|\bPORT\s+TO\s+(?:SITE|DOOR|FACTORY|WAREHOUSE)\b|\b(?:FACTORY|SITE|DOOR|WAREHOUSE)\s+TO\s+(?:PORT|JETTY|SITE|DOOR|WAREHOUSE)\b|\bPICK\s*-?\s*UP\b|\bDROP\s*-?\s*OFF\b|\bLOW\s*LO[WA]DER\b|^\s*(?:20|40|45)\s*(?:FT|GP|HC|HQ)\b.*\bTO\b/.test(s))types=['TRANSPORT']}
+ if(!types.length){for(const [k,rx] of LATE_RX){const m=rx.exec(s);if(m){types=[k];taken=s.slice(0,m.index)+' '+s.slice(m.index+m[0].length);break}}}
  types=[...types];const more=(t,no=[])=>{for(const k of find(t)[0])if(!types.includes(k)&&!no.includes(k))types.push(k)};
  if(types.length)for(const m of s.replace(/\([^)]*\)/g,' ').matchAll(/\+\s*([^+]+)/g))more(m[1].replace(/\bAT\s+[A-Z'’ .]+$/,' '));
  if(types.length&&/^\s*LUMP\s+SUM\b/.test(s)&&s.includes(','))more(s.replace(/\([^)]*\)/g,' '),['HANDLING','OTHER','OOG','JETTY','STORAGE']);   // 1D62: a price for a list of works
  if(types.length&&!/\b(?:NOT|EXCL\w*)\s+INCL/.test(s))for(const m of s.matchAll(/\bINCL(?:UDED|UDING|USIVE)?\.?\s+(?:OF\s+)?([A-Z/&, ]{2,40}?)(?=\s+-|\s+\d|$|\s*[(,;])/g))more(m[1],['HANDLING','OTHER']);
  const own=CUSTOM.filter(([rx])=>rx.test(s)).map(x=>x[1]);if(own.length)types=[...new Set([...own,...types])];
  if(types[0]==='IMPORT_DUTY')side='';   // a duty is always the import's
- out={types,side,ends,dg:/\bDG\b|\bDANGEROUS\b|\bIMO\b/.test(s)||types[0]==='DG_SUBMISSION',words:(taken.match(/[A-Z]{3,}/g)||[]).filter(w=>!NOISE.has(w)&&!(OWN_WORDS[types[0]]||[]).includes(w))};
+ out={types,side,ends,dg:/\bDG\b|\bDANGEROUS\b|\bIMO\b|\bIMDG\b|\bHAZ(?:MAT|ARDOUS)\b/.test(s)||types[0]==='DG_SUBMISSION',words:(taken.match(/[A-Z]{3,}/g)||[]).filter(w=>!NOISE.has(w)&&!(OWN_WORDS[types[0]]||[]).includes(w))};
  if(memo.size>6000)memo.clear();memo.set(key,out);return out}
 /** 'same' one fee · 'related' a part, a bundle or an extra of it · '' two different fees · null: one name says no kind of fee */
-function sameFee(a,b){let A=classify(a).types,B=classify(b).types;const fa=classify(a),fb=classify(b);if(!A.length||!B.length)return null;
+function sameFee(a,b){let A=classify(a).types,B=classify(b).types;const fa=classify(a),fb=classify(b);if(!A.length||!B.length||KNOWN.has(A[0])!==KNOWN.has(B[0]))return null;
  const low=['LOW_SULPHUR_ANY','LOW_SULPHUR','LOW_SULPHUR_FUEL'];
  if(A.length===1&&B.length===1&&low.includes(A[0])&&low.includes(B[0])&&(A[0]===low[0]||B[0]===low[0]))A=B=[low[1]];
  if(A.length===1&&B.length===1&&A[0]!==B[0]&&A[0].startsWith('CUSTOMS_')&&B[0].startsWith('CUSTOMS_')&&!/EXAM/.test(A[0]+B[0])&&!(fa.side&&fb.side&&fa.side!==fb.side))return 'related';   // "K2 declaration" · "Customs clearance"
  if(!A.some(k=>B.includes(k)))return '';
  // the two ends of one work are two charges: stuffing and unstuffing, loading and unloading, lift on and lift off
- const pa=std(a),pb=std(b);for(const [x,y] of [[/\bUNSTUFF|\bDEVANN/,/(?<!UN)STUFF|(?<!DE)VANNING|\bLOADING\s+INTO\b/],[/\bUN-?\s?LOADING\b|\bOFF\s*-?\s*LOAD/,/(?<!UN|UN-|OFF|OFF-|OFF )\bLOADING\b(?!\s+(?:PORT|POINT))/],[/\bLIFT\s*-?\s*OFF\b/,/\bLIFT\s*-?\s*ON\b/],[/\bSUEZ\b/,/\bPANAMA\b/]])
+ const pa=std(a),pb=std(b);for(const [x,y] of [[/\bUNSTUFF|\bDEVANN/,/(?<!UN)STUFF|(?<!DE)VANNING|\bLOADING\s+INTO\b/],[/\bUN-?\s?LOADING\b|\bOFF\s*-?\s*LOAD/,/(?<!UN|UN-|OFF|OFF-|OFF )\bLOADING\b(?!\s+(?:PORT|POINT))/],[/\bLIFT\s*-?\s*OFF\b/,/\bLIFT\s*-?\s*ON\b/],[/\bSUEZ\b/,/\bPANAMA\b/],[/\bDE\s*-?\s*MOB/,/(?<!DE|DE-|DE )\bMOB/]])
   if(x.test(pa)!==x.test(pb)&&y.test(pa)!==y.test(pb)&&x.test(pa)!==y.test(pa))return '';
  if(fa.side&&fb.side&&fa.side!=='BOTH'&&fb.side!=='BOTH'&&fa.side!==fb.side)return '';
  if(fa.dg!==fb.dg&&(A[0]!=='TRANSPORT'||[...A,...B].includes('DG_SURCHARGE')))return 'related';
@@ -237,7 +262,7 @@ function rank(a,b){if(plain(a)&&plain(a)===plain(b))return 100;if(classify(a).ty
 const oneRide=(names,b,alike)=>{const Q=root.BMQuoteCalc;if(!Q||!Q.oneLorry||!names.every(isRide)||!isRide(b))return false;if(alike)return true;if(names.length<2)return false;
  const F=names.map(Q.factsOf),one=k=>{const S=[...new Set(F.map(x=>x[k]).filter(Boolean))];return S.length===1?S[0]:0},x={...F[0],f:one('f'),t:one('t')};return !!(x.f&&x.t)&&F.every(y=>Q.oneLorry(x,y))&&Q.oneLorry(x,Q.factsOf(b))};
 /** two names for what is often one work: true when a job can hold them in one row (a person looks at it) */
-const SOFT=[['CUSTOMS_CLEARANCE','CUSTOMS_DECLARATION','FORWARDING'],['HANDLING','AGENCY','ADMIN'],['DOCUMENTATION','BILL_OF_LADING'],['EDI','MANIFEST'],['FUMIGATION','ISPM'],['DEPOT_GATE','GATE_PASS']],PLAIN_SUB=new Set(['APPLICATION','CERTIFICATE','CERTIFICATES','SPECIAL']);
+const SOFT=[['CUSTOMS_CLEARANCE','CUSTOMS_DECLARATION','FORWARDING'],['HANDLING','AGENCY','ADMIN'],['DOCUMENTATION','BILL_OF_LADING'],['EDI','MANIFEST'],['FUMIGATION','ISPM'],['DEPOT_GATE','GATE_PASS'],['INSPECTION','SURVEY'],['INSPECTION','CUSTOMS_EXAMINATION'],['RIGGING','LOADING_UNLOADING']],PLAIN_SUB=new Set(['APPLICATION','CERTIFICATE','CERTIFICATES','SPECIAL']);
 function soft(a,b){const A=classify(a),B=classify(b);if(!A.types.length||!B.types.length||A.dg!==B.dg||A.side&&B.side&&A.side!=='BOTH'&&B.side!=='BOTH'&&A.side!==B.side)return false;const r=sameFee(a,b);if((r==='same'||r==='related')&&rank(a,b)>=45)return true;
  const sa=A.words.filter(w=>SUB.has(w)),sb=B.words.filter(w=>SUB.has(w));if([...sa.filter(w=>!sb.includes(w)),...sb.filter(w=>!sa.includes(w))].some(w=>!PLAIN_SUB.has(w)))return false;
  const g=t=>SOFT.findIndex(G=>G.includes(t)),x=A.types.map(g);return r==='extra'&&A.types.join()===B.types.join()||x[0]>=0&&x.every(v=>v===x[0])&&B.types.every(t=>g(t)===x[0])}
@@ -255,8 +280,8 @@ function align(lists){const low=lists.some(L=>L.some(l=>classify(l.name).types[0
   const [x,y]=a<b?[a,b]:[b,a];rows[x].names.push(...rows[y].names);rows[x].units.push(...rows[y].units);for(const at of of)at.forEach((g,i)=>{if(g===y)at[i]=x});for(const s of has[y])has[x].add(s);has[y].clear();if(a!==x)break}
  const keep=rows.map((_,g)=>g).filter(g=>has[g].size),to=new Map(keep.map((g,i)=>[g,i]));return {of:of.map(at=>at.map(g=>to.get(g))),rows:keep.map(g=>rows[g])}}
 /** the clearest of the names the suppliers wrote: whole words before short forms and misspellings, then the one nearest to what the fee is */
-function clearest(names){const u=[...new Set(names.map(n=>String(n||'').trim()).filter(Boolean))];if(u.length<2)return u[0]||'';const kindOf=n=>(TYPES.find(t=>t[0]===classify(n).types[0])||[])[1]||'',lead=(SOFT.find(G=>u.every(n=>G.includes(classify(n).types[0])))||[]).find(k=>u.some(n=>classify(n).types[0]===k)),first=(TYPES.find(t=>t[0]===lead)||[])[1]||TYPES.map(t=>t[1]).find(k=>u.some(n=>kindOf(n)===k))||'';   // 1D52: the same one in whatever order the suppliers stand
+function clearest(names){const u=[...new Set(names.map(n=>String(n||'').trim()).filter(Boolean))];if(u.length<2)return u[0]||'';const kindOf=n=>LABEL[classify(n).types[0]]||'',lead=(SOFT.find(G=>u.every(n=>G.includes(classify(n).types[0])))||[]).find(k=>u.some(n=>classify(n).types[0]===k)),first=(TYPES.find(t=>t[0]===lead)||[])[1]||TYPES.map(t=>t[1]).find(k=>u.some(n=>kindOf(n)===k))||'';   // 1D52: the same one in whatever order the suppliers stand
  const score=n=>(std(n)===n.toUpperCase().replace(/[ \t]{2,}/g,' ')?10:0)+alike(n,first)*5;return u.map((n,i)=>[score(n),i,n]).sort((a,b)=>b[0]-a[0]||a[1]-b[1])[0][2]}
-root.BMFeeTypes={TYPES,soft,classify,sameFee,setNames,rank,align,clearest,label:n=>classify(n).types.map(k=>(TYPES.find(t=>t[0]===k)||[k,k])[1]).join(' + ')};
+root.BMFeeTypes={TYPES,LATE,soft,classify,sameFee,setNames,rank,align,clearest,label:n=>classify(n).types.map(k=>(LABEL[k]||k)).join(' + ')};
 if(typeof module!=='undefined'&&module.exports)module.exports=root.BMFeeTypes;
 })(typeof window!=='undefined'?window:globalThis);

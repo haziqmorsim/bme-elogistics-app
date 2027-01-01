@@ -64,15 +64,15 @@ TYPES = (
     ('OOG', 'Out of gauge (OOG) surcharge', r'\bOOG\b|\bOUT\s+OF\s+GAUGE\b|\bODC\b|\bOVER\s*(?:WIDTH|HEIGHT|DIMENSION)\b'),
     ('DG_SUBMISSION', 'DG submission / port approval', r'\bDG\s+(?:SUBMISSION|APPROVAL|DECLARATION|PERMIT)\b|\bLPK\b(?!\s+(?:PORT|TARIFF))|\bLEMBAGA\s+PELABUHAN\b'),
     ('DG_SURVEY', 'DG survey / inspection', r'\bDG\s+(?:SURVEY\w*|CARGO\s+INSPECTION|INSPECTION)\b'),
-    ('DG_SURCHARGE', 'DG surcharge', r'\bDG\s+(?:SURCHARGE|FEE|CHARG\w*)\b|\bDANGEROUS\s+GOODS?\s+SURCHARGE\b|\bIMO\s+SURCHARGE\b'),
-    ('CONTAINER_MAINTENANCE', 'Container maintenance (CMC)', r'\bCMC\b|\b(?:CONTAINER|EQUIPMENT)\s+MAINT[AE]N[AE]NCE\b'),
+    ('DG_SURCHARGE', 'DG surcharge', r'\bDG\s+(?:CARGO\s+)?(?:SURCHARGE|FEE|CHARG\w*|HANDLING)\b|\bDANGEROUS\s+(?:GOODS?|CARGO)\s+(?:SURCHARGE|FEES?|CHARG\w*|HANDLING)\b|\bIM(?:O|DG)\s+(?:SURCHARGE|FEES?|CHARG\w*)\b|\bHAZ(?:MAT|ARDOUS)\b'),
+    ('CONTAINER_MAINTENANCE', 'Container maintenance (CMC)', r'\bCMC\b|\b(?:CONTAINER|EQUIPMENT)\s+MAINT[AE]N[AE]NCE\b|\bEMF\b|\bEQUIPMENT\s+MANAGEMENT\b'),
     ('CHANNEL_MAINTENANCE', 'Channel maintenance', r'\bCHANNEL\s+MAINT[AE]N[AE]NCE\b|\bDREDGING\b'),
     ('CONTAINER_CLEANING', 'Container cleaning / ARC', r'\bCLEANING\b|\bWASHING\b|\bARC\b|\bDIRTY\s+CONTAINERS?\b'),
     # 1C64b: the cargo tracking note West African ports ask for (Côte d'Ivoire "BSC", ECTN) — one per B/L
     ('CARGO_TRACKING_NOTE', 'Cargo tracking note (ECTN / BSC)', r'\bECTN\b|\bBE?SC\b|^\s*CTN\s+(?:FEES?|CHARG\w*|APPLICATION)|\bCARGO\s+TRACKING\s+NOTE\b|\bBORDEREAU\b'),
     ('SEAL', 'Container seal', r'\bSEAL(?:S|ING)?\b'),
     ('VGM', 'VGM / SOLAS weighing', r'\bVGM\b|\bSOLAS\b|\bSOLAR\s+(?:CHARG\w*|FEES?)\b|\bVERIFIED\s+GROSS\s+MASS\b|\bWEIGH(?:T|ING)?\s*BRIDGE\b|\bWEIGHING\b|\bWEIGHT\s+CERTIFICATE\b'),
-    ('TELEX', 'Telex / surrender release', r'\bTELEX\b|\bSURRENDER\w*\b|\bEXPRESS\s+RELEASE\b'),
+    ('TELEX', 'Telex / surrender release', r'\bTELEX\b|\bSURRENDER\w*\b|\bEXPRESS\s+RELEASE\b|\bT\s*/\s*R\s+(?:FEES?|CHARG\w*)\b|^\s*T\s*/\s*R\s*$|\bTLX\b'),
     ('SMK', 'SMK (customs e-declaration)', r'\bSMK\b'),
     ('EDI', 'EDI / Dagang Net', r'\bEDI\b|\bELECTRONIC\s+DATA\b|\bDAGANG\s*NET\b|\bE\s*-\s*DECLARATION\b|\bU\s*-?\s*CUSTOMS\b'),
     ('AIR_WAYBILL', 'Air waybill (AWB)', r'\b[HM]?\s?AWB\b|\bAIR\s*-?\s*WAY\s*-?\s*BILL\b'),
@@ -111,7 +111,7 @@ TYPES = (
     ('STUFFING', 'Stuffing / unstuffing', r'\b(?:UN)?STUFF\w*\b|\bLOADING\s+INTO\s+CONTAINER\b|\bDEVANNING\b|\bVANNING\b'),
     ('LOADING_UNLOADING', 'Loading / unloading labour', r'\b(?:UN)?LOADING\b|\bLABOU?R\b|\bRIGGERS?\b|\bMANPOWER\b|\bWORKERS\b|\bSTEVEDOR\w*\b'),
     ('CRANE', 'Crane hire', r'\bCRANES?\b|\bCRAN(?:AGE|GE)\b|\bHIAB\b'),
-    ('FORKLIFT', 'Forklift', r'\bFORK\s*LIFTS?\b'),
+    ('FORKLIFT', 'Forklift', r'\bFORK\s*LIFTS?\b|\bF\s*/\s*L\s+(?:CHARG\w*|FEES?|RENTAL|HIRE)\b|\bREACH\s*-?\s*STACKERS?\b'),
     ('LASHING', 'Lashing / securing', r'\bLASHING\b|\bSECURING\b|\bCHO(?:C)?KING\b|\bDUNNAGE\b|\bSTRAPPING\b'),
     ('PACKING', 'Packing / crating', r'\bPACKING\b|^\s*PACKAGING\b|\bPALLETI[SZ]\w*\b|\bCRATING\b|\bWOODEN\s+(?:CASE|CRATE|BOX)\w*\b|\bRE\s*-?\s*PACKING\b|\b(?:SHRINK\s*-?\s*)?WRAP(?:PING)?\b|^\s*PALLETS?\b\s*(?:CHARG\w*|FEES?|COSTS?)?(?=\s*(?:$|[-:;(@*]|,\s|/\s*\d|\d|X\s|PER\s|SUBJECT\s|FOR\s|AT\s|FROM\s))'),
     ('THC', 'Terminal handling (THC)', r'\bTHC\b|\bTERMINAL\s+HANDLING\b|\bTERMINAL\s+CHARG\w*\b'),
@@ -121,10 +121,12 @@ TYPES = (
     ('PORT_CHARGES', 'Port charges / port dues', r'\bPORT\s+(?:CHARG\w*|DUES?|FEES?|TARIFFS?|HANDLING)\b|\bWHARFAGE\b|\bWHARF\s+(?:CHARG\w*|FEES?|DUES?)\b'),
     ('LOCAL_CHARGES', 'Local charges', r'\bLOCAL\s+CHARG\w*\b|^\s*(?:ORIGIN|DEST(?:INATION)?|EXPORT|IMPORT|POL|POD)\s+CHARG\w*\s*$'),
     ('WAREHOUSE_HANDLING', 'Warehouse handling', r'\bWAREHOUSE\s+HANDLING\b'),
-    ('HANDLING', 'Handling', r'\bHANDLING\b|\bHANDLE\b'),
+    ('HANDLING', 'Handling', r'\bHANDLING\b|\bHANDLE\b|^\s*H\s*/\s*C\s*(?:FEES?|CHARG\w*)?\s*$'),
     ('STORAGE', 'Storage / warehouse', r'\bST(?:OR|RO)AGE\b|\bSTORE\s+RENT\w*\b|\bWAREHOUS\w*\b(?!\s+(?:LIFT\w*|(?:UN)?LOADING|(?:UN)?STUFFING|LABOU?R|MANPOWER|CRANE|FORKLIFT)\b)'),
     ('ESCORT', 'Escort', r'\bESCORT\b|\bPILOT\s+(?:CARS?|VEHICLES?)\b'),
     ('PERMIT', 'Permit', r'\bPERMIT\b|\bJPJ\b|\bAPAD\b'),
+    # 1D72: a second delivery is another charge than the delivery ("Re-delivery charges" was the quoted "Transport charges")
+    ('REDELIVERY', 'Re-delivery', r'\bRE\s*-?\s*DELIVER\w*\b|\bSECOND\s+DELIVERY\b|\bFAILED\s+DELIVERY\b'),
     ('AIR_FREIGHT', 'Air freight', r'\bAIR\s*FREIGHT\b|\bAIR\s+CARGO\b'),
     ('OCEAN_FREIGHT', 'Ocean / sea freight',
      r'\b(?:OCEAN|SEA|DOMESTIC|COASTAL|BARGE|VESSEL|BASIC|MAIN|MARINE)\s+FREIGHT\b|\bSEAFREIGHT\b|\bTRANSPORT\w*\s*\(\s*SEA\s*\)'
@@ -145,7 +147,33 @@ TYPES = (
     ('CANCELLATION', 'Cancellation', r'\bCANCEL(?:L?ATIONS?|LED)?\b|\bFUTILE\s+TRIP\b|\bDEAD\s*-?\s*FREIGHT\b'),   # 1D62
     ('OTHER', 'Other / service charges', r'^(?:OTHER|MISC\w*\.?|SUNDRY|SERVICE)\s+(?:CHARG\w*|FEES?|COSTS?|ITEMS?)(?=\s*(?:$|[-:;(@*]|,\s|/\s*\d|\d|X\s|PER\s|SUBJECT\s|FOR\s|AT\s|FROM\s))|^\s*(?:OTHERS|MISC\.?)\s*$|\bMISCELLANEOUS\b|\bSUNDRIES\b'),
 )
-LABEL = {k: label for k, label, _ in TYPES}
+
+# 1D72: names that say none of the fees above: looked at only then, so that no name that was known becomes another fee. One charge under two names
+# ("OT charges" = "Overtime", "Mob & demob" = "Mobilisation", "TT charges" = "Bank charges") was two
+LATE = (
+    ('OVERTIME', 'Overtime / after hours', r'\bOVER\s*-?\s*TIME\b|^\s*O\s*/?\s*T\s+(?:CHARG\w*|FEES?)\s*$|\bAFTER\s+(?:OFFICE|WORKING)\s+HOURS?\b|\b(?:SUNDAY|SATURDAY|HOLIDAY|NIGHT|WEEKEND)\s+(?:SURCHARGES?|CHARG\w*|FEES?|WORK\w*|RATES?)\b'),
+    ('MOBILISATION', 'Mobilisation / demobilisation', r'\b(?:DE\s*-?\s*)?MOBILI[SZ]ATION\b|\bMOB\b|\bDE\s*-?\s*MOB\b'),
+    ('EMPTY_RETURN', 'Empty return', r'\bEMPTY\s+(?:CONTAINERS?\s+)?RETURN\w*\b|\bRETURN\w*\s+(?:OF\s+)?(?:THE\s+)?EMPTY\b|\bEMPTY\s+(?:RUN|TRIP)\b'),
+    ('BANK_CHARGE', 'Bank charges', r'\bBANK\s+CHARG\w*\b|\bT\s*/?\s*T\s+(?:CHARG\w*|FEES?)\b|\bTELEGRAPHIC\s+TRANSFER\b'),
+    ('CONTAINER_DAMAGE', 'Container damage / repair', r'\bCONTAINERS?\s+(?:DAMAGE\w*|REPAIR\w*)\b|\b(?:DAMAGED?|REPAIR\w*)\s+(?:OF\s+)?CONTAINERS?\b'),
+    ('CONTAINER_DEPOSIT', 'Container deposit', r'\bCONTAINERS?\s+DEPOSIT\b|\bDEPOSIT\s+(?:FOR|OF)\s+CONTAINERS?\b'),
+    ('REEFER', 'Reefer plug-in / power', r'\bPLUG\w*\s*-?\s*IN\b|\bREEFER\b|\bELECTRICITY\b|\bGEN\s*-?\s*SET\b'),
+    ('INSPECTION', 'Inspection', r'^\s*(?:CARGO\s+|CONTAINER\s+)?INSPECTIONS?\s*(?:FEES?|CHARG\w*)?\s*$'),
+    ('RIGGING', 'Rigging / machinery moving', r'\bRIGGING\b|\bMACHINERY\s+MOVING\b|\bJACKING\b'),
+    ('LABELLING', 'Labelling / marking', r'\b(?:RE\s*-?\s*)?LABELL?ING\b|\bMARKING\b'),
+    ('SUPERVISION', 'Supervision', r'\bSUPERVIS\w*\b'),
+    ('BOND', 'Customs bond / bank guarantee', r'\bCUSTOMS?\s+BOND\b|\bBOND\s+(?:FEES?|CHARG\w*)\b|\bBANK\s+GUARANTEE\b|\bBG\s+(?:FEES?|CHARG\w*)\b'),
+    ('TALLY', 'Tally', r'\bTALLY(?:ING)?\b'),
+    ('EIR', 'Equipment handover (EIR)', r'\bEIR\b|\bEQUIPMENT\s+HAND\s*-?\s*OVER\b|\bINTERCHANGE\s+RECEIPT\b'),
+    ('FREE_TIME', 'Free time extension', r'\bFREE\s+(?:TIME|DAYS?)\b'),
+    ('RETURN_TRIP', 'Return trip', r'\bRETURN\s+(?:TRIP|LOAD|JOURNEY)\b|\bBACK\s*-?\s*(?:HAUL|LOAD)\w*\b'),
+    ('EXTRA_MOVE', 'Extra movement', r'\b(?:EXTRA|ADDITIONAL)\s+MOVEMENTS?\b'),
+    ('MANIFEST', 'Manifest', r'\bE\s*-?\s*MANIFEST\b'),
+    ('NO_SHOW', 'No show / roll over', r'\bNO\s*-?\s*SHOW\b|\bROLL\s*-?\s*OVER\b|\bSHUT\s*-?\s*OUT\b'),
+)
+LABEL = {k: label for k, label, _ in LATE + TYPES}
+_ONLY_LATE = {k for k, _, _ in LATE} - {k for k, _, _ in TYPES}
+LABELS = [(k, LABEL[k]) for k in dict.fromkeys(k for k, _, _ in TYPES + LATE)]
 # 1C58: names a person mapped to a fee type in Master List → Fee name mapping (fee_aliases.py loads them)
 _CUSTOM = []
 
@@ -162,6 +190,7 @@ def set_custom(pairs):
     _CUSTOM = out
     classify.cache_clear()
 _RX = [(k, re.compile(p)) for k, _, p in TYPES]
+_LATE_RX = [(k, re.compile(p)) for k, _, p in LATE]
 _TWICE = {'EMERGENCY_SURCHARGE', 'LOW_SULPHUR_FUEL', 'LOW_SULPHUR', 'BAF', 'FAF', 'CAF', 'TAF', 'GRI', 'PEAK_SEASON', 'WAR_RISK', 'IMBALANCE', 'ISPS', 'THC', 'CONTAINER_MAINTENANCE', 'VGM', 'EDI', 'AIR_WAYBILL', 'BILL_OF_LADING', 'DELIVERY_ORDER'}
 # a fee type that only qualifies another one when both are written ("OOG surcharge for DG")
 _SECONDARY = {'OOG', 'DG_SURCHARGE'}
@@ -337,7 +366,7 @@ def classify(text):
     ft = re.search(r'(\d{2})\s*(?:-\s*\d{2}\s*)?(?:FT|FEET)\b', s)
     if ft and ft.group(1) not in ('20', '40', '45'):
         vehicle.append(ft.group(1) + 'FT')
-    dg = bool(re.search(r"\bDG\b|\bDANGEROUS\b|\bIMO\b|\d{2}\s*['’′`]?\s*[A-Z]{2}\s*DG\b", s))
+    dg = bool(re.search(r"\bDG\b|\bDANGEROUS\b|\bIMO\b|\bIMDG\b|\bHAZ(?:MAT|ARDOUS)\b|\d{2}\s*['’′`]?\s*[A-Z]{2}\s*DG\b", s))
     side = ''
     for name, rx in _SIDE:
         if re.search(rx, fee_part):
@@ -362,6 +391,11 @@ def classify(text):
         rest = ' '.join(w for w in re.findall(r"[A-Z0-9/'’()]+", s) if w not in placed)
         types, taken = _types(rest)
     if not types:
+        # 1D72: "PCS 20'", "EIC 40HC": a short name that is only known when it stands alone, and the size it is for
+        bare = _SIZE_WORDS.sub(' ', part).strip()
+        if bare and bare != part.strip():
+            types, taken = _types(bare)
+    if not types:
         # 1C58: a leg written as "A to B" names the fee itself ("Port to Port" = sea freight, "Land to Land" = haulage)
         if re.search(r'\bPORT\s+TO\s+PORT\b|\bDOOR\s+TO\s+PORT\b|\bLINER\s+TERMS?\b|\bCY\s*/\s*CY\b', s):
             types = ['OCEAN_FREIGHT']
@@ -371,6 +405,10 @@ def classify(text):
                        r'|\bPICK\s*-?\s*UP\b|\bDROP\s*-?\s*OFF\b|\bLOW\s*LO[WA]DER\b'
                        r'|^\s*(?:20|40|45)\s*(?:FT|GP|HC|HQ)\b.*\bTO\b|\bTO\b.*·\s*DO\s', s):
             types = ['TRANSPORT']
+    if not types:
+        late = next(((k, m) for k, m in ((k, rx.search(s)) for k, rx in _LATE_RX) if m), None)
+        if late:
+            types, taken = [late[0]], s[:late[1].start()] + ' ' + s[late[1].end():]
     # "… + unloading at site": the part after a "+" is another fee of the same line (a bundle)
     if types:
         for extra in re.findall(r'\+\s*([^+]+)', re.sub(r'\([^)]*\)', ' ', s)):
@@ -398,14 +436,24 @@ def classify(text):
     own = _OWN_WORDS.get(types[0], ()) if types else ()       # 1D62: "VGM certificate" is the VGM, "Form D application" the certificate of origin
     words = tuple(w for w in re.findall(r'[A-Z]{3,}', taken) if w not in _NOISE and w not in own)
     dg = dg or types[:1] == ['DG_SUBMISSION']      # 1D62: the port's approval is only asked for dangerous goods
-    return Fee(tuple(types), side, dg, frozenset(containers), tuple(vehicle), origin, destination, words, _which_end(s) if set(types) & {'LOADING_UNLOADING', 'LIFT_ON_OFF', 'STUFFING'}
+    return Fee(tuple(types), side, dg, frozenset(containers), tuple(vehicle), origin, destination, words, _which_end(s) if set(types) & {'LOADING_UNLOADING', 'LIFT_ON_OFF', 'STUFFING'} else _mob_end(s) if types[:1] == ['MOBILISATION']
                else (re.findall(r'\bSUEZ\b|\bPANAMA\b', s) or [''])[0].lower() if types[:1] == ['CANAL'] else '')      # 1D62: two canals, two charges
+
+
+_SIZE_WORDS = re.compile(r"(?<![A-Z0-9.])(?:\d{1,2}\s*X\s*)?(?:20|40|45)\s*(?:['\u2019\u2032`]|FT\b|FEET\b)?\s*-?\s*(?:GP|HC|HQ|DC|DV|FR|OT|RF|STD)?(?:\s*(?:CONTAINERS?|CNTRS?|CTRS?))?(?![A-Z0-9])")
 
 
 def _which_end(s):
     """'on' (loading, stuffing, lift on), 'off' (unloading, unstuffing, lift off), '' for both or neither"""
     off = bool(re.search(r'\bUN-?\s?(?:LOAD|STUFF)|\bOFF\s*-?\s*LOAD|\bDEVANN|\bLIFT\s*-?\s*OFF\b', s))
     on = bool(re.search(r'\bLOAD(?:ING)?\b(?!\s+(?:PORT|POINT))|\bSTUFF|\bVANNING|\bLIFT\s*-?\s*ON\b', re.sub(r'\bOFF\s*-?\s*LOAD\w*', ' ', s)))
+    return '' if on == off else 'on' if on else 'off'
+
+
+def _mob_end(s):
+    """1D72: to bring the crane and to take it away again are two charges, "mob & demob" is both"""
+    t = re.sub(r'\bDE\s*-?\s*MOB\w*', ' <off> ', s)
+    off, on = '<off>' in t, bool(re.search(r'\bMOB', t))
     return '' if on == off else 'on' if on else 'off'
 
 
@@ -462,6 +510,11 @@ def _types(text):
 
 def label(text):
     return classify(text).label
+
+
+def unlike(a, b):
+    """1D72: only one of the two is a name of the second list (LATE): it is not known well enough to say that they are two different fees"""
+    return bool(a.types and b.types) and (a.types[0] in _ONLY_LATE) != (b.types[0] in _ONLY_LATE)
 
 
 def same_fee(a, b):

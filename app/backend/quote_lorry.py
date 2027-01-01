@@ -2037,6 +2037,8 @@ def _twice(lines):
 def better(out, doc, rows):
     """See above. Whatever goes wrong, the general reading stands."""
     try:
+        import quote_rows
+        rows = [r for r in rows if not quote_rows.no_charge(r.text)]           # 1D72: "Our liability is limited to RM 50,000.00" is the price of no lorry
         new = _better(out, doc, rows) or out
         if new is out and out.get('mode') == 'Land' and not out.get('supplier') and rows and not doc.get('_under'):
             new = dict(out, supplier=letterhead(rows))                         # its lorry was understood, its head was not

@@ -768,7 +768,7 @@ def quote_supplier_lines(doc, supplier_id):
             details = [x for x in (_clean(r.get('tonnage'), 20), (_clean(r.get('lengthFt'), 10) + 'FT') if _clean(r.get('lengthFt'), 10) else '',
                                    _clean(r.get('measurement'), 40)) if x and x.upper() not in name.upper()]
             desc = name + (' (' + ' · '.join(details) + ')' if details else '')
-            inc = [_clean(x, 60) for x in cover.get(str(r.get('id')), []) if _clean(x, 60)][:16]
+            inc = [_clean(x, 60) for x in cover.get(str(r.get('id')), []) + whole_parts.names(b) if _clean(x, 60)][:16]      # 1D72: a sum of fees changed by hand: the supplier is told what it is for
             if inc:   # 1C68: an inclusive price says on the work order what it covers (1C79: every fee, even when the name says "incl.")
                 have = desc.lower()
                 inc = [x for x in inc if x.lower() not in have]

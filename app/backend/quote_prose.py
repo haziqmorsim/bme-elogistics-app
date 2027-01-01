@@ -397,6 +397,12 @@ def _is_service(t):
     return bool(SERVICE.search(t or ''))
 
 
+def _a_fee(t):
+    """1D72 · a fee with a name of its own ("Depot gate charge", "Port dues"), whatever stands before it in the sentence"""
+    import fee_map
+    return bool(fee_map.classify(t or '').types)
+
+
 _HELD = '\u201a'                 # a comma inside brackets ("the crane (45 ton, 1 day)") does not end the fee's words
 
 
@@ -722,7 +728,7 @@ def _fees_of(s, ctx=None, bare=False):
                 f['name'] = p + (', ' + (base if f['anon'] else f['name']) if (base if f['anon'] else f['name']) else '')
                 f['anon'] = False
                 f['size'] = True
-        elif not f['anon'] and k and base and _is_service(base) and not _is_service(f['name']) and re.search(r'[A-Za-z]{3}', f['name']) and not f['pct']:
+        elif not f['anon'] and k and base and _is_service(base) and not _is_service(f['name']) and re.search(r'[A-Za-z]{3}', f['name']) and not f['pct'] and not _a_fee(f['name']):
             w_ = SERVICE.search(base).group(0)                        # "Transport to Example Port A is …, to Example Port B is …"
             f['name'] = re.search(r'[A-Za-z/&-]*' + re.escape(w_) + r'[a-z]*', base).group(0) + ' — ' + f['name']
             f['unit'] = f['unit'] or fees[0]['unit']
@@ -740,7 +746,7 @@ def _fees_of(s, ctx=None, bare=False):
         if f['anon'] and not f['name'] and re.search(r'trailer|low\s*-?\s*(?:bed|loader)|flat|side\s*-?\s*loader', f['unit'], _F):
             r_ = _ROUTE.search(s) or re.search(r'\bto\s+[A-Z][\w ]{2,40}', f['tail'])
             f['name'], f['anon'] = f['unit'] + (' ' + _tidy(r_.group(0)) if r_ else ''), False
-        if f['head'] and (f['anon'] or not _is_service(f['name'])) and _is_service(f['head']):
+        if f['head'] and (f['anon'] or not _is_service(f['name']) and not _a_fee(f['name'])) and _is_service(f['head']):
             f['name'] = f"{f['head']} — {f['name']}" if f['name'] and f['name'] != f['head'] else f['head']
             f['anon'] = False
         x = re.match(r"^(?P<n>.{4,60}?)\s*(?:—|,|\bfor\b)?\s*(?P<c>\(?(?:the\s+)?(?:(?:if\s+)?(?:more\s+than|longer\s+than|after(?:\s+(?:the\s+)?(?:first|free))?|exceed(?:ing|s)?|beyond|above|over|in\s+excess\s+of|first)\s+\d+\s*(?:hours?|hrs?|days?|jam|hari|km|nights?|free|calendar|working)|\d+\s*(?:hours?|days?|hrs?)\s+free|thereafter|selepas).*)$", f['name'], _F)

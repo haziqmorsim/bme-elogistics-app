@@ -32,7 +32,7 @@ srv, wb, html = read('server.py'), read('web/quotation_workbench.js'), read('web
 check('the server keeps a job whose invoice is approved', "if action=='to_preparing' and before=='Finalized':" in srv and "r.get('workflowStage')=='COO_APPROVED'" in srv)
 check('the page offers it to an approver only', "reopen=stage==='Finalized'&&amApprover()" in wb and "id==='returnPrepare'&&stage.includes('Finalized')?(approver||role==='admin')" in wb)
 check('… and hides it from everybody else', '.qx-final:not(.qx-reopen) #returnPrepare' in read('web/quotation_workbench.css') and '.qx-final:not(.qx-reopen) #approvalPanel .ap-back' in read('web/bm_cobalt.css'))
-check('the text no longer says that a copy is the only way', 'Duplicate it to revise' not in html and 'it can be sent back below' in html)
+check('the text no longer says that a copy is the only way', 'Duplicate it to revise' not in html and 'Something has to change? Say what, and it goes back to be corrected.' in html)
 
 h = [{'action': 'to_manager', 'by': 'Old', 'byId': 1}, {'action': 'finalize', 'by': 'Boss A', 'byId': 2}, {'action': 'to_preparing', 'by': 'Boss A', 'byId': 2},
      {'action': 'to_manager', 'by': 'New', 'byId': 3}, {'action': 'finalize', 'by': 'Boss B', 'byId': 4}]

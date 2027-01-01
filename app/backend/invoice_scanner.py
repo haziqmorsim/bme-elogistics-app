@@ -708,7 +708,7 @@ def detect_equipment_context(lines):
 
 # V1A: project references also occur inside stamped INVOICE CERTIFICATION boxes,
 # often handwritten beside the printed PROJ NO. label. Never accept a bare number.
-_PROJECT_CODE_RX = re.compile(r'(?<![A-Z0-9])((?:MP|PB|ST|P)\s*[-/]?\s*\d{3,6}[A-Z]?(?:-\d{2,5})?)(?![A-Z0-9])', re.I)
+_PROJECT_CODE_RX = re.compile(r'(?<![A-Z0-9])((?:MP|PB|ST|MT|P)\s*[-/]?\s*\d{3,6}[A-Z]?(?:-\d{2,5})?)(?![A-Z0-9])', re.I)
 _PROJECT_LABEL_RX = re.compile(r'(?:PROJ(?:ECT)?\s*(?:NO\.?|NUMBER|#)|PROJ\.?\s*NO\.?)', re.I)
 
 def stamp_project_candidates(text):
@@ -1787,10 +1787,10 @@ def detect_shipping_context(lines):
  # 1C23: BoilerMech project numbers (MP0811T, PB0863): an O read for a 0 is a misread digit; when the label and the
  # value were split by the scan ("PROJECT NO" garbled), a project number on a line that still says PROJ is taken
  # 1C28: an S read for a 5 too ("PBO8S4T" = PB0854T)
- bm=re.compile(r'\b(MP|PB|ST)\s?([0-9OoIlS]{4})(T?)\b')   # 1D29: ST7123 too
+ bm=re.compile(r'\b(MP|PB|ST|MT)\s?([0-9OoIlS]{4})(T?)\b')   # 1D29: ST7123 too; 1D72: MT0099 (only beside the words of a project number: "MT" is a ton as well)
  digits=str.maketrans('OoIlS','00115')
  if out['shipment']:
-  m=re.fullmatch(r'(MP|PB|ST)\s?[O]?([0-9OILS]{4})(T?)',out['shipment'].upper())
+  m=re.fullmatch(r'(MP|PB|ST|MT)\s?[O]?([0-9OILS]{4})(T?)',out['shipment'].upper())
   if m:out['shipment']=m.group(1)+m.group(2).translate(digits)+m.group(3)
  else:
   for k,line in enumerate(lines[:95]):
@@ -1804,7 +1804,7 @@ def detect_shipping_context(lines):
   for k,line in enumerate(lines[:95]):
    up=re.sub(r'\b(?:VESSEL|VOYAGE|VOY|M/?V)\b[^A-Z0-9]*(?:MP|PB|ST)\s?\d{4}\b',' ',line.upper())   # 1D63: "Vessel : MP 1234 STAR"
    near=any(re.search(r'PR[O0Q]\s*J',x,re.I) for x in lines[max(0,k-2):k])
-   m=(re.fullmatch(r'\W{0,4}\w?\W{0,2}(MP|PB|ST)\s?([0-9OoIlS]{4})(T?)\W{0,4}',up.strip()) or (bm.search(up) if near and len(line)<=40 else None)
+   m=(re.fullmatch(r'\W{0,4}\w?\W{0,2}(MP|PB|ST%s)\s?([0-9OoIlS]{4})(T?)\W{0,4}'%('|MT' if near else ''),up.strip()) or (bm.search(up) if near and len(line)<=40 else None)
       or re.search(r'(?:^|[\s:(\[/&-])(MP|PB)\s?([01O][0-9OIlS]{3})(T?)(?=$|[\s,.;:)\]/&-])',up)
       or re.search(r'(?:^|[:(\[]\s*)(ST)\s?([07][0-9]{3})(T?)(?=$|[\s,.;:)\]/&-])',up)
       or re.search(r'[:(\[]\s*(ST)\s?([0O][0-9]{3})(T?)(?=$|[\s,.;:)\]/&-])',up.replace('$T','ST')))   # an S read as $

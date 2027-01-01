@@ -757,11 +757,16 @@ def _foreign(w):
     return out
 
 
+_TAX_ON = re.compile(r'^\W*(?:(?:add|plus)\b\W*)?(?:sst|gst|vat|(?:sales?\s*(?:&|and)\s*)?(?:service|sales)\s*tax|cukai(?:\s+perkhidmatan)?)\b\W*(?:@?\s*\d{1,2}(?:\.\d+)?\s*%\W*)?(?:on|ke\s+atas)\b(?!.*\b(?:fee|permit|refund|submission)\b)', _F)
+
+
 def kind_of_total(label):
     """'net' | 'tax' | 'gross' | 'disc' | 'round' | '' — by the words before the figure."""
     w = re.sub(r'\bS[uo0][bhtlf6]\W{0,3}[tl][o0]t[a4][l1i|]\b', 'Sub Total', str(label or '').strip(), flags=_F)            # "Suttotal", "Sub-lotal"
     if not w or len(w) > 70:
         return ''
+    if _TAX_ON.match(w):
+        return 'tax'                                      # 1D72: "SST 6% on our services": the tax, whatever it is on
     k = _kind_of_total(w)
     if k and (n := len(_foreign(w))) and (n >= 2 or k in ('tax', 'taxin', 'round')):
         return ''
@@ -1489,6 +1494,31 @@ def _wordy(x):
     return bool(good) and sum(map(len, good)) >= .4 * max(1, len(re.sub(r'[\s\d.,:/()&-]', '', x)))
 
 
+def _a_fee(t):
+    import fee_map
+    return bool(fee_map.classify(str(t or '')).types)
+
+
+def _words_below(got, money, exact):
+    """1D72 · Which lines without an amount belong to the charge under them: "Seal fee" over "as per our quotation | 1 | 42.07 | 42.07" is one charge, the amount
+    stands on its last line (its name went to the charge above). The widest gap between two lines parts two charges; where the gaps are alike, the name of a fee
+    does not belong to a line that has one already."""
+    down, at = set(), [k for k, (_, v, _) in enumerate(got) if money(v)]
+    for a, b in zip(at, at[1:]):
+        if b - a < 2:
+            continue
+        rows = [got[k][0] for k in range(a, b + 1)]
+        gaps = [q.y - p.y for p, q in zip(rows, rows[1:])]
+        if min(gaps) <= 0:
+            continue
+        big = max(range(len(gaps)), key=lambda g: gaps[g])
+        if gaps[big] > max(g for j, g in enumerate(gaps) if j != big) + (1.5 if exact else 3.0):
+            down |= set(range(a + 1 + big, b))
+        elif _a_fee(got[b - 1][1].get('desc') or got[b - 1][0].text) and not _a_fee(got[b][1].get('desc')) and _a_fee(got[a][1].get('desc')):
+            down.add(b - 1)
+    return down
+
+
 def _group(got, cols, em, exact):
     """Lines → charges: the priced line and the words above or below it that belong to it."""
     money = lambda v: v.get('net') is not None or v.get('gross') is not None
@@ -1503,12 +1533,12 @@ def _group(got, cols, em, exact):
     last_text = got and not money(got[-1][1]) and _wordy(got[-1][0].text)
     above = first_priced is not None and first_priced > 0 and not last_text and not by_no and \
         sum(1 for a, b in zip(got, got[1:]) if not money(a[1]) and money(b[1])) >= sum(1 for _, v, _ in got if money(v))
-    apart = None
-    for r, v, cost in got:
+    apart, down, named = None, set() if above or by_no else _words_below(got, money, exact), None
+    for at_, (r, v, cost) in enumerate(got):
         text = r.text.strip()
         d = (v.get('desc') or '').strip(' |:;,')
         lab = re.split(r'\s(?=(?:RM|MYR)?\s?[\d(][\d,.]*\)?(?:\s|$))', re.sub(r'(?:@\s*)?\d+(?:\.\d+)?\s*%', ' ', text))[0]
-        if _IS_TOTAL.match(lab) and not v.get('no'):                        # a line of totals between or under the charges is no charge
+        if (_IS_TOTAL.match(lab) or _TAX_ON.match(lab)) and not v.get('no'):                        # a line of totals between or under the charges is no charge
             t = _figs(r.cells)
             if out and t and kind_of_total(lab) == 'tax' and out[-1].get('tax') is None and out[-1].get('net') and 0 < t[-1][0] <= .101 * out[-1]['net'] + .02 and out[-1]['i'] >= r.i - 1 - len(out[-1]['more']):
                 out[-1]['tax'], out[-1]['tax_line'] = t[-1][0], True            # the tax of the charge above, on a line of its own
@@ -1525,9 +1555,9 @@ def _group(got, cols, em, exact):
                 section = text.strip(' :.-')                                  # a heading stands left of the charges under it
                 continue
             if _SECTION.match(text) and len(text) < 45 and not (exact and dcol and r.cells[0].x0 > dcol.x0 + .5 * em and out):
-                section = text.strip(' :.-')
+                section, named = text.strip(' :.-'), at_
                 continue
-            if above:
+            if above or at_ in down:
                 pend.append(d or text)
             elif out:
                 out[-1]['more'].append(d or text)
@@ -1547,9 +1577,11 @@ def _group(got, cols, em, exact):
             continue
         f = dict(v, raw=r.wide, i=r.i, y=r.y, desc=d, more=[], section=section)
         if pend:
-            if above or not out:
+            if above or not out or at_ - 1 in down:
                 f['desc'] = ' '.join(pend[-3:] + [d]).strip()
             pend = []
+        elif named is not None and named == at_ - 1 and re.match(r'(?:[a-z(]|(?:As\s+per|Per|For|Being|Ref)\b)', d) and not _a_fee(d) and _a_fee(section):
+            f['desc'] = section + ' ' + d                                        # 1D72: "Ocean Freight" over "as per quotation for the shipment above | 3 | 4,731.12": no heading, its name
         out.append(f)
     out = [f for f in out if money(f) or f.get('no') and f.get('desc')]
     out = [f for f in out if re.search(r'[A-Za-z]{2}', (f.get('desc') or '') + ' '.join(f['more']) + str(f.get('x') or '')) or (f.get('net') or f.get('gross') or 0) > 0]   # a speck read as "0"
@@ -1907,7 +1939,8 @@ def solve(fees, tot, taxed=False):
     hit = next((g for g in goals if eq(S, g, .011)), None)
     if hit is None:
         hit = next((g for g in goals if eq(S, g, min(.05, tol))), None)
-    if hit is not None and taxed and not T and G is not None and eq(S, G) and not (N is not None and not eq(N, G)):
+    # 1D71: a tax printed as 0.00 on a PDF's own text is no tax: the lines are the total (three sections, "SST 0.00": only the first one was taken)
+    if hit is not None and taxed and not T and not (typed and T == 0) and G is not None and eq(S, G) and not (N is not None and not eq(N, G)):
         # a table with a tax column whose lines come to the last total: before tax only when no line has any tax
         if not all(f.get('tax') == 0 or f.get('tax_blank') or f.get('gross') is not None and f.get('gross_c') is None and eq(f['gross'], f['net']) or f.get('gross') is not None and eq(f['gross'], f['net']) for f in priced):
             hit = None
@@ -2454,6 +2487,8 @@ def read(rows, today=None):
             tot['taxed'] = any(c.type in ('tax', 'trate') or c.type == 'gross' and any(o.type == 'net' for o in cols) for c in cols) or \
                 any(kind_of_total(re.sub(r'\d+(?:\.\d+)?\s*%', ' ', c.t)) == 'tax' for q in rows[s:] for c in q.cells)
             res = _solve(got, tot, tot['taxed'], page)
+            if res['proved'] and s < starts[0] and res['gross'] is not None and abs(res['gross'] - (res['net'] or 0) + (res['disc'] or 0) - (res['tax'] or 0) - (res['round'] or 0)) > .051:
+                res = dict(res, proved=False, doubts=list(res['doubts']) + ['amounts'])      # 1D71: the sub-total of one section; the charges of the next ones are no tax
             if not res['proved'] and not typed:
                 once = _once_each(got)
                 if once:

@@ -1230,7 +1230,7 @@ function refreshManagementStatus(){if(doc&&cantEdit()){const q=$('#qxPjq');if(q)
  panel.classList.toggle('qx-final',stage==='Finalized');   // 1C67: approve / send back / the reason box are hidden once it is final
  const reopen=stage==='Finalized'&&amApprover();panel.classList.toggle('qx-reopen',reopen);   // 1D05: … except for an approver, who can send an approved job back
  const lastReturn=(doc.decisionHistory||[]).slice().reverse().find(event=>event.action==='to_preparing'&&event.reason);
- $('#finalStatus').textContent=(locked&&!waiting)?`Finalized & locked · ${doc.quotationNumber||''} · Winning supplier: ${doc.suppliers.find(s=>s.id===doc.selectedSupplierId)?.name||'Previously finalized'}`:stage==='Manager Approved'?`Job approval: Manager Approved · waiting for the invoice — the manager's approval of the invoice in AI Verification approves and locks this job`:`Job approval: ${stage}${shut?'':' · Editable until the job is locked'}${lastReturn&&stage==='Preparing'?` · Last revision request: ${lastReturn.reason}`:''}`;
+ $('#finalStatus').textContent=(locked&&!waiting)?`Finalized & locked · ${doc.quotationNumber||''} · Winning supplier: ${doc.suppliers.find(s=>s.id===doc.selectedSupplierId)?.name||'Previously finalized'}`:stage==='Manager Approved'?`Job approval: Manager Approved · waiting for the invoice — the manager's approval of the invoice in AI Verification approves and locks this job`:`Job approval: ${stage}${shut?'':' · Editable until the job is locked'}${lastReturn&&stage==='Preparing'?' · Sent back: what has to change stands at the top of the job':''}`;
  const select=$('#finalSupplierSelect'),last=select.dataset.picked||doc.selectedSupplierId||'';
  // 1C65: the supplier that priced every fee at the lowest total is chosen for the manager (who can still pick another)
  const rec=qxRecommended();
@@ -1288,8 +1288,27 @@ function refreshManagementStatus(){if(doc&&cantEdit()){const q=$('#qxPjq');if(q)
   const card=document.querySelector(`#approvalPanel [data-step="${step}"]`),chip=$(id);if(card){card.dataset.st=st;const no=card.querySelector('.ap-h>i');if(no){no.dataset.no=no.dataset.no||no.textContent;no.textContent=st==='done'?'✓':no.dataset.no}}if(chip)chip.textContent=word}
  const hint=$('#apPrepHint');if(hint)hint.textContent=approved?'Approved and locked. If something has to change, ask the manager to send it back.':sent?'It is with the manager. If something has to change, ask for it to be sent back.':'Fill in the project, the suppliers and the rates, then send it. It can still be edited until it is approved.';
  const fs=$('#finalStatus');if(fs&&sent)fs.textContent+=reviews.length?` · ✓ Reviewed by ${names.join(', ')}`:' · Review: not yet';
- $('#returnPrepare').textContent=waiting?'↺ Withdraw approval · back to Preparing':($('#returnPrepare').dataset.label||($('#returnPrepare').dataset.label=$('#returnPrepare').textContent));
+ $('#returnPrepare').textContent=waiting?'Withdraw the approval':($('#returnPrepare').dataset.label||($('#returnPrepare').dataset.label=$('#returnPrepare').textContent));
 }
+/* 1D72 (asked) · sending a job back, and the answer to it: one box (bm_sendback.js). What has to change stands at the top of the job as a list */
+let WF_SAID='';
+const wfWhy=()=>{const t=$('#toast');return t&&t.style.display==='block'?String(t.textContent||''):''};
+const movesOf=()=>(doc&&doc.decisionHistory||[]).filter(h=>/^(to_|finalize)/.test(String(h&&h.action||''))).reverse();
+const meId=()=>{try{const u=window.BM_CURRENT_USER||(window.parent!==window?window.parent.BM_CURRENT_USER:null)||{};return String(u.id||'')}catch(_){return ''}};
+/** the step that sent it back, when the job has not moved since */
+const sentBackNow=()=>{const h=movesOf()[0];return h&&h.action==='to_preparing'&&(doc.managementDecision?.status||'Preparing')==='Preparing'&&String(h.reason||'').trim()?h:null};
+const backTo=()=>{const h=movesOf().find(x=>x.action==='to_manager'||x.action==='to_coo'),n=String(h&&h.by||doc.createdBy||'').trim();return /^Legacy/.test(n)?'':n};
+const jobSaid=()=>doc.quotationNumber||doc.meta&&doc.meta.project||'this job';
+function askBack(){
+ if(!doc||WF_BUSY)return;let warn='';
+ if(doc.managementDecision?.status==='Finalized'||doc.finalizedAt){      // 1D05: the approval is taken back — say what goes with it
+  const winner=doc.suppliers.find(s=>s.id===doc.selectedSupplierId)?.name||'',left=(doc.id===QX_WO.id?QX_WO.list:[]).filter(o=>o.status==='Issued').map(o=>`${o.woNo}${o.supplier?' ('+o.supplier+')':''}`);
+  warn=`The approval${winner?' of '+winner:''} is taken back, and the job has to be approved again.${left.length?` Work order ${left.join(', ')} is already issued and stays. Cancel it if the supplier changes.`:''}`}
+ BMSendBack.back({id:doc.id,name:jobSaid(),to:backTo(),warn,about:{label:'Which supplier?',items:[...new Set(doc.suppliers.map(s=>String(s.name||'').trim()).filter(Boolean))]},
+  send:async text=>{$('#cooReturnReason').value=text;await workflowAction('to_preparing');if((doc.managementDecision?.status||'')!=='Preparing')throw new Error(wfWhy());return true}})}
+function askAgain(){
+ const b=sentBackNow();if(!doc||WF_BUSY||!b)return;
+ BMSendBack.again({id:doc.id,name:jobSaid(),to:b.by||'',reason:b.reason,send:async text=>{WF_SAID=text;try{await workflowAction('to_manager')}finally{WF_SAID=''}if(doc.managementDecision?.status!=='Manager Review')throw new Error(wfWhy());return true}})}
 // 1D31: one press, one step — a double click sent the job back (or on) twice, with two notices
 let WF_BUSY=false;
 async function workflowAction(action){if(WF_BUSY)return;WF_BUSY=true;try{return await workflowStep(action)}finally{WF_BUSY=false}}
@@ -1307,12 +1326,8 @@ async function workflowStep(action){
  if(action==='to_manager'&&!doc.suppliers.some(s=>String(s.name||'').trim()&&tot(s).priced>0)&&!confirm('No named supplier has a complete price yet (rate, QTY and UOM), so the manager cannot approve this job. Send it anyway?'))return;
  if(dirty&&action!=='coo_review'&&!(await save()))return;
  let credential='',supplier_id='',reason='';
- if(action==='to_preparing'){reason=String(document.getElementById('cooReturnReason')?.value||'').trim();if(reason.length<10){const el=document.getElementById('cooReturnReason');if(el){el.setAttribute('aria-invalid','true');el.addEventListener('input',()=>el.removeAttribute('aria-invalid'),{once:true});el.scrollIntoView({block:'center'});el.focus({preventScroll:true})}return toast('Write what has to change in “Reason for revision” (at least 10 characters), then press Send Back again.')}
-  // 1D05: the approval is taken back — say what goes with it
-  if(doc.managementDecision?.status==='Finalized'||doc.finalizedAt){
-   const winner=doc.suppliers.find(s=>s.id===doc.selectedSupplierId)?.name||'',left=(doc.id===QX_WO.id?QX_WO.list:[]).filter(o=>o.status==='Issued').map(o=>`${o.woNo}${o.supplier?' ('+o.supplier+')':''}`);
-   if(!confirm(`Send ${doc.quotationNumber||'this job'} back for revision? The approval${winner?' of '+winner:''} is taken back and the job can be edited again. It has to be approved again.${left.length?`\n\nWork order ${left.join(', ')} is already issued and stays. Cancel it if the supplier changes.`:''}`))return;
-  }}
+ if(action==='to_preparing'){reason=String(document.getElementById('cooReturnReason')?.value||'').trim();if(reason.length<10)return askBack()}      // 1D72: the reason comes from the box (askBack), which says too what goes with an approval that is taken back
+ if(action==='to_manager')reason=WF_SAID;      // … and what was changed from the box of whoever changed it (askAgain)
  if(action==='finalize'){
   supplier_id=$('#finalSupplierSelect').value;
   const selected=doc.suppliers.find(s=>s.id===supplier_id);
@@ -1328,7 +1343,8 @@ async function workflowStep(action){
    method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({action,credential,supplier_id,reason})});
   doc=result.quotation;doc._dbRevision=result.updatedAt;dirty=false;if(action==='to_preparing'&&document.getElementById('cooReturnReason'))document.getElementById('cooReturnReason').value='';
-  refreshManagementStatus();refreshWorkflow();status('Job '+result.status,true);toast('Workflow: '+result.status);
+  refreshManagementStatus();refreshWorkflow();status('Job '+result.status,true);toast(action==='to_preparing'?`Sent back${backTo()?' to '+backTo():''}.`:action==='to_manager'?'Sent to the manager.':'Workflow: '+result.status);
+  if(action==='to_preparing')try{$('#qxHold').scrollIntoView({block:'center',behavior:'smooth'})}catch(_){}
   try{BUDGET&&BUDGET.open(doc)}catch(_){}   // 1D13: approved — the quote is taken off the budget (sent back: it is free again)
   // V1C·16: the server tells the manager / COO itself (Approvals bell, and e-mail when it is set up)
   if(window.BMNotifySent)BMNotifySent(result.notified);
@@ -1404,10 +1420,11 @@ async function draftReviewEmail(role){
 }
 $('#draftManagerEmail').onclick=()=>draftReviewEmail('manager');
 $('#draftCooEmail').onclick=()=>draftReviewEmail('coo');
-$('#sendManager').onclick=()=>workflowAction('to_manager');
+$('#sendManager').onclick=()=>sentBackNow()?askAgain():workflowAction('to_manager');
 $('#sendCoo').onclick=()=>workflowAction('to_coo');
-$('#returnPrepare').onclick=()=>workflowAction('to_preparing');
-$('#cooSendBack').onclick=()=>workflowAction('to_preparing');
+$('#returnPrepare').onclick=askBack;
+$('#cooSendBack').onclick=askBack;
+$('#qxHold').addEventListener('click',e=>{if(e.target.closest('#qxAgain'))askAgain()});
 $('#finalizeQuotation').onclick=()=>workflowAction('finalize');
 $('#cooReviewQuotation').onclick=()=>workflowAction('coo_review');
 $('#finalSupplierSelect').addEventListener('focus',()=>{if(doc)refreshManagementStatus()});
@@ -1941,11 +1958,12 @@ function holdSay(){return {final:'This job is approved & locked — read-only. A
 function holdPaint(){const el=$('#qxHold');if(!el)return;const w=holdWhy(),H=(doc.decisionHistory||[]).slice().reverse(),st=doc.managementDecision?.status||'Preparing';
  const day=x=>{const d=x&&x.at?new Date(x.at):null;return d&&!Number.isNaN(d.getTime())?d.toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):''};
  // sent back: the reason stands at the top until the job goes to the manager again (it was one line at the foot of the page)
- const moved=H.find(h=>/^(to_|finalize)/.test(String(h.action||''))),back=st==='Preparing'&&moved&&moved.action==='to_preparing'&&String(moved.reason||'').trim()?moved:null;
+ const back=sentBackNow(),M=movesOf(),again=!w&&st==='Manager Review'&&M[0]&&M[0].action==='to_manager'&&M[1]&&M[1].action==='to_preparing'&&String(M[1].reason||'').trim()?M:null,me=meId(),SB=window.BMSendBack;
  const said=w==='view'?'<b>View only.</b> Your account can look at jobs, not change them.':'';
  const sent=H.find(h=>h.action==='to_manager'||h.action==='to_coo');
- const why=w==='sent'?`<b>With the manager${day(sent)?' since '+esc(day(sent)):''}.</b> You can look at it, not change it. If something has to change, ask for it to be sent back.`:back?`<b>Sent back${back.by?' by '+esc(back.by):''}${day(back)?' on '+esc(day(back)):''}.</b> ${esc(back.reason)}`:'';
- el.hidden=!(said||why);el.classList.toggle('back',!!back);el.innerHTML=[said,why].filter(Boolean).join('<br>')}
+ const why=w==='sent'?`<b>With the manager${day(sent)?' since '+esc(day(sent)):''}.</b> You can look at it, not change it. If something has to change, ask for it to be sent back.`:back?SB.note({title:me&&String(back.byId||'')===me?`You sent this back${backTo()?' to '+backTo():''}`:`Sent back${back.by?' by '+back.by:''}`,at:back.at,reason:back.reason})+(said||me&&String(back.byId||'')===me?'':`<button type="button" id="qxAgain" class="qx-again">Send it again</button>`)
+  :again?SB.note({title:`Sent again${again[0].by?' by '+again[0].by:''}`,at:again[0].at,reason:again[0].reason,more:`<p class="bsb-h"><b>${me&&String(again[1].byId||'')===me?'You asked for':again[1].by?esc(again[1].by)+' asked for':'What was asked'}</b></p>`+SB.listHtml(again[1].reason)}):'';
+ el.hidden=!(said||why);el.classList.toggle('back',!!back);el.classList.toggle('again',!!again);el.innerHTML=[said,why].filter(Boolean).join('<br>')}
 window.bmQuoteHold=()=>{if(!doc)return;renderSections();try{qxServicesRender()}catch(_){}refreshManagementStatus()};
 function setReorderMode(enabled){
  reorderMode=!!enabled && !!doc && !cantEdit();

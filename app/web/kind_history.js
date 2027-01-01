@@ -23,11 +23,13 @@
     }
     return out;
   }
-  /** the fees a supplier's price is made of, as the job kept them (backend/whole_parts.py: not when the price was changed by hand since) */
+  /** the fees a supplier's price is made of, as the job kept them (backend/whole_parts.py: not when the price of several was changed by hand since) */
   function partsOf(bid) {
     const q = bid && bid.quote; if (!q || bid.notApplicable || num(bid.qty) !== 1 || String(q.per || '').toUpperCase() !== 'LOT' || q.lineId) return [];
     const P = Array.isArray(q.parts) && q.parts.length ? q.parts.map(p => ({ name: String(p.d || '').trim(), amount: Number(p.a), rate: num(p.r) || Number(p.a), qty: num(p.q) || 1, uom: String(p.u || '').toUpperCase() })).filter(p => p.name && p.amount > 0) : words1(q);
-    return Math.abs(P.reduce((t, p) => t + p.amount, 0) - (num(bid.rate) || 0)) <= .05 ? P : [];
+    const now = num(bid.rate) || 0; if (Math.abs(P.reduce((t, p) => t + p.amount, 0) - now) <= .05) return P;
+    if (P.length !== 1 || !(now > 0)) return [];      // 1D72: one fee in it: what was typed over the price is the price of that fee (as whole_parts.py)
+    const r = Math.round(now / P[0].qty * 100) / 100; return [Math.abs(r * P[0].qty - now) < .005 ? { ...P[0], amount: now, rate: r } : { ...P[0], amount: now, rate: now, qty: 1, uom: 'LOT' }];
   }
   const family = t => { try { return root.BMQuoteAligner ? root.BMQuoteAligner.family(t) || '' : ''; } catch (_) { return ''; } };
   /** what two suppliers call the same fee: its family and the size it is for, else its words */

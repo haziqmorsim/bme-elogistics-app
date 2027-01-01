@@ -118,6 +118,11 @@ html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body .xl-foot .xl-tot
 .qx-hold{margin:0 0 10px;padding:12px 18px;border:1px solid var(--c-cobaltLine);border-radius:12px;background:var(--c-cobaltSoft);color:var(--c-ink2);font-size:14.5px;line-height:1.5}
 .qx-hold[hidden]{display:none}.qx-hold b{color:var(--c-ink)}
 .qx-hold.back{border-color:#e6c88f;background:var(--c-warnSoft);color:var(--c-ink2);overflow-wrap:anywhere}
+/* 1D72: what has to change, as a list; the way on beside it */
+.qx-hold.back:not([hidden]),.qx-hold.again:not([hidden]){display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 20px;padding:16px 18px}
+.qx-hold .bsb-n{flex:1 1 340px}.qx-hold .bsb-n .bsb-h+.bsb-l,.qx-hold .bsb-n .bsb-h+.bsb-w{margin-top:0}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body #quoteEditor .qx-hold .qx-again{flex:none;min-height:40px;padding:8px 18px;border:1px solid var(--c-cobaltFill)!important;border-radius:10px;background:var(--c-cobaltFill)!important;color:var(--c-onCobalt)!important;font:inherit;font-size:14px;font-weight:650;cursor:pointer}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body #quoteEditor .qx-hold .qx-again:hover{background:var(--c-fillHover)!important}
 @media print{.qx-hold{display:none}}
 /* 1D55 · 1D58 · a Local job: the routes of its project, the one it goes ticked, the places the lorry stops at on the way ticked beside it. Start a job and the job page */
 .js-box{grid-column:1/-1;display:grid;gap:10px;margin:0;min-width:0;font-size:13.5px;line-height:1.45;color:#24324d}

@@ -101,7 +101,7 @@ def types():
         codes = sc.TYPE_CODE
     except Exception:  # noqa: BLE001
         codes = {}
-    return [{'type': k, 'label': label, 'codes': list(codes.get(k, ()))} for k, label, _ in fee_map.TYPES]
+    return [{'type': k, 'label': label, 'codes': list(codes.get(k, ()))} for k, label in fee_map.LABELS]
 
 
 AUTO = 'Auto (AI)'
@@ -125,7 +125,7 @@ def _ai_types(names):
         model = ai_page_reader.model(1)
     except Exception:  # noqa: BLE001
         return {}
-    keys = '\n'.join('%s = %s' % (k, label) for k, label, _ in fee_map.TYPES)
+    keys = '\n'.join('%s = %s' % (k, label) for k, label in fee_map.LABELS)
     out = {}
     import json
     import re

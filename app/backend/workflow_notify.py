@@ -18,6 +18,7 @@ Never log passwords; e-mail failures are recorded per notification ("failed"), n
 import datetime
 import json
 import os
+import re
 import threading
 import urllib.parse
 from pathlib import Path
@@ -331,7 +332,7 @@ def _texts(kind, stage, info, actor_name, previous=None):
     lines.append(f'Step: {STEP.get(kind, {}).get(stage) or stage.replace("_", " ").capitalize()}')
     lines.append(f'By: {actor_name}')
     if info.get('reason'):
-        lines.append(f'Note: {info["reason"]}')
+        lines.append('Note: ' + re.sub(r'(?<=[.!?:;,])\s*\n\s*', ' ', str(info['reason']).strip()).replace('\n', '; '))      # 1D72: a reason on each line of the box
     if info.get('left'):
         lines.append(f'Work order still there: {info["left"]} — cancel it if the supplier changes')
     return title, '\n'.join(lines)
