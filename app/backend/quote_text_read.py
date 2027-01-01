@@ -1926,6 +1926,8 @@ _PLACE_HEAD = (('pol', r'^(?:departure|loading|origin|pick\s*-?\s*up|from)\s*(?:
                ('pod', r'^(?:destination|discharge|arrival|to)\s*(?:place|port|point|city)?$|^(?:place|port)\s+of\s+(?:destination|discharge|delivery|arrival)$'))
 # 1D68: "Origin: Subang | Destination: Jakarta" over "Equipment: 2 x 40HC | Project No: PB0981": what stands below is the next label, not a port
 _LABEL_CELL = re.compile(r':\s*$|^\W*(?:equipment|container|size|cargo|commodity|project|job|ref(?:erence)?|quot\w*|date|valid\w*|expir\w*|customer|client|attn|attention|contact|tel|fax|e-?mail|payment|terms?|currency|vessel|voyage|e\.?t\.?[ad]\.?|weight|volume|cbm|remarks?|incoterms?|mode|service|qty|quantity)\s*(?:no\.?|number|date|terms?|type|size|until|ref\.?|name|person)?\W*$', _F)
+# 1D70: the same two over the heading of the fees ("Description | Qty | Rate (RM)"): a column of the table is no port either
+_TABLE_HEAD = re.compile(r'^\W*(?:descriptions?|particulars?|items?|no|s\s*/?\s*n|charges?|fees?|rates?|units?|uom|qty|quantity|prices?|amounts?|(?:sub|grand)?\s*-?\s*totals?|sst|tax|currency|curr|basis|per|rm|myr|usd)\b[\s().:/a-z]*$', _F)
 _SITE = re.compile(r'\b(?:project\s+site|site|mill)\b\s*(?:,|:|at\b|-|–)?\s*(?P<v>(?-i:PT|CV|Kilang|Ladang)\s+[A-Z][^,;:\n]{3,60})', _F)
 _CODE = re.compile(r'(?<![A-Z0-9])((?:PB|MP|ST|PX|SB|BP|HD|PQ|PZ)\s?\d{3,5}T?)(?![A-Z0-9])')
 _ID_AREA = re.compile(r'\b(?:kalimantan|sumatera|sumatra|sulawesi|papua|jawa|java|riau|jambi|aceh|lampung|bengkulu)\b(?:\s+(?:timur|barat|tengah|selatan|utara|east|west|central|south|north))?', _F)
@@ -1939,8 +1941,10 @@ def _mail_facts(out, rows, doc):
     for a, b in zip(rows, rows[1:]):
         if len(a.cells) < 3 or a.src != b.src or len(b.cells) != len(a.cells):
             continue
-        got = {k: b.cells[i]['t'].strip() for k, rx in _PLACE_HEAD for i, c in enumerate(a.cells) if re.match(rx, c['t'].strip(' :*'), _F)}
-        if len(got) == 2 and all(re.search(r'[A-Za-z]{3}', v) and len(v) <= 110 and not money(v) and not _LABEL_CELL.search(v) for v in got.values()):
+        # "Origin: | Boilermech, Subang": its value stands beside it, what is below belongs to something else
+        beside = lambda i: a.cells[i]['t'].rstrip().endswith(':') and i + 1 < len(a.cells) and not a.cells[i + 1]['t'].rstrip().endswith(':') and not any(re.match(rx, a.cells[i + 1]['t'].strip(' :*'), _F) for _, rx in _PLACE_HEAD)      # noqa: E731
+        got = {k: b.cells[i]['t'].strip() for k, rx in _PLACE_HEAD for i, c in enumerate(a.cells) if re.match(rx, c['t'].strip(' :*'), _F) and not beside(i)}
+        if len(got) == 2 and not any(_TABLE_HEAD.match(v) for v in got.values()) and all(re.search(r'[A-Za-z]{3}', v) and len(v) <= 110 and not money(v) and not _LABEL_CELL.search(v) for v in got.values()):
             for k, v in got.items():
                 out.setdefault(k, name_case(v)[:80])
             break

@@ -944,13 +944,13 @@ function pageHtml(){if(!S.loaded)return listHead()+'<div class="ql-box ql-mute">
   if(r)return routePage(r);if(s)return supplierPage(s);if(q)return quotePage(q);if(S.page==='plan')return topBar([['Plan a trip']])+planHtml();if(S.page==='insights')return topBar([['Insights']])+insightsHtml()}
  if(S.page){put({p:'list'});NAV.swap({p:'list'})}return listPage()}
 function draw(){if(!S.host)return;if(UI.fit)UI.fit(S.host);shell();const a=document.activeElement;
- const keep=a&&S.host.contains(a)?(a.matches('[data-lq-q]')?{sel:'[data-lq-q]',p:a.selectionStart}:a.dataset&&a.dataset.lqPlan?{sel:`[data-lq-plan="${a.dataset.lqPlan}"]`,p:a.type==='date'?null:a.selectionStart}:a.closest('.lq-form')?{form:true,name:a.name,rf:a.dataset.rf,r:a.dataset.r,f:a.dataset.f,i:a.closest('[data-i]')?.dataset.i,p:a.selectionStart}:null):null;
+ const keep=a&&S.host.contains(a)?(a.matches('[data-lq-q]')?{sel:'[data-lq-q]',p:a.selectionStart}:a.dataset&&a.dataset.lqPlan?{sel:`[data-lq-plan="${a.dataset.lqPlan}"]`,p:a.type==='date'?null:a.selectionStart}:a.closest('.lq-form')?{form:true,name:a.name,rf:a.dataset.rf,r:a.dataset.r,f:a.dataset.f,i:a.closest('[data-i]')?.dataset.i,p:a.selectionStart,e:a.selectionEnd}:null):null;
  const fb=S.host.querySelector('.lq-fbody');const fscroll=fb?fb.scrollTop:0;
  S.host.querySelector('.lq-view').innerHTML=pageHtml()+editorHtml();
  const nb=S.host.querySelector('.lq-fbody');if(nb)nb.scrollTop=fscroll;if(UI.plots)UI.plots(S.host);
  if(!S.ed)wirePick();
  if(keep){let n=null;if(keep.sel)n=S.host.querySelector(keep.sel);else if(keep.form)n=keep.name?S.host.querySelector(`.lq-form [name="${keep.name}"]`):keep.rf?S.host.querySelector(`.lq-form [data-rf="${keep.rf}"][data-r="${keep.r}"]`):S.host.querySelector(`.lq-lrow[data-i="${keep.i}"] [data-f="${keep.f}"]`);
-  if(n){n.focus({preventScroll:true});try{if(keep.p!=null)n.setSelectionRange(keep.p,keep.p)}catch(_){}}}
+  if(n){n.focus({preventScroll:true});try{if(keep.p!=null)n.setSelectionRange(keep.p,keep.e??keep.p)}catch(_){}}}
  document.documentElement.classList.toggle('lq-modal-open',!!S.ed)}
 /** 1D19 · Export to Excel, what the page shows (1D20): each lorry on each route with the suppliers' rates of today — side by
  *  side, or the three lowest when there are many — then every rate */

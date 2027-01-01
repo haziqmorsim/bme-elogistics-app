@@ -77,3 +77,5 @@ html:not(#f1):not(#f2):not(#f3) body .bmf-wrap .bmf-in input:is(:focus,:focus-vi
 .bmf-ign{font-style:italic}.bmf-ign b{font-style:normal}
 html[data-theme="dark"] .bmf-understood{color:#94a3b8}
 html[data-theme="dark"] .bmf-uc{background:rgba(160,190,248,.14);color:#eaf1ff}
+/* 1D70: the search of Journey, Insights and the Data Table has its own cross: the browser's second one is hidden */
+#search::-webkit-search-cancel-button{display:none}

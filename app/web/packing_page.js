@@ -196,8 +196,10 @@ function draftCtx(){const x=cur(),h=savedOf(x),cont=continues(x);
 /* ───────── data ───────── */
 let photoN={};   // 1C77: how many photos each saved list has (Shipments shows it)
 async function loadPhotoCounts(){try{const r=await fetch('/api/quotation-packing-photos/counts',{credentials:'same-origin'});if(r.ok){photoN=(await r.json()).counts||{};if(tab==='shipments')render()}}catch(e){}}
-async function loadHistory(){
- try{const d=await api('/history');history=d.lists||[];DST=d.drafts||{};PLN=d.plans||{}}catch(e){history=[];status(e.message,'bad')}
+let ready=false,asking=null;   // 1D70: until the first answer it says that they are loading
+function loadHistory(){const p=readHistory().finally(()=>{if(asking===p)asking=null});return asking=p}
+async function readHistory(){
+ try{const d=await api('/history');history=d.lists||[];DST=d.drafts||{};PLN=d.plans||{}}catch(e){history=[];status(e.message,'bad')}ready=true;
  loadPhotoCounts();
  seedColours(history);
  for(const id of [...pick])if(!history.some(h=>h.id===id))pick.delete(id);
@@ -336,7 +338,7 @@ function ribbon(){
  const models=new Set(history.map(h=>h.model).filter(Boolean));
  const avg=k=>history.length?history.reduce((s,h)=>s+num((h.totals||{})[k]),0)/history.length:0;
  const last=history[0];
- el.innerHTML=[[history.length,'saved shipments'],[models.size||'—','boiler models'],[history.length?n0(avg('cbm'))+' m³':'—','average volume'],[history.length?n0(avg('packages')):'—','average packages'],[last?esc(last.label):'—','last saved']]
+ el.innerHTML=[[ready?history.length:'—','saved shipments'],[models.size||'—','boiler models'],[history.length?n0(avg('cbm'))+' m³':'—','average volume'],[history.length?n0(avg('packages')):'—','average packages'],[last?esc(last.label):'—','last saved']]
   .map(([v,l])=>`<div><b>${v}</b><span>${l}</span></div>`).join('')}
 /* what the AI advice and the Load plan need: the open list, its id in the library (a plan is saved for a saved list), and how the packing plan is kept with it */
 function loadCtx(mode){const x=cur(),h=savedOf(x);return {mode,list:x,api,toast,board,later:laterIdx(),goTab:t=>setTab(t),changed:()=>listBar(),planKept:(k,types)=>{if(h)PLN[h.id]={...(PLN[h.id]||{}),[k]:types||''}},savedId:h&&R.source==='saved'&&!x.changed?h.id:'',
@@ -415,7 +417,7 @@ function shipmentsHtml(){
    <div class="pk-tools">${history.length?`<label class="pk-shipsearch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input id="pkShipQ" type="search" value="${esc(shipQ)}" placeholder="Search shipment, customer, model, item…" autocomplete="off" aria-label="Search saved shipments"></label>`:''}<label class="pk-btn pk-ghost pk-upmini"><input type="file" id="pkFiles2" accept=".xls,.xlsx,.xlsm,.pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp" multiple><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg><span>Add files</span></label></div></div>
   ${bareN?`<div class="pk-verdict gap pk-barenote"><b>${bareN} saved list${bareN>1?'s come':' comes'} from an earlier version and ${bareN>1?'have':'has'} no item lines</b> (${esc(history.filter(h=>h.itemLines===0).slice(0,5).map(h=>h.label).join(', '))}${bareN>5?' …':''}). Sizes, weights and categories are there, but not what is inside each package — so 3D packing draws ${bareN>1?'them':'it'} without contents and no repack can be proven. Upload the Excel file${bareN>1?'s':''} again (Add files) and press “Save to library”.</div>`:''}
   ${history.length?`<div class="pk-tablewrap"><table class="pk-table pk-ship"><thead><tr><th></th><th>Shipment</th><th>Model</th><th>Date</th><th class="r">Packages</th><th class="r">Weight</th><th class="r">Volume</th><th class="r">m³ / t</th><th>Packed by (m³)</th><th></th></tr></thead><tbody>${rows||`<tr><td colspan="10" class="pk-muted pk-noship">No saved shipment matches “${esc(shipQ)}”.</td></tr>`}</tbody></table></div>${qWords.length?`<p class="pk-shipcount">${shown.length} of ${history.length} shipments match “${esc(shipQ)}”.</p>`:''}`
-   :`<label class="pk-drop"><input type="file" id="pkFiles3" accept=".xls,.xlsx,.xlsm,.pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp" multiple><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg><div><b>No saved shipments yet — drop packing lists here</b><small>Each file is read and checked; press “Save to library” on each to build the library.</small></div></label>`}
+   :!ready?'<p class="pk-status busy">Loading the saved shipments…</p>':`<label class="pk-drop"><input type="file" id="pkFiles3" accept=".xls,.xlsx,.xlsm,.pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp" multiple><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg><div><b>No saved shipments yet — drop packing lists here</b><small>Each file is read and checked; press “Save to library” on each to build the library.</small></div></label>`}
  </section>
  <div class="pk-selbar ${n>=1?'on':''}" role="region" aria-label="Selection"><span>${n} selected</span><button type="button" class="pk-btn pk-ghost pk-sm" data-clearpick>Clear</button><button type="button" class="pk-btn pk-primary" id="pkCompareBtn" ${n>=2?'':'disabled'}>Compare ${n>=2?n+' shipments':'(select 2+)'}</button></div>`}
 
@@ -1345,6 +1347,6 @@ function mount(el){
  // 1D66: the load plans are worked out in the background: what shows them is drawn again when they are there
  document.addEventListener('bm-loadplan',()=>{if(!root||!cur())return;listBar();if(shown()&&(tab==='draft'||tab==='combine'))render()});
  tabState();setTab('shipments');loadHistory();return root}
-window.BMPackingPage={mount,state:()=>({tab,R,history,cmp,stds,mth,off:[...off],deferred:[...deferred]}),readFiles,openSaved,setTab,open3d,refresh:()=>root&&loadHistory()};
+window.BMPackingPage={mount,state:()=>({tab,R,history,cmp,stds,mth,off:[...off],deferred:[...deferred]}),readFiles,openSaved,setTab,open3d,refresh:()=>root&&(asking||loadHistory())};
 const auto=document.getElementById('pkApp');if(auto&&!auto.closest('#packingView'))mount(auto);
 })();

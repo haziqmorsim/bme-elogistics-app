@@ -531,7 +531,8 @@
   /** 1D20: the other suppliers of a record keep a column a kind of fee while the columns can be read side by side; else the total only */
   function tidy() { if (host && host.querySelectorAll) host.querySelectorAll('.qr-cmp-scroll').forEach(w => { w.classList.remove('tight'); if (w.scrollWidth > w.clientWidth + 1) w.classList.add('tight'); }); }
   function drawPage() {
-    if (S.form) { host.innerHTML = pageHtml(formHtml(), 'form'); attachPlaces(); return; }
+    if (!S.form && S.paper) paperOf(null);
+    if (S.form) { putForm(pageHtml(formHtml(), 'form')); attachPlaces(); setTimeout(showRead, 60); return; }
     if (S.cur) { host.innerHTML = pageHtml(detailHtml(S.cur), 'detail'); return; }
     if (S.loaded && !S.error && S.list.length && S.page === 'route' && S.cmp) { host.innerHTML = comparePage(); return; }
     if (S.loaded && !S.error && S.list.length && S.page === 'route' && routeOf(S.route)) { host.innerHTML = routePage(routeOf(S.route)); wirePick(); return; }
@@ -570,10 +571,10 @@
   function swapHtml(f) {
     if (!SW() || f.id || f.reading) return ''; const G = swapOf(f), nm = f.nameOk ? '' : SW().name(f.supplier, S.list.map(x => x.supplier));
     const who = nm ? `<div class="qr-swapn"><span>Is <b>${esc(f.supplier)}</b> the same company as <b>${esc(nm)}</b>?</span><button type="button" class="qr-btn" data-qswap="name" data-v="${esc(nm)}">Yes, use that name</button><button type="button" class="qr-btn" data-qswap="other">No</button></div>` : '';
-    return who + G.map(g => { const x = g.x, no = esc(x.recordNo), L = new Set(SW().on(g, f.swap).map(r => r.at));
+    return who + G.map(g => { const x = g.x, no = esc(x.recordNo), L = new Set(SW().on(g, f.swap).map(r => r.at)), same = r => r.now != null && r.now === r.old && r.cur === r.nowCur, stay = g.rows.length > 12 && !(f._swapAll && f._swapAll.has(x.id)) ? g.rows.filter(same) : [], rows = stay.length > 3 ? g.rows.filter(r => !same(r)) : g.rows;   // 1D70: of a long list the prices that changed; those that are the same with one click
       return `<section class="qr-swap" data-swap="${esc(x.id)}"><div class="qr-swaph"><div><b>${no} is their older quotation for this trip</b><p>${esc([x.quoteRef, x.quoteDate ? day(x.quoteDate) : '', x.state === 'Expired' ? 'ended' : ''].filter(Boolean).join(', '))}</p></div>${peekBtn(x)}</div>
         ${g.newer ? '<p class="qr-swapw">Its date is later than the one you scanned. Look before you tick.</p>' : ''}
-        <table class="qr-swapt"><thead><tr><th><span class="sr">Replace</span></th><th>Tick what the new one replaces</th><th class="num">Old price</th><th class="num">New price</th></tr></thead><tbody>${g.rows.map(r => `<tr class="${L.has(r.at) ? 'on' : ''}"><td><input type="checkbox" id="sw${esc(x.id)}${r.at}" data-qswapt="${esc(x.id)}" value="${r.at}" ${L.has(r.at) ? 'checked' : ''}></td><td><label for="sw${esc(x.id)}${r.at}">${esc(r.type)}</label></td><td class="num">${L.has(r.at) ? `<s>${rmRate(r.old, r.cur)}</s>` : rmRate(r.old, r.cur)}</td><td class="num">${r.now == null ? '<span class="qr-swap0">not in the new one</span>' : r.now === r.old && r.cur === r.nowCur ? 'the same' : `<b>${rmRate(r.now, r.nowCur)}</b>`}</td></tr>`).join('')}</tbody></table>
+        <table class="qr-swapt"><thead><tr><th><span class="sr">Replace</span></th><th>Tick what the new one replaces</th><th class="num">Old price</th><th class="num">New price</th></tr></thead><tbody>${rows.map(r => `<tr class="${L.has(r.at) ? 'on' : ''}"><td><input type="checkbox" id="sw${esc(x.id)}${r.at}" data-qswapt="${esc(x.id)}" value="${r.at}" ${L.has(r.at) ? 'checked' : ''}></td><td><label for="sw${esc(x.id)}${r.at}">${esc(r.type)}</label></td><td class="num">${L.has(r.at) ? `<s>${rmRate(r.old, r.cur)}</s>` : rmRate(r.old, r.cur)}</td><td class="num">${r.now == null ? '<span class="qr-swap0">not in the new one</span>' : r.now === r.old && r.cur === r.nowCur ? 'the same' : `<b>${rmRate(r.now, r.nowCur)}</b>`}</td></tr>`).join('')}</tbody></table>${stay.length > 3 ? `<button type="button" class="qr-btn sm qr-swapmore" data-qswapall="${esc(x.id)}">Show the ${stay.length} prices that are the same</button>` : ''}
         <p class="qr-swaps" role="status">${esc(SW().say(g, f.swap, (v, c) => rmRate(v, c).replace(/<[^>]*>/g, '')).replace(x.id === f.replaceOf ? / is then out of use\./ : /$^/, ' keeps its number.'))}</p></section>`; }).join('');
   }
   const swapN = f => { const P = SW() ? SW().picks(swapOf(f), f.swap) : []; return P.reduce((n, p) => n + p.at.length, 0); };
@@ -622,7 +623,7 @@
   document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-qpeek]'); if (b) { e.preventDefault(); e.stopPropagation(); peek(b.dataset.qpeek); } }, true);
   const saveWord = (f, left) => { const n = swapN(f), r = n ? `replace ${n} price${n === 1 ? '' : 's'}` : ''; return left ? r ? `Save, ${r}, open the next` : 'Save and open the next' : r ? `Save and ${r}` : 'Save quote record'; };
   /** a tick, the supplier or a price was changed: the box and the words of the button follow, the form is not drawn again */
-  function saySwap() { const f = S.form, b = f && host.querySelector('#qrSwap'); if (!b || f.reading) return; const h = swapHtml(f); if (b._h !== h) { const a = document.activeElement, id = a && b.contains(a) ? a.id : ''; b._h = h; b.innerHTML = h; if (id) document.getElementById(id)?.focus({ preventScroll: true }); } const s = host.querySelector('[data-qsave]'); if (s && !S.busy) s.textContent = saveWord(f, S.queue ? S.queue.items.length - S.queue.i - 1 : 0); }
+  function saySwap() { const f = S.form, b = f && host.querySelector('#qrSwap'); if (!b || f.reading) return; const h = swapHtml(f); if (b._h !== h) { const a = document.activeElement, id = a && b.contains(a) ? a.id : ''; b._h = h; b.innerHTML = h; if (id) document.getElementById(id)?.focus({ preventScroll: true }); } if (!S.busy) for (const s of host.querySelectorAll('[data-qsave]')) s.textContent = saveWord(f, S.queue ? S.queue.items.length - S.queue.i - 1 : 0); }
   function swapTick(id, at, on) { const f = S.form, g = swapOf(f).find(q => q.x.id === id); if (!g) return; if (!(f.swap instanceof Map)) f.swap = new Map(); const s = new Set(SW().on(g, f.swap).map(r => r.at)); if (on) s.add(at); else s.delete(at); f.swap.set(id, s); saySwap(); }
   /** under the fees of the old quotation: the prices a newer one replaced, with the paper that did it */
   function swappedHtml(x) {
@@ -1539,6 +1540,115 @@
     return `<div class="qr-changed" role="alert"><p><b>${esc(c.by || 'Someone else')} changed this quote record${w ? ' at ' + esc(w) : ''} while you had it open.</b> Nothing was saved — your changes are still here.</p>
       <div class="qr-changed-acts"><button type="button" class="qr-btn primary" data-qa="stalemine">Save mine over theirs</button><button type="button" class="qr-btn ghost" data-qa="staletheirs">Use their version (drop mine)</button></div></div>`;
   }
+  /* ── 1D70 · what was read, beside the paper itself: the supplier, the trip, the validity, every price and what they come to in one look, the button to save
+     right there. Before, the whole form (four screens, a haulier's list more than ten) had to be gone through to save a quotation that was read well. A price that is
+     wrong is typed in its place, with the paper beside it; every other field of the form is one click away ── */
+  const SEEN = /\.(?:pdf|png|jpe?g|webp|gif)$/i;
+  /** the address of the paper on this form: the file that was read, or the one that is being read */
+  function paperOf(f) {
+    const F = f && (f.reading ? f._paper || f._file : f._file || f._paper), P = S.paper; if (P && F && P.of === F) return P.url; if (P) { S.paper = null; try { URL.revokeObjectURL(P.url); } catch (_) { /* gone */ } }
+    if (!F || !SEEN.test(F.name || '') || typeof URL === 'undefined' || !URL.createObjectURL) return '';
+    try { const pdf = /\.pdf$/i.test(F.name); S.paper = { of: F, pdf, url: URL.createObjectURL(pdf && F.type !== 'application/pdf' ? new Blob([F], { type: 'application/pdf' }) : F) }; return S.paper.url; } catch (_) { return ''; }
+  }
+  const paperHtml = url => !url ? '' : `<div class="qr-read-p">${S.paper.pdf ? `<iframe src="${esc(url)}#navpanes=0&view=FitH" title="The paper that was scanned"></iframe>` : `<a href="${esc(url)}" target="_blank" rel="noopener" title="Open it in full size"><img src="${esc(url)}" alt="The paper that was scanned"></a>`}</div>`;
+  const PLACE_OF = [['origin', 'where it goes from'], ['destination', 'where it goes to']], gapsOf = f => PLACE_OF.filter(([n]) => !String(f[n] || '').trim());
+  const money = v => Number(v).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 }), priceOf = (v, cur) => (cur && cur !== 'MYR' ? cur + ' ' : '') + Number(v).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+  const whenOf = l => ({ if: 'only if needed', incl: 'included', cost: 'at cost', tba: 'to be advised' }[l.cond] || (l.cond ? 'only if needed' : l.alt ? 'another choice, not counted' : ''));
+  /** a price that was not read the same way twice: typed over, or said to be right */
+  const doubtOf = (l, i) => { if (!l || !l.doubt) return ''; const none = l.unreadable && !String(l.rate || '').trim(); return `<small class="bad">${none ? 'type the price' : `check it${l.doubt.length ? ', or ' + esc(l.doubt.join(' / ')) : ''}`}${none || !(i >= 0) ? '' : ` <button type="button" data-qok="${i}">It is right</button>`}</small>`; };
+  const perOf = l => { const u = C().unitOf(l); return !u || /^(CONT|TRIP|SHPT|LOT|UNIT|TXN|%)$/.test(u) ? '' : 'per ' + C().unitWord(u); };
+  /** a price (or how many) that can be typed over where it stands; i: its line on the form */
+  const cellOf = (i, v, say, at = 'rate') => { if (!(i >= 0)) return esc(v); const own = (S.form.lines[i] || {})[at], bad = !!window.BMTypedNumber && BMTypedNumber.wrong(String(own ?? '')); if (bad) v = own;      // what is no number stays as it was typed
+    return `<input class="qr-cell" data-qcell="${i}" data-at="${at}" value="${esc(v)}"${bad ? ' aria-invalid="true" title="Type a number"' : ''} size="${Math.max(at === 'qty' ? 3 : 6, String(v).length)}" inputmode="decimal" autocomplete="off" aria-label="${esc(say)}">`; };
+  /** one kind of load: every fee as it is on the paper and what it comes to → {off: it is not the total of the paper, html} */
+  function readOne(f, rec) {
+    const e = C().estimate(rec, C().cargoOf(rec)), ck = e.check, k = f.aiCheck || {}, off = !!ck && !ck.ok, near = ck && ck.ok && offBy(ck);
+    const row = (l, i) => { const a = lineSays(l, f), w = whenOf(l), u = calcLine(l), pc = String(l.uom).trim() === '%', nm = l.type || 'Fee ' + (i + 1), typed = String(l.rate || '').trim(), q = a.a && a.q && !pc ? a.q : '';
+      const v = !typed && l.cond ? '\u2014' : pc ? `${cellOf(i, l.rate, 'Price of ' + nm)} %` : cellOf(i, u.rate == null ? l.rate : priceOf(u.rate, l.currency), 'Price of ' + nm);
+      return `<tr><td>${esc(l.type || 'No name')}${w ? `<small>${w}</small>` : ''}${doubtOf(l, i)}</td><td class="num">${v}</td><td class="num">${q ? cellOf(i, q, 'How many, ' + nm, 'qty') : ''}</td><td class="num" data-qamt="${i}">${a.a ? esc(a.a.replace(/^RM /, '')) : '\u2014'}</td></tr>`; };
+    const say = ck ? off || near ? `<small class="bad">${rm(ck.theirs)} on the paper</small>` : `<small>the same as on the paper${ck.hidden ? ` with the hidden fees (${rm(ck.hidden)})` : ''}</small>${ck.terms ? `<small class="soft">${rm(ck.terms)} of it is written only in their terms</small>` : ''}` : k.printed ? '<small>every price as on the paper</small>' : `<small class="soft">${f.aiCheck ? 'no total on the paper: ' : ''}check each price</small>`;
+    return { off, html: `<table class="qr-read-t"><thead><tr><th>Fee</th><th class="num">Price</th><th class="num">Qty</th><th class="num">In RM</th></tr></thead><tbody>${f.lines.map((l, i) => String(l.type || '').trim() || String(l.rate || '').trim() ? row(l, i) : '').join('')}</tbody>
+      <tfoot>${e.sst ? `<tr class="sst"><td>SST</td><td></td><td></td><td class="num">${money(e.sst)}</td></tr>` : ''}<tr><td>Total${say}</td><td></td><td></td><td class="num">${rm(e.total)}</td></tr></tfoot></table>` };
+  }
+  /** where a line of the record stands on the form (the record has no empty lines) */
+  function placesOf(f) { const L = keptLines(f).map(l => f.lines.indexOf(l)); return i => i in L ? L[i] : -1; }
+  /** a price for several loads: a fee on one line, its price under each load it is for, and what each load comes to */
+  function readLoads(f, rec, K) {
+    const put = placesOf(f), LF = K.map(k => C().linesFor(rec, k) || []), M = new Map(), E = K.map(k => { const v = viewOf(rec, k), c = C().cargoOf(v); return { k, n: forWords(c, k), e: C().estimate(v, c) }; }); for (const t of C().together(rec)) t.at.forEach((i, j) => M.set(i, j ? null : t));
+    const all = C().shippedLoads(rec).join('+'), A = all && all.includes('+') ? C().estimate(viewOf(rec, all), C().cargoOf(viewOf(rec, all))) : null, q = rec.quotedTotal || {}, t = q.total != null ? q.total : q.before, mine = e => q.total != null ? e.total : e.fees, near = e => Math.abs(mine(e) - t) <= Math.max(1, t * .005);
+    const hit = t == null ? null : A && near(A) ? all : (E.find(o => near(o.e)) || {}).k;
+    const cell = (x, nm) => { const l = rec.lines[x], pc = String(l.uom).trim() === '%'; return Number(l.rate) ? `${cellOf(put(x), pc ? +l.rate : priceOf(l.rate, l.currency), 'Price of ' + nm)}${pc ? ' %' : ''}` : whenOf(l) || '\u2014'; };
+    const rows = rec.lines.map((l, i) => { const g = M.get(i); if (g === null) return ''; const at = g ? g.at : [i], H = LF.map(L => (L.find(x => at.includes(x.i)) || {}).i), on = [...new Set(H.filter(x => x != null))], U = new Set((on.length ? on.map(x => rec.lines[x]) : [l]).map(perOf)), w = whenOf(l), seen = new Set();
+      const name = (g ? g.at.map(x => plain(rec.lines[x])).find(Boolean) : '') || l.type || 'No name', sm = [U.size === 1 ? [...U][0] : '', w].filter(Boolean).join(', ');
+      const td = (x, j) => { if (x == null) return '<td class="num">\u2014</td>'; const two = seen.has(x); seen.add(x); return `<td class="num">${two ? esc(Number(rec.lines[x].rate) ? priceOf(rec.lines[x].rate, rec.lines[x].currency) : whenOf(rec.lines[x]) || '\u2014') : cell(x, `${name}, ${loadName(K[j])}`)}${U.size > 1 && perOf(rec.lines[x]) ? `<small>${esc(perOf(rec.lines[x]))}</small>` : ''}</td>`; };
+      return `<tr><td>${esc(name)}${sm ? `<small>${esc(sm)}</small>` : ''}${at.map(x => doubtOf(rec.lines[x], put(x))).join('')}</td>${on.length ? H.map(td).join('') : `<td class="num" colspan="${K.length}">${cell(i, name)}</td>`}</tr>`; }).join('');
+    const say = t == null ? '<small class="soft">no total on the paper: check each price</small>' : hit ? `<small>${esc(hit === all ? 'together' : loadName(hit))}: the same as on the paper</small>` : `<small class="bad">${rm(t)} on the paper</small>`;
+    return { off: t != null && !hit, html: `<table class="qr-read-t many"><thead><tr><th>Fee</th>${E.map(o => `<th class="num">${esc(loadName(o.k))}${o.n ? `<small>${esc(o.n)}</small>` : ''}</th>`).join('')}</tr></thead><tbody>${rows}</tbody>
+      <tfoot>${E.some(o => o.e.sst) ? `<tr class="sst"><td>SST</td>${E.map(o => `<td class="num">${o.e.sst ? money(o.e.sst) : '\u2014'}</td>`).join('')}</tr>` : ''}<tr><td>Total in RM${say}</td>${E.map(o => `<td class="num">${money(o.e.total)}</td>`).join('')}</tr>${A ? `<tr class="sst"><td>All of them together</td><td class="num" colspan="${K.length}">${money(A.total)}</td></tr>` : ''}</tfoot></table>` };
+  }
+  /** a haulier's list: one line for each place, its price under each lorry */
+  function readTrips(f, rec, P) {
+    const put = placesOf(f), K = [...new Set(P.flatMap(p => C().loads(p)))].sort((a, b) => loadAt(a) - loadAt(b)), from = new Set(P.map(p => norm(p.origin))).size === 1, L = f._allRead || P.length <= 16 ? P : P.slice(0, 14), wide = K.length > 5 || !K.length;
+    const name = p => (from ? p.destination : [p.origin, p.destination].filter(Boolean).join(' \u2192 ')) || 'This trip';
+    /** the price of one lorry to one place: {v, at: its line when it is one price} */
+    const fee = (p, k) => { if (k && !C().loads(p).includes(k)) return null; const v = k ? viewOf(p, k) : p, own = (v.lines || []).filter(l => !l.cond && !l.alt && Number(l.rate) > 0), e = C().estimate(v, C().cargoOf(v)).fees; return e ? { v: e, l: own.length === 1 && own[0].at != null ? own[0] : null } : null; };
+    const row = p => `<tr><td>${esc(name(p))}</td>${wide ? `<td class="num wrap">${(K.length ? K : ['']).map(k => [k, fee(p, k)]).filter(q => q[1]).map(([k, o]) => `${k ? esc(loadName(k)) + ' ' : ''}${money(o.v)}`).join(', ') || '\u2014'}</td>` : K.map(k => { const o = fee(p, k); return `<td class="num">${!o ? '\u2014' : o.l ? cellOf(put(o.l.at), priceOf(o.l.rate, o.l.currency), `${name(p)}, ${loadName(k)}`) + doubtOf(rec.lines[o.l.at], put(o.l.at)) : money(o.v)}</td>`; }).join('')}</tr>`;
+    return { off: false, lorries: K.length, html: `<table class="qr-read-t many"><thead><tr><th>${from ? 'To' : 'Trip'}</th>${wide ? '<th class="num">Price in RM</th>' : K.map(k => `<th class="num">${esc(loadName(k))}</th>`).join('')}</tr></thead><tbody>${L.map(row).join('')}</tbody></table>
+      <p class="qr-read-n">${L.length < P.length ? `<button type="button" class="qr-btn sm" data-qreadall>Show all ${P.length} places</button>` : ''}<span>In RM${Number(rec.sstPercent) > 0 && rec.lines.some(l => l.sst) ? `, SST ${esc(rec.sstPercent)} % comes on top` : ''}. Check each price against the paper.</span></p>` };
+  }
+  function readParts(f) { const rec = recOfForm(f), P = C().trips ? C().trips(rec) : [rec], K = C().loads ? C().loads(rec) : [], T = P.length > 1 ? readTrips(f, rec, P) : K.length > 1 && K.length < 6 && C().together ? readLoads(f, rec, K) : readOne(f, rec); return { rec, P, K, ...T }; }
+  /** what is still open: 'ask' it is decided in the box above, 'gap' a place is missing, 'look' a price is not sure or the total is another one, '' nothing */
+  const readOpen = (f, T) => S.stale || sameAs(f).length ? 'ask' : gapsOf(f).length ? 'gap' : T.off || (f.lines || []).some(l => l.doubt) ? 'look' : '';
+  /** nothing above the card has to be read first */
+  const readQuiet = f => !(f.readErr || (f.ask || []).length || (f.mail && f.mail.shut.length) || slipsOf(f).length || swapOf(f).length || !f.id && conflictsOf(f).some(x => x.id !== f.replaceOf) || String(lumpHtml(f) || '').trim());
+  function readHead(f, T) {
+    const on = readOpen(f, T), gap = gapsOf(f), url = paperOf(f), look = url ? `<a class="qr-btn qr-read-o" href="${esc(url)}" target="_blank" rel="noopener">View the paper</a>` : '', save = cls => `<button type="submit" class="qr-btn${cls}" data-qsave${S.busy ? ' disabled' : ''}>${S.busy === 'save' ? 'Saving\u2026' : esc(saveWord(f, S.queue ? S.queue.items.length - S.queue.i - 1 : 0))}</button>`;
+    const Q = S.queue && S.queue.items.length > 1 ? ` <small>${S.queue.i + 1} of ${S.queue.items.length}</small>` : ''; return `<h4>What was read${Q}</h4>${on === 'ask' ? look ? `<span>${look}</span>` : '' : `<span>${look}${on === 'gap' ? `<button type="button" class="qr-btn primary" data-qread="${gap[0][0]}">Type ${gap[0][1]}</button>` : on ? `${T.off ? '<button type="button" class="qr-btn" data-qread="add">Add a fee</button>' : ''}${save('')}` : save(' primary')}</span>`}`;
+  }
+  function readFacts(f, T) {
+    if (!f._gaps) f._gaps = ['supplier', 'project'].filter(n => !String(f[n] || '').trim());      // not on the paper: typed right here
+    const N = T.P.length > 1 ? (T.lorries ? [UI.count(T.lorries, 'lorry size')] : []) : T.K.length > 1 ? T.K.map(k => loadName(k)) : countsOf(f).map(({ k, one, at }) => { const n = Math.max(1, ...(one.length ? one : at).map(i => Number(f.lines[i].qty) || 0)); return isBox(k) || isVehicle(k) ? `${+n.toFixed(2)} x ${loadName(k)}` : ''; }).filter(Boolean);
+    const fact = (t, v, sm = '') => `<div><dt>${t}</dt><dd>${v || '\u2014'}${sm ? `<small>${sm}</small>` : ''}</dd></div>`, own = (n, eg, more) => f._gaps.includes(n) ? `<input class="qr-gap" data-qgap="${n}" value="${esc(f[n] || '')}" ${more} maxlength="120" autocomplete="off" placeholder="${eg}" aria-label="${n === 'project' ? 'Project number' : 'Supplier'}">` : esc(f[n] || '');
+    const way = [f.origin, f.destination].filter(v => String(v || '').trim()), R = f.readRoute;
+    return `${fact('Supplier', own('supplier', 'Type the supplier', 'list="qrSuppliers"'))}${fact('From, to', way.length === 2 ? esc(way.join(' \u2192 ') + (T.P.length > 1 ? `, and ${T.P.length - 1} more` : '')) : `<button type="button" class="qr-btn sm" data-qread="${String(f.origin || '').trim() ? 'destination' : 'origin'}">Type it</button>`, R ? `The quotation says ${esc(R.origin)} \u2192 ${esc(R.destination)} <button type="button" class="qr-btn sm" data-qa="readroute">Use this route</button>` : '')}${fact('Project no.', own('project', 'e.g. PB0923', 'data-pj'))}${fact('Quotation no., date', esc([f.quoteRef, f.quoteDate ? day(f.quoteDate) : ''].filter(Boolean).join(', ')))}${fact('Valid until', f.validUntil ? day(f.validUntil) : '', f.validityCounted && f.validUntil ? esc(f.validityCounted.replace(/(\d{4}-\d{2}-\d{2})/, d => day(d))) : '')}${fact('Cargo', esc([...N, cargoLine(f)].filter(Boolean).join(', ')))}`;
+  }
+  const readTable = T => T.html + noFx(T.rec);
+  /** what is said of the reading: whether the fees come to the total of the paper */
+  const checkWords = f => f.aiCheck.theirs == null ? 'No total is printed in this quotation — check each price against it' : f.aiCheck.printed ? '✓ Every fee and the SST are read as printed' : nearly(f.aiCheck) ? `The fees read come to ${rm(f.aiCheck.mine)}, the supplier’s own total is ${rm(f.aiCheck.theirs)} — check each price` : f.aiCheck.ok ? `✓ The fees read add up to the supplier’s own total${f.aiCheck.theirs != null ? ' (' + rm(f.aiCheck.theirs) + ')' : ''}${f.aiCheck.terms ? ` — plus ${rm(f.aiCheck.terms)} of charges written only in their terms` : ''}` : f.aiCheck.added ? `Each fee is as printed, but they add up to ${rm(f.aiCheck.mine)}, not to the ${rm(f.aiCheck.theirs)} the supplier writes. Look if a fee is missing, or the supplier added wrong` : `Check the fees: they do not add up to the supplier’s total${f.aiCheck.theirs != null ? ' (' + rm(f.aiCheck.theirs) + ')' : ''}`;
+  const checkLine = f => `<div class="qr-aicheck ${f.aiCheck.theirs == null || nearly(f.aiCheck) && !f.aiCheck.printed ? 'plain' : f.aiCheck.ok ? 'ok' : 'bad'}" role="status">${checkWords(f)}${(f.aiCheck.fixed || []).length ? `<small>Corrected while reading: ${f.aiCheck.fixed.map(esc).join(' \u00b7 ')}</small>` : ''}</div>`;
+  /** on the card only what its figures do not say: the total is another one (as long as it is), what was corrected while reading */
+  function readSays(f, T) { const k = f.aiCheck || {}, off = T.off && k.theirs != null && !k.ok || nearly(k) && !k.printed && T.P.length < 2; return (off ? `<p class="qr-read-say">${checkWords(f)}</p>` : '') + ((k.fixed || []).length ? `<p class="qr-read-say soft">Corrected while reading: ${k.fixed.map(esc).join(' \u00b7 ')}</p>` : ''); }
+  /** the card stands as soon as a file is read and has a price in it */
+  const readOn = f => !!C() && !!f && !f.reading && !f.known && !f.readErr && !!f.fileName && (f.lines || []).some(l => String(l.rate || '').trim());
+  function readHtml(f) {
+    const box = (cls, body, url) => `<section class="qr-read${cls}${url ? ' doc' : ''}" aria-label="What was read"><div class="qr-read-l">${body}</div>${paperHtml(url)}</section>`;
+    if (f && f.reading && f._paper) return box(' wait', `<div class="qr-read-h"><h4>Reading the quotation</h4></div><div class="qr-read-w" aria-hidden="true">${[46, 62, 38, 100, 100, 100, 100, 100].map(w => `<i style="width:${w}%"></i>`).join('')}</div>`, paperOf(f));
+    if (!readOn(f)) return ''; const T = readParts(f);
+    return box('', `<div class="qr-read-h" id="qrReadH">${readHead(f, T)}</div><div id="qrReadS">${readSays(f, T)}</div><dl class="qr-read-f" id="qrReadF">${readFacts(f, T)}</dl><div id="qrReadT">${readTable(T)}</div><p class="qr-read-n hint">A price that is wrong can be typed over right here.</p>`, paperOf(f));
+  }
+  /** the card follows what is typed; the box that is being typed in is left alone */
+  function sayRead() {
+    const f = S.form, H = f && host.querySelector('#qrReadH'), F = host.querySelector('#qrReadF'), B = host.querySelector('#qrReadT'); if (!H || !F || !B || !readOn(f)) return; const T = readParts(f), a = document.activeElement;
+    const put = (b, h) => { if (b._h === h) return; if (!(b.contains(a) && a.matches('[data-qcell],[data-qgap]'))) { b._h = h; b.innerHTML = h; return; } b._h = '';      // typing in it: only what stands around the box
+      const n = document.createElement('div'); n.innerHTML = h; const A = [...b.querySelectorAll('tbody td')], B = [...n.querySelectorAll('tbody td')];
+      if (A.length === B.length) A.forEach((d, i) => { if (!d.contains(a) && d.innerHTML !== B[i].innerHTML) d.innerHTML = B[i].innerHTML; }); const o = b.querySelector('tfoot'), x = n.querySelector('tfoot'); if (o && x) o.innerHTML = x.innerHTML; };
+    const w = host.querySelector('#qrReadS'), ws = readSays(f, T); if (w && w._h !== ws) { w._h = ws; w.innerHTML = ws; } const h = readHead(f, T); if (H._h !== h) { const on = H.contains(a); H._h = h; H.innerHTML = h; if (on) H.querySelector('button')?.focus({ preventScroll: true }); } put(F, readFacts(f, T)); put(B, readTable(T));
+  }
+  /** a quotation read well is shown at once: the card comes to the top of the window; with something to decide first, the page stays at its notes */
+  function showRead() {
+    const f = S.form; if (!f || !f._show || f.reading) return; f._show = false; const b = host.querySelector('.qr-read'), go = y => window.scrollTo({ top: Math.max(0, y), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    if (!b || !readOn(f) || readOpen(f, readParts(f)) === 'ask' || !readQuiet(f)) { if (window.scrollY > 0 && f._kept) go(0); return; }
+    const r = b.getBoundingClientRect(); if (r.top < 0 || r.bottom > window.innerHeight && r.top > 90) go(window.scrollY + r.top - 64);
+  }
+  /** the other fields of the form: put away while the card says it all, there with one click */
+  function openAll() { const f = S.form, a = host.querySelector('#qrAll'), b = host.querySelector('.qr-fold'); if (f) f._open = true; if (a) a.hidden = false; if (b) b.hidden = true; }
+  /** the paper beside the form stays as it is (its page, its zoom) while the form is drawn again */
+  function putForm(html) {
+    const old = host.querySelector('.qr-read-p iframe'), box = old && old.parentNode.moveBefore ? document.createElement('div') : null; if (!box) { host.innerHTML = html; return; }
+    box.innerHTML = html; const now = box.querySelector('.qr-read-p iframe'); if (!now || now.getAttribute('src') !== old.getAttribute('src')) { host.innerHTML = html; return; }
+    const was = [...host.childNodes], hold = document.createElement('i'); now.replaceWith(hold); host.append(...box.childNodes);
+    try { hold.parentNode.moveBefore(old, hold); hold.remove(); } catch (_) { hold.replaceWith(now); } for (const n of was) n.remove();
+  }
   function formHtml() {
     const f = S.form; if (!f.cargo) f.cargo = {}; if (!f.quotedTotal) f.quotedTotal = {}; f.lines = spread(f.lines, f.mode);
     const fees = [...new Set([...S.list.flatMap(x => (x.lines || []).map(l => l.type)), ...((L() && L().PRESETS) ? L().PRESETS.flatMap(g => g.items) : [])])].slice(0, 400);
@@ -1547,19 +1657,21 @@
     const swaps = f.reading ? [] : swapOf(f), inSwap = new Set(swaps.map(g => g.x.id)), twins = f.reading ? [] : sameAs(f).filter(t => !inSwap.has(t.x.id)), told = new Set([...twins.map(t => t.x.id), ...inSwap]), other = conflict.filter(x => !told.has(x.id) && x.id !== f.replaceOf);   // 1D44
     // 1C52 (meeting): a quote record is 1 the supplier name, 2 From → To, 3 the scan of the supplier's quotation — the
     // rates, quotation no. and dates are read from it and can be checked and corrected here.
-    const left = S.queue ? S.queue.items.length - S.queue.i - 1 : 0;
+    const left = S.queue ? S.queue.items.length - S.queue.i - 1 : 0, card = readHtml(f);
     return `<form class="qr-form${f.known && !f.reading ? ' known' : ''}" data-qform novalidate${S.busy === 'save' ? ' inert' : ''}>${S.stale ? staleHtml() : ''}<div id="qrQueue">${queueHtml()}</div><div class="qr-form-head"><h3>${f.id ? 'Change ' + esc(f.recordNo || 'quote record') : f.replaceOf ? 'Replace ' + esc(f.replaceNo || 'the quote record') + ' — the new quotation' : 'New quote record'}</h3>
-      <p>${S.queue ? 'Read from the file. Check it against the original, then save: the next one opens.' : 'Scan the supplier’s quotation (PDF, Excel, an Outlook e-mail or a photo): the supplier, the route, the cargo and every fee are read for you. Check them against the original, then save.'}</p></div>
-      <label class="qr-drop big ${f.reading ? 'busy' : ''}"><input type="file" data-qfile accept="${ACCEPT}"><b>${f.reading ? esc(f.reading) : f.known ? esc(f.fileName) + ' — choose another file' : f.fileName ? '✓ ' + esc(f.fileName) + ' — scan another to read it again' : 'Scan the supplier’s quotation'}</b><small>${f.known && !f.reading ? 'It is saved already, so it was not read' : f.fileName && !f.reading ? (f.readBy === 'ai' ? 'Read by AI — ' : 'Read from the text — ') + 'check each fee against the original' + (f.mail && f.mail.from.length ? ` · from ${esc(mailFrom(f.mail.from))}` : '') + (f.readSecs ? ` · read in ${f.readSecs} s` : '') + `<span data-again>${againText(f)}</span>` : 'Drop the file here or click · everything below is filled in for you'}</small></label>
+      <p>${S.queue && S.queue.items.length > 1 ? 'Read from the file. Check it against the original, then save: the next one opens.' : f.fileName && !f.reading && !f.known ? 'Read from the file. Check it against the original, then save.' : 'Scan the supplier’s quotation (PDF, Excel, an Outlook e-mail or a photo): the supplier, the route, the cargo and every fee are read for you. Check them against the original, then save.'}</p></div>
+      <label class="qr-drop big ${f.reading ? 'busy' : f.fileName && !f.known ? 'done' : ''}"><input type="file" data-qfile accept="${ACCEPT}"><b>${f.reading ? esc(f.reading) : f.known ? esc(f.fileName) + ' — choose another file' : f.fileName ? '✓ ' + esc(f.fileName) + ' — scan another to read it again' : 'Scan the supplier’s quotation'}</b><small>${f.known && !f.reading ? 'It is saved already, so it was not read' : f.fileName && !f.reading ? (f.readBy === 'ai' ? 'Read by AI — ' : 'Read from the text — ') + 'check each fee against the original' + (f.mail && f.mail.from.length ? ` · from ${esc(mailFrom(f.mail.from))}` : '') + (f.readSecs ? ` · read in ${f.readSecs} s` : '') + `<span data-again>${againText(f)}</span>` : 'Drop the file here or click · everything below is filled in for you'}</small></label>
       <div id="qrSame">${sameHtml(f, twins)}</div>
       <div id="qrSwap">${swapHtml(f)}</div>
       ${f.mail && f.mail.shut.length && !f.reading && !f.readErr ? f.mail.shut.map(x => `<div class="qr-aicheck bad" role="status"><b>“${esc(x.name)}” in this e-mail was not read.</b> ${esc(x.why)}</div>`).join('') : ''}
       ${f.readErr && !f.reading ? `<div class="qr-aicheck bad" role="status"><b>${esc(f.readErrName || 'The file')} could not be read.</b> ${esc(f.readErr)} Type the quotation in below${S.queue ? ', or skip this one' : ', or try a clearer copy'}.</div>` : ''}
-      ${slipsOf(f).length && f.fileName && !f.reading ? `<div class="qr-slips" role="status"><b>The supplier’s figures are wrong. They are worked out again here.</b>${slipsOf(f).map(k => `<p>${esc(k.say)}</p>`).join('')}${f.aiCheck && f.aiCheck.theirs != null ? `<p>${esc(offWords(f.aiCheck))}</p>` : ''}</div>` : f.aiCheck && f.fileName && !f.reading ? `<div class="qr-aicheck ${f.aiCheck.theirs == null || nearly(f.aiCheck) && !f.aiCheck.printed ? 'plain' : f.aiCheck.ok ? 'ok' : 'bad'}" role="status">${f.aiCheck.theirs == null ? 'No total is printed in this quotation — check each price against it' : f.aiCheck.printed ? '✓ Every fee and the SST are read as printed' : nearly(f.aiCheck) ? `The fees read come to ${rm(f.aiCheck.mine)}, the supplier’s own total is ${rm(f.aiCheck.theirs)} — check each price` : f.aiCheck.ok ? `✓ The fees read add up to the supplier’s own total${f.aiCheck.theirs != null ? ' (' + rm(f.aiCheck.theirs) + ')' : ''}${f.aiCheck.terms ? ` — plus ${rm(f.aiCheck.terms)} of charges written only in their terms` : ''}` : f.aiCheck.added ? `Each fee is as printed, but they add up to ${rm(f.aiCheck.mine)}, not to the ${rm(f.aiCheck.theirs)} the supplier writes. Look if a fee is missing, or the supplier added wrong` : `Check the fees: they do not add up to the supplier’s total${f.aiCheck.theirs != null ? ' (' + rm(f.aiCheck.theirs) + ')' : ''}`}${(f.aiCheck.fixed || []).length ? `<small>Corrected while reading: ${f.aiCheck.fixed.map(esc).join(' · ')}</small>` : ''}</div>` : ''}
+      ${slipsOf(f).length && f.fileName && !f.reading ? `<div class="qr-slips" role="status"><b>The supplier’s figures are wrong. They are worked out again here.</b>${slipsOf(f).map(k => `<p>${esc(k.say)}</p>`).join('')}${f.aiCheck && f.aiCheck.theirs != null ? `<p>${esc(offWords(f.aiCheck))}</p>` : ''}</div>` : card ? '' : f.aiCheck && f.fileName && !f.reading ? checkLine(f) : ''}
       ${(f.ask || []).length && !f.reading ? `<div class="qr-askthem" role="status"><b>Ask the supplier</b>${f.ask.map(t => `<p>${esc(t)}</p>`).join('')}</div>` : ''}
       <div id="qrLump">${f.fileName && !f.reading ? lumpHtml(f) : ''}</div>
       ${other.length ? `<div class="qr-conflict" role="status"><b>${esc(other[0].supplier)} already has ${other.map(x => esc(x.recordNo)).join(', ')} for ${esc(f.origin)} → ${esc(f.destination)}</b><span>${other.map(x => `${esc(x.recordNo)} · ${esc(stWords(x))}${x.quoteRef ? ' · ' + esc(x.quoteRef) : ''}`).join(' — ')}. Saving asks whether this quotation replaces it (you see every rate that went up or down, and write why).</span><div class="qr-peeks">${other.map(x => `<button type="button" class="qr-btn sm qr-peekb" data-qpeek="${esc(x.id)}">View ${esc(x.recordNo)}</button>`).join('')}</div></div>` : ''}
-      <ol class="qr-steps">
+      ${card}
+      ${card && !f._open ? `<div class="qr-fold"><button type="button" class="qr-btn" data-qall>Show all fields</button><span>${f.reading ? 'to type something already' : 'to correct something else, or to add a note'}</span>${S.queue && S.queue.items.length > 1 ? '<button type="button" class="qr-btn" data-qa="qskip">Skip this one</button>' : ''}<button type="button" class="qr-btn" data-qa="cancel">${S.queue && S.queue.items.length > 1 ? 'Stop here' : 'Cancel'}</button></div>` : ''}
+      <div id="qrAll" class="qr-all"${card && !f._open ? ' hidden' : ''}><ol class="qr-steps">
       <li class="qr-step"><span class="qr-stepno" aria-hidden="true">1</span><div class="qr-stepbody"><div class="qr-steph">Supplier</div><div class="qr-grid"><label class="qr-f"><span>Supplier name <em>*</em></span><input name="supplier" value="${esc(f.supplier)}" list="qrSuppliers" autocomplete="off" placeholder="The company that quoted" required></label>
         <label class="qr-f"><span>Contact <small>optional</small></span><input name="contact" value="${esc(f.contact || '')}" autocomplete="off" placeholder="Who it was addressed to"></label></div></div></li>
       <li class="qr-step"><span class="qr-stepno" aria-hidden="true">2</span><div class="qr-stepbody qr-row3"><div class="qr-steph">Route and shipment</div><label class="qr-f"><span>From <em>*</em></span><input name="origin" data-qplace="origin" value="${esc(f.origin)}" autocomplete="off" placeholder="Town, port or site" required></label>
@@ -1602,7 +1714,7 @@
       <datalist id="qrSections">${[...new Set([...SECTIONS, ...S.list.flatMap(x => (x.lines || []).map(l => l.section).filter(Boolean))])].map(v => `<option value="${esc(v)}">`).join('')}</datalist>
       <datalist id="qrSuppliers">${[...new Set(S.list.map(x => x.supplier))].map(v => `<option value="${esc(v)}">`).join('')}</datalist>
       <datalist id="qrProjects">${projects().map(v => `<option value="${esc(v)}">`).join('')}</datalist>
-      <div class="qr-dacts"><button type="button" class="qr-btn" data-qa="cancel">Cancel</button><button type="submit" class="qr-btn primary" data-qsave ${S.busy || f.reading ? 'disabled' : ''}>${S.busy === 'save' ? 'Saving…' : f.reading ? 'Reading the file…' : saveWord(f, left)}</button></div></form>`;
+      <div class="qr-dacts"><button type="button" class="qr-btn" data-qa="cancel">Cancel</button><button type="submit" class="qr-btn primary" data-qsave ${S.busy || f.reading ? 'disabled' : ''}>${S.busy === 'save' ? 'Saving…' : f.reading ? 'Reading the file…' : saveWord(f, left)}</button></div></div></form>`;
   }
   function readForm() {
     // 1D23: while the page is drawn the browser says "changed" for the field it takes away: the old page is not read then
@@ -1746,7 +1858,7 @@
     f.aiCheck = got.check || null; f.lump = !!got.lump; f.unread = got.unread || []; f.unprinted = got.unprinted || []; f.unsure = got.unsure || []; f.blur = !!got.blur; markDoubts(f.lines, f.unsure); f.validityCounted = got.validityCounted || '';
     const added = part => Object.fromEntries(Object.entries(f[part]).filter(([k]) => !String(was[part][k] ?? '').trim()));
     f._read = { one, cargo: added('cargo'), quotedTotal: added('quotedTotal') };
-    f.reading = ''; f.readErr = '';
+    f.reading = ''; f.readErr = ''; f._show = true; f._gaps = null;
   }
   /** 1D37 · a scan is on the page as soon as the AI has read it; the second reading (slower, no credit) comes after it and marks what it reads
    *  differently. A price changed by hand meanwhile is left alone; a form saved meanwhile: it is said in a message */
@@ -1759,8 +1871,8 @@
     readForm(); const was = t => (L.rec.lines.find(x => String(x.type || '').slice(0, 80) === t) || {}).rate;
     const same = un.filter(u => f.lines.some(l => String(l.type || '').slice(0, 80) === u.text && Number(l.rate || 0) === Number(was(u.text) || 0)));
     f.unsure = same; f.unread = left; f.blur = !!r.blur; markDoubts(f.lines, same);
-    const a = document.activeElement, on = a && host.contains(a) ? { n: a.name, row: a.closest && a.closest('[data-ql]')?.dataset.ql, lf: a.dataset.lf } : null; render();
-    const b = on && (on.lf ? host.querySelector(`[data-ql="${on.row}"] [data-lf="${on.lf}"]`) : on.n ? host.querySelector(`[data-qform] [name="${on.n}"]`) : null); if (b) b.focus({ preventScroll: true });
+    const a = document.activeElement, on = a && host.contains(a) ? { n: a.name, row: a.closest && a.closest('[data-ql]')?.dataset.ql, lf: a.dataset.lf, c: a.dataset.qcell ? `[data-qcell="${a.dataset.qcell}"][data-at="${a.dataset.at}"]` : a.dataset.qgap ? `[data-qgap="${a.dataset.qgap}"]` : '' } : null; render();
+    const b = on && (on.c ? host.querySelector(on.c) : on.lf ? host.querySelector(`[data-ql="${on.row}"] [data-lf="${on.lf}"]`) : on.n ? host.querySelector(`[data-qform] [name="${on.n}"]`) : null); if (b) b.focus({ preventScroll: true });
     if (same.length || left.length) toast(`Checked a second time: ${same.length + left.length} price${same.length + left.length === 1 ? '' : 's'} to compare with the original`, 'bad');
   }
   const againText = f => ({ on: ' · checking the prices a second time…', ok: ' · every price checked twice' })[f.again] || '';
@@ -1771,7 +1883,7 @@
   const tooBig = file => { if (file.size <= 25 * 1024 * 1024) return false; toast(esc(file.name) + ' is over 25 MB', 'bad'); return true; };
   async function scan(file) {
     if (!file || tooBig(file)) return;
-    readForm(); S.form.reading = 'Reading ' + file.name + '…'; render();
+    readForm(); S.form.reading = 'Reading ' + file.name + '…'; S.form._paper = file; S.form._open = false; S.form.readErr = ''; render();
     // 1D00: what is read belongs to this form — closed or another one opened meanwhile, it is dropped (it went into the next form)
     const f = S.form;
     try {
@@ -1826,7 +1938,7 @@
   }
   async function qNext() {
     const Q = S.queue; if (!Q) return; Q.i++; const it = Q.items[Q.i]; if (!it) return qEnd();
-    it.st = 'on'; S.stale = null; const f = { ...blank(true) }; f.reading = it.got || it.err ? '' : 'Reading ' + it.name + '…'; openForm(f); toTop();
+    it.st = 'on'; S.stale = null; const f = { ...blank(true), _paper: it.file || null }, y = window.scrollY; f.reading = it.got || it.err ? '' : 'Reading ' + it.name + '…'; f._kept = Q.i > 0 && y > 0; openForm(f); if (!f._kept) toTop();
     it.say = m => { if (S.form === f) sayReading(f, m); };
     await qRead(it); it.say = null; if (S.form !== f) return;
     readForm(); if (it.got && it.got.known) knownOn(f, it.got); else if (it.got) { fill(f, it.got); if (!String(f.project || '').trim() && S.page === 'proj' && S.proj !== '-') f.project = (projectMap(S.list).get(S.proj) || { name: '' }).name; } else { f.reading = ''; f.readErr = it.err; f.readErrName = it.name; }
@@ -2105,7 +2217,7 @@
   async function save(asNew) {
     readForm(); const f = S.form; if (!f || f.reading || S.busy) return;
     // 1D29: what is missing is said, and the page goes there
-    const miss = (at, say) => { toast(say, 'bad'); const i = typeof at === 'string' ? host.querySelector(at) : at; if (i) { i.scrollIntoView({ block: 'center', behavior: 'smooth' }); i.focus({ preventScroll: true }); } };
+    const miss = (at, say) => { toast(say, 'bad'); const i = typeof at === 'string' ? host.querySelector(at.replace('[name=', '[data-qgap=')) || host.querySelector(at) : at; if (i && i.closest('#qrAll')) openAll(); if (i) { i.scrollIntoView({ block: 'center', behavior: 'smooth' }); i.focus({ preventScroll: true }); } };
     if (!f.supplier.trim()) { miss('[name="supplier"]', 'Write the supplier name'); return; }
     if (!String(f.project || '').trim()) { miss('[name="project"]', 'Write the project number, e.g. PB0923. A job with the same number finds this quotation'); return; }   // 1D41 (asked)
     if (!f.origin.trim() || !f.destination.trim()) { miss(f.origin.trim() ? '[name="destination"]' : '[name="origin"]', 'Write From and To — pick them from the suggestions so jobs on this route find the record'); return; }
@@ -2198,6 +2310,7 @@
       const pd = e.target.closest('[data-qpjdel]'); if (pd) { e.stopPropagation(); return askDelProject(pd.dataset.qpjdel); }   // 1D64
       const gn = e.target.closest('[data-qgone]'); if (gn) return goneDo(gn.dataset.qgone, gn.dataset.id);   // 1D55
       const sw = e.target.closest('[data-qswap]'); if (sw) return swapDo(sw.dataset);
+      const sa = e.target.closest('[data-qswapall]'); if (sa && S.form) { (S.form._swapAll = S.form._swapAll || new Set()).add(sa.dataset.qswapall); return saySwap(); }
       const sm = e.target.closest('[data-qsame]'); if (sm) return sameDo(sm.dataset.qsame, sm.dataset.id);   // 1D44
       const tw = e.target.closest('[data-qtwin]'); if (tw) return twinDo(tw.dataset);
       const t = e.target.closest('[data-qa],[data-qhide],[data-qshow],[data-qfhide],[data-qfshow],[data-qopen],[data-qf],[data-qrm],[data-qview],[data-qpage],[data-qload1],[data-qstep],[data-qcxview],[data-qroute],[data-qproj],[data-qarea],[data-qpjob],[data-qshare],[data-qsharego],[data-qshareno1],[data-qshareoff],[data-qsup],[data-qcxgrp],[data-qcxsup],[data-qcxsupall],[data-qcxpage],[data-qask],[data-qaskall],[data-qjob],[data-qasksend],[data-qasklink],[data-qmorefee],[data-fgmore],[data-fgjoin],[data-fgrm]'); if (!t || !host.contains(t) || t.disabled) return;
@@ -2262,7 +2375,7 @@
     });
     host.addEventListener('input', e => {   // 1C85: the live check of the fees against their total
       if (!S.form || !e.target.closest('[data-qform]') || e.target.matches('[data-qq]')) return;
-      clearTimeout(S._ck); S._ck = setTimeout(() => { if (!S.form) return; readForm(); const c = host.querySelector('#qrCheck'); if (c) c.innerHTML = checkHtml(S.form); sayLines(S.form);
+      clearTimeout(S._ck); S._ck = setTimeout(() => { if (!S.form) return; readForm(); const c = host.querySelector('#qrCheck'); if (c) c.innerHTML = checkHtml(S.form); sayLines(S.form); sayRead();
         const q = host.querySelector('#qrCounts'); if (q && !q.contains(document.activeElement)) { const h = countsHtml(S.form); if (h !== q._h) { q._h = h; q.innerHTML = h; } } sayKnown(); }, 250); });
     host.addEventListener('input', e => { if (!e.target.matches('[data-fcount]') || !S.form) return; readForm(); setCounts(S.form); });   // 1D24
     // 1D03: a price that was hard to read — typed again, or clicked when it was checked: the mark goes
@@ -2311,6 +2424,21 @@
     host.addEventListener('drop', e => { host.classList.remove('qr-dropping'); if (!files(e)) return; e.preventDefault(); take(e.dataTransfer.files); });
     window.addEventListener('beforeunload', e => { if (S.form && unsaved()) { e.preventDefault(); e.returnValue = ''; } });
     host.addEventListener('submit', e => { if (e.target.matches('[data-qform]')) { e.preventDefault(); save(); } });
+    // 1D70: the card. What is typed in it goes to its field of the form, which does all the rest
+    const fieldOf = i => i.dataset.qgap ? host.querySelector(`[data-qform] [name="${i.dataset.qgap}"]`) : host.querySelector(`[data-ql="${i.dataset.qcell}"] [data-lf="${i.dataset.at}"]`), figure = i => { const l = S.form.lines[+i.dataset.qcell] || {}, v = i.value.trim(), c = l.currency && l.currency !== 'MYR' ? l.currency : 'RM'; return v.toUpperCase().startsWith(c) ? v.slice(c.length).trim() : v; };
+    const over = (i, t) => { const o = S.form && fieldOf(i); if (!o) return; const v = i.dataset.qgap ? i.value : figure(i).replace(/,(?=\d{3}(?:\D|$))/g, ''); if (o.value !== v) { o.value = v; o.dispatchEvent(new Event('input', { bubbles: true })); } if (t) o.dispatchEvent(new Event('change', { bubbles: true })); if (t && i.isConnected) i.toggleAttribute('aria-invalid', o.hasAttribute('aria-invalid')); };
+    host.addEventListener('input', e => { if (e.target.matches('[data-qcell],[data-qgap]')) { e.target.dataset.t = '1'; over(e.target); } });
+    host.addEventListener('change', e => { if (e.target.matches('[data-qcell],[data-qgap]') && e.target.dataset.t) { delete e.target.dataset.t; over(e.target, true); } });
+    host.addEventListener('focusin', e => { if (e.target.matches('[data-qcell]')) { e.target._was = e.target.value; e.target.select(); } });
+    host.addEventListener('focusout', e => { if (e.target.matches('[data-qcell],[data-qgap]')) setTimeout(() => { if (S.form && !S.drawing) { readForm(); sayRead(); } }, 0); });
+    host.addEventListener('keydown', e => { const i = e.target; if (!i.matches || !i.matches('[data-qcell],[data-qgap]')) return;      // Enter: the next price, as in a table; it does not save
+      if (e.key === 'Escape' && i._was != null && i.dataset.t) { e.preventDefault(); e.stopPropagation(); i.value = i._was; over(i); i.select(); return; } if (e.key !== 'Enter') return; e.preventDefault();
+      if (i.dataset.qgap) { setTimeout(() => host.querySelector('#qrReadH [data-qsave]')?.focus({ preventScroll: true }), 0); return; } const L = [...host.querySelectorAll(`#qrReadT [data-qcell][data-at="${i.dataset.at}"]`)], n = L[L.indexOf(i) + 1]; if (n) n.focus(); else i.blur(); });
+    host.addEventListener('click', e => {
+      if (e.target.closest('[data-qall]')) { openAll(); const a = host.querySelector('#qrAll'); if (a) a.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; } if (e.target.closest('[data-qreadall]')) { S.form._allRead = true; sayRead(); return; }
+      const ok = e.target.closest('[data-qok]'); if (ok) { checked(host.querySelector(`[data-ql="${ok.dataset.qok}"]`)); sayRead(); return; }
+      const b = e.target.closest('[data-qread]'); if (!b) return; const n = b.dataset.qread; openAll(); if (n === 'add') { act('addline'); return; } const i = host.querySelector(`[data-qform] [name="${n}"]`); if (i) { i.scrollIntoView({ block: 'center', behavior: 'smooth' }); i.focus({ preventScroll: true }); }
+    });
     host.addEventListener('click', e => {   // 1C53: a route used before → From and To with their map points
       const b = e.target.closest('[data-qused]'); if (!b || !S.form) return;
       const r = (S._used || [])[+b.dataset.qused]; if (!r) return;
@@ -2342,5 +2470,5 @@
   const local = q => { if (!host) return; const go = () => S.list.length || S.loaded ? openLocal(q) : setTimeout(go, 150); if (S.form) leaveThen(go); else go(); };
 const lorries = q => local(q || '');
   const only = k => { if (!host || !S.list.length) return false; home(); if (S.form) return true; if (!partRec(S.list).some(x => matches(x, k)) && partLoc(S.list).some(x => matches(x, k))) toList('loc'); S.filter = k; S.fTouched = true; S.at = 0; S.marks = null; render(); return true; };
-  window.BMQuoteRecords = { mount, refresh, newFor, open, home, only, compare, local, lorries, comparing: () => S.cmp || inLoc(), _test: { tripMap, tripOf, tripBy, ownRoute, comparePage, comparable,  slipsOf, projectRows, projectPage, projectMap, lowestOf, placeOf, hiddenHtml, docHtml, payloadOf, S, feesHtml, spread, renamed, recOfForm, placeKey, routeKey, routes, routeOf, comparisons, figures, priced, linesOf, shipped1, recTiles, forWhat, loadWords, loads1, cellPick, shownLines, mainOf, byRoute, shown, routeRows, supplierRows, supplierFigures, allRows, standing, total1, loadOn, quotedFor, stKey, stWords, isFuture, isLive, isSoon, askable, blankLine, fill, unfill, moreWords, compareSheet, loadsSheet, listSheets, routeSheet, supplierSheet, cxData, refCargo, routeContext, rankHtml, noteLines, moreHtml, checkHtml, askWhat, detailHtml, compareHtml, listPage, askFor, routePage, supplierPage, showPage, okFile } };
+  window.BMQuoteRecords = { mount, refresh, newFor, open, home, only, compare, local, lorries, comparing: () => S.cmp || inLoc(), _test: { tripMap, tripOf, tripBy, ownRoute, comparePage, comparable,  slipsOf, projectRows, projectPage, projectMap, lowestOf, placeOf, hiddenHtml, docHtml, payloadOf, S, feesHtml, spread, renamed, recOfForm, readParts, readOpen, readHtml, formHtml, placeKey, routeKey, routes, routeOf, comparisons, figures, priced, linesOf, shipped1, recTiles, forWhat, loadWords, loads1, cellPick, shownLines, mainOf, byRoute, shown, routeRows, supplierRows, supplierFigures, allRows, standing, total1, loadOn, quotedFor, stKey, stWords, isFuture, isLive, isSoon, askable, blankLine, fill, unfill, moreWords, compareSheet, loadsSheet, listSheets, routeSheet, supplierSheet, cxData, refCargo, routeContext, rankHtml, noteLines, moreHtml, checkHtml, askWhat, detailHtml, compareHtml, listPage, askFor, routePage, supplierPage, showPage, okFile } };
 })();

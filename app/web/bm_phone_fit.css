@@ -99,3 +99,11 @@
   html body #tableResults:not(#a) table.explore-table :is(th,td).num{white-space:nowrap}
 }
 #tableResults tr[data-row-fee]{cursor:pointer}
+/* 1D70: in half a window the last column (the bin) ran out of the table */
+@media (min-width:641px) and (max-width:720px){
+  html body .vx-table-card .vx-table:not(#a):not(#b) :is(td,th){padding-left:4px;padding-right:4px}
+  html body .vx-table-card .vx-table:not(#a):not(#b) td:nth-child(3)>*{white-space:normal}
+  html body .vx-table-card .vx-table:not(#a):not(#b) td:nth-child(3)>*>:is(i,svg){flex:none}
+  html body.bm-v130 .vx-table-card .vx-table:not(#a):not(#b) th button{padding:10px 4px}
+  html body .vx-table-card .vx-table:not(#a):not(#b) td:last-child button{width:32px;min-width:0;height:32px;padding:0}
+}

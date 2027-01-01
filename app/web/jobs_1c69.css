@@ -16,6 +16,12 @@ html[data-theme="dark"] .lib-u-chip em{color:#9aa7bd}
 .lib-u-both{border:1px dashed rgba(37,125,224,.5);background:transparent;color:inherit;border-radius:999px;padding:4px 10px;font:inherit;font-size:12px;font-weight:650;cursor:pointer;min-height:0}
 .lib-u-both[aria-pressed="true"]{border-style:solid;background:rgba(37,125,224,.1)}
 #jobDash:empty{display:none}
+/* 1D70: while the jobs are on their way their places are kept: the search box stood at the top for a moment and then jumped down 260 px */
+html.lib-wait #jobDash:empty{display:block;min-height:202px;border-radius:14px;background:linear-gradient(var(--wb-panel,#fff),var(--wb-panel,#fff)) 0 42px/100% calc(100% - 42px) no-repeat;opacity:.6}
+html.lib-wait.jd-shut #jobDash:empty{min-height:34px;background:none}
+@media(max-width:1300px){html.lib-wait:not(.jd-shut) #jobDash:empty{min-height:218px}}
+html.lib-wait #libDir:empty{min-height:46px;visibility:hidden}
+html.lib-wait .library-list-scroller{min-height:460px}
 
 /* ── header: validity is a range (from … to) ── */
 #projectPanel .qx-validity small{font-weight:500;opacity:.7;margin-left:4px;font-size:.85em}

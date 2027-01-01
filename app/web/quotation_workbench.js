@@ -185,7 +185,7 @@ async function refreshWorkOrders(){
  const st=doc?.managementDecision?.status||doc?.status||'';const ok=doc&&['Finalized','Manager Approved','Approved'].includes(st);
  box.hidden=!ok;if(!ok){paintNextStep(null);return}
  const req=++woRequest,id=doc.id;
- try{const r=await fetch('/api/quotation-workorders',{cache:'no-store',credentials:'same-origin'});if(!r.ok)throw Error('');const d=await r.json();
+ try{const d=await askWorkOrders();
   if(req!==woRequest||doc?.id!==id)return;
   const mine=(d.orders||[]).filter(o=>o.source&&o.source.id===id);QX_WO={id,list:mine};
   // 1C68: the work order is made when the quotation is approved — the button opens it instead of making a second one
@@ -255,15 +255,19 @@ window.bmReloadQuotationLibrary=()=>loadLibrary();window.bmQuoteToast=m=>toast(m
 let LIB_INFO=new Map(),LIB_INFO_AT=0,LIB_INFO_LOADING=null;
 function refreshLibraryInfo(){
  if(LIB_INFO_LOADING)return LIB_INFO_LOADING;
- LIB_INFO_LOADING=api('/templates').then(index=>{LIB_INFO=new Map((index.templates||[]).map(t=>[t.id,t]));LIB_INFO_AT=Date.now();QT.prefetched={index,at:LIB_INFO_AT};if(!$('#quoteLibrary').hidden)renderLibrary();}).catch(()=>{}).finally(()=>{LIB_INFO_LOADING=null;});
+ LIB_INFO_LOADING=api('/templates').then(index=>{LIB_INFO=new Map((index.templates||[]).map(t=>[t.id,t]));LIB_INFO_AT=Date.now();QT.prefetched={index,at:LIB_INFO_AT};libAgain();}).catch(()=>{}).finally(()=>{LIB_INFO_LOADING=null;});
  return LIB_INFO_LOADING;
 }
 // 1C42: the work orders made from each quotation, for the library (one small list)
 let LIB_WOS=new Map();
+// 1D70: the suppliers, the work orders and the budgets come one after another; the rows were drawn again after each of them and the list jumped three times
+let LIB_HOLD=false;const libAgain=()=>{if(!LIB_HOLD&&!$('#quoteLibrary').hidden)renderLibrary()};
+/** every work order (one small list): who asks while it is on its way gets the same answer */
+let WO_ASK=null;const askWorkOrders=()=>WO_ASK||(WO_ASK=fetch('/api/quotation-workorders',{cache:'no-store',credentials:'same-origin'}).then(r=>{if(!r.ok)throw Error('');return r.json()}).finally(()=>{WO_ASK=null}));
 let BUDGET=null;   // 1D13: each job's budget and what is left of it (job_budget.js), installed below
-async function loadLibraryWos(){try{const r=await fetch('/api/quotation-workorders',{cache:'no-store',credentials:'same-origin'});if(!r.ok)return;const d=await r.json();
- const m=new Map();for(const o of d.orders||[]){const id=o.source&&o.source.id;if(id){if(!m.has(id))m.set(id,[]);m.get(id).push(o)}}LIB_WOS=m;if(!$('#quoteLibrary').hidden)renderLibrary()}catch(_){}}
-async function loadLibrary(){try{const data=await api();online=true;items=(data.quotations||[]).filter(item=>!deletedQuotationIds.has(item.id));renderLibrary();refreshLibraryInfo();loadLibraryWos();BUDGET&&BUDGET.load();}catch(e){online=false;items=[];renderLibrary();$('#libraryEmpty').textContent=e.message;$('#libraryEmpty').hidden=false;$('#createQuotation').disabled=true;}}
+async function loadLibraryWos(){try{const d=await askWorkOrders();
+ const m=new Map();for(const o of d.orders||[]){const id=o.source&&o.source.id;if(id){if(!m.has(id))m.set(id,[]);m.get(id).push(o)}}LIB_WOS=m;libAgain()}catch(_){}}
+async function loadLibrary(){try{const data=await api();online=true;items=(data.quotations||[]).filter(item=>!deletedQuotationIds.has(item.id));document.documentElement.classList.remove('lib-wait');renderLibrary();LIB_HOLD=true;const beside=Promise.allSettled([refreshLibraryInfo(),loadLibraryWos(),BUDGET?BUDGET.load():null]);Promise.race([beside,new Promise(r=>setTimeout(r,3000))]).then(()=>{LIB_HOLD=false;libAgain()});}catch(e){online=false;items=[];document.documentElement.classList.remove('lib-wait');renderLibrary();$('#libraryEmpty').textContent=e.message;$('#libraryEmpty').hidden=false;$('#createQuotation').disabled=true;}}
 function normalizedQuotationSearch(value){return String(value??'').toLowerCase().replace(/[\s_-]+/g,'');}
 // V1C·12: the page head carries the same figure ribbon as the other modules — quotations by status, one click filters
 // 1C52: sent to the manager (or later) and nobody reviewed it yet — one review is enough
@@ -3358,7 +3362,7 @@ const lbTrips=()=>{const n=parseInt(String($('#qtBTrips')?.value||'').replace(/[
 const qsEnded=r=>r.state==='Expired',qsNotNow=r=>qsEnded(r)||!!r.future,endedNote=(all,used)=>used.length?`${used.map(r=>`${r.recordNo} of ${r.supplier}`).join(' and ')} ${used.length>1?'have':'has'} ended. Ask if the price still stands.`:all?'None of these quotations is valid today. Tick one to use its old price all the same, or ask the supplier for a new one.':'';
 function lbHtml(X,j){if(X.side)return BMLorryBoard.html(X.B,X.st,{esc,money:MONEY,doc:lbDoc,when:lbWhen,open:true,ended:qsEnded,trips:lbTrips(),max:BMJobLorryPick.MAX,rt:X.side.id,title:'Lorry prices',sub:X.side.way});
  const no=pjqNo({project:j.project}),st=X.st,more=X.rest?`<button type="button" class="lb-a" data-lb-more>${st.more?'Hide the other quotations':`Show ${X.rest} more quotation${X.rest===1?'':'s'} to the same place or close by`}</button>`:'';
- return BMLorryBoard.html(X.B,st,{esc,money:MONEY,doc:lbDoc,when:lbWhen,open:true,ended:qsEnded,note:endedNote(X.gone.length===X.B.sups.length,X.st.lorries.size?X.gone.filter(s=>BMLorryBoard.using(X.B,X.st,BMJobLorryPick.MAX).includes(s)).map(s=>s.papers[0].r).filter(qsEnded):[]),trips:lbTrips(),max:BMJobLorryPick.MAX,title:X.own&&QS.old?`Lorry prices of ${QS.old}${no?', for '+no:''}`:X.own&&no?`Lorry prices for ${no}`:`Lorry prices ${j.destination?'to '+j.destination:'for this job'}`,sub:!X.own&&no?`No quotation is for ${no} itself`:X.many?`${j.origin} \u2192 ${j.destination}`:''})+`<div class="lb-f">${more}<button type="button" class="lb-a" data-lb-other aria-expanded="${!!st.other}">${st.other?'Hide the other lorries':'A lorry nobody quoted'}</button></div>`}
+ return BMLorryBoard.html(X.B,st,{esc,money:MONEY,doc:lbDoc,when:lbWhen,open:true,ended:qsEnded,note:endedNote(X.gone.length===X.B.sups.length,X.st.lorries.size?X.gone.filter(s=>BMLorryBoard.using(X.B,X.st,BMJobLorryPick.MAX).includes(s)).map(s=>s.papers[0].r).filter(qsEnded):[]),trips:lbTrips(),max:BMJobLorryPick.MAX,title:X.own&&QS.old?`Lorry prices of ${QS.old}${no?', for '+no:''}`:X.own&&no?`Lorry prices for ${no}`:`Lorry prices ${j.destination?'to '+j.destination:'for this job'}`,sub:!X.own&&no?`No quotation is for ${no} itself`:X.many?`${j.origin} \u2192 ${j.destination}`:''})+`<div class="lb-f">${more}<button type="button" class="lb-a" data-lb-other aria-expanded="${!!st.other}">${st.other?'Hide the other fields':'Another lorry, supplier or fee'}</button></div>`}
 /** the table is the choice itself: what is ticked is in the job, nothing else to click */
 function lbTake(X){const LP=window.BMJobLorryPick;document.querySelector('.qs-wrap')?.classList.toggle('lb-on',!!X);document.querySelector('.qs-wrap')?.classList.toggle('lb-other',!!(X&&X.st.other));if(!X){if(QS.lbOn){QS.lbOn=false;LP.setBoard(null)}return}
  const was=QS.lbOn;QS.lbOn=true;LP.setBoard({chosen:()=>BMLorryBoard.chosen(X.B,X.st,{trips:lbTrips(),max:LP.MAX,today:qtToday(),paper:LP.paperId,lineAt:LP.lineAt}),off:k=>{if(!X.st.off.has(k)){lbDrop(X.st,k);setTimeout(()=>qsShowQ&&qsShowQ(),0)}}},was&&QS.lbSay===(QS.lbSay=[X.st.k,[...X.st.lorries].join(),[...X.st.off].join(),lbTrips(),X.st.more,JSON.stringify(X.st.via||'')].join('|')))}
@@ -3415,7 +3419,7 @@ function qbShow(el,j,J){const LP=window.BMJobLorryPick,QB=window.BMQuoteBoard,wr
   if(fresh&&!had.length){const best=uniq(P.W.filter(w=>!w.off&&!qsNotNow(w.r))).sort((a,b)=>a.off-b.off||(a.gap||[]).length-(b.gap||[]).length||(a.e.total||1e12)-(b.e.total||1e12)).slice(0,LP.MAX).map(w=>w.r.id);LP.setWhole(own?best:[],was);P=LP.preview(ids)}
   st.load=P.load;st.ids=P.W.map(w=>w.r.id);st.on=true;const no=pjqNo({project:j.project}),near=new Map(L.map(x=>[x.r.id,x.k&&x.k!=='trip'&&x.k!=='project'&&x.say||''])),C=window.BMQuoteCalc;
   el.hidden=false;el.classList.add('is-lb');el.innerHTML=QB.html(P,{esc,money:MONEY,on:id=>LP.taken(id),mv:mvNow(LP.rowsBy()),max:LP.MAX,title:own&&QS.old?`Quotations of ${QS.old}${no?', for '+no:''}`:own?`Quotations for ${no}`:`Quotations ${pjqTo(j,J.same)}`,ended:qsEnded,note:endedNote(P.W.every(w=>qsNotNow(w.r)),P.W.filter(w=>qsEnded(w.r)&&LP.taken(w.r.id)).map(w=>w.r)),sub:own||!no?'':`None of them is for ${no} itself.`,bars:P.bars+(P.measured?'<p class="lqp-warn">Type the CBM and the weight above: these prices are by the CBM or the weight.</p>':''),by:LP.rowsBy(),open:st.open,load:P.load,what:P.load&&P.load!=='OTHER'&&C?(P.many&&P.many.what==='conts'&&!P.load.includes('+')?`${P.many.n} x ${C.loadName(P.load)}`:[C.loadName(P.load,true),P.words].filter(Boolean).join(', ')):P.words,doc:lbDoc,when:lbWhen,say:r=>[j.project&&window.BMProject&&BMProject.same(r.project,j.project)?'':pjqNo(r)?`quoted for ${pjqNo(r)}`:'',near.get(r.id)].filter(Boolean).join(', ')})
-   +`<div class="lb-f">${st.ids.length>1?`<button type="button" class="lb-a" data-qb-all="${st.ids.some(i=>LP.taken(i))?0:1}">${st.ids.some(i=>LP.taken(i))?'Untick all':'Tick all'}</button>`:''}${others.length?`<button type="button" class="lb-a" data-qb-wide>${st.more?'Hide the other suppliers':`Show ${others.length} more supplier${others.length===1?'':'s'} to the same place`}</button>`:''}<button type="button" class="lb-a" data-qb-other aria-expanded="${!!st.other}">${st.other?'Hide the usual fees':'Add the usual fees'}</button></div>`;
+   +`<div class="lb-f">${st.ids.length>1?`<button type="button" class="lb-a" data-qb-all="${st.ids.some(i=>LP.taken(i))?0:1}">${st.ids.some(i=>LP.taken(i))?'Untick all':'Tick all'}</button>`:''}${others.length?`<button type="button" class="lb-a" data-qb-wide>${st.more?'Hide the other suppliers':`Show ${others.length} more supplier${others.length===1?'':'s'} to the same place`}</button>`:''}<button type="button" class="lb-a" data-qb-other aria-expanded="${!!st.other}">${st.other?'Hide the other fields':'Add a supplier, equipment or other fees'}</button></div>`;
   LP.only(st.ids);wrap?.classList.add('lb-on');wrap?.classList.toggle('lb-other',!!st.other);return true}finally{st.busy=false}}
 function qbTick(e){const c=e.target.closest('[data-qb-on]');if(!c||!QS.qb)return;const LP=window.BMJobLorryPick,id=c.dataset.qbOn,n=QS.qb.ids.filter(i=>LP.taken(i)).length;if(c.checked&&n>=LP.MAX&&!QS.qb.ids.some(i=>i!==id&&LP.taken(i)&&LP.normSup((LP.records().find(r=>r.id===i)||{}).supplier)===LP.normSup((LP.records().find(r=>r.id===id)||{}).supplier))){c.checked=false;return toast(`A job compares up to ${LP.MAX} suppliers. Untick one of them first.`)}
  const rec=LP.records().find(r=>r.id===id),same=c.checked&&rec?QS.qb.ids.filter(i=>i!==id&&LP.taken(i)&&LP.normSup((LP.records().find(r=>r.id===i)||{}).supplier)===LP.normSup(rec.supplier)):[];if(same.length)toast(`${rec.supplier}: ${rec.recordNo} is used now, not ${same.map(i=>(LP.records().find(r=>r.id===i)||{}).recordNo).join(', ')}`);
@@ -3774,6 +3778,8 @@ function qsEqRowsRefresh(){const box=$('#qsEqRows');if(box){box.innerHTML=qsEqRo
 function qsFootText(){const el=$('#qsFoot');if(!el)return;const sc=qsScenario();const f=qsFeeCount(sc);const LP=window.BMJobLorryPick;
  {const btn=$('[data-qt-create-blank]');if(btn&&!btn.disabled)btn.textContent=sc||QS.sups.length||QS.myFees.length||qsItemText()||(LP&&LP.active())?'Create job →':'Create blank job →'}
  const lp=LP&&LP.active()?LP.chosen():null;const lr=lp?lp.types.length:0;const cols=Math.max(2,QS.sups.length);
+ // 1D70: the quotations of the project are in the job — the boxes to type suppliers, equipment and fees wait behind one button, so that "Create job" stands right under the prices
+ document.querySelector('.qs-wrap')?.classList.toggle('lb-in',!!(lp&&lp.suppliers.length&&lr&&!f.n&&!f.v&&!QS.myFees.length&&QS.sups.length<=lp.suppliers.length));
  const bits=[];if(f.n)bits.push(`${f.n} fee${f.n===1?'':'s'}`);if(lr&&!lp.suppliers.length)bits.push(`${lr} fee${lr===1?'':'s'} for what you typed in step 2`);else if(lr)bits.push(`${lr} fee${lr===1?'':'s'} from the quotes of the route (${lp.suppliers.length} supplier${lp.suppliers.length===1?'':'s'} filled in)`);if(f.v)bits.push(`${f.v} other service${f.v===1?'':'s'} outside the comparison`);
  el.textContent=bits.length?bits.join(' · ')+` · ${cols} supplier columns`:(QS.sups.length?`${cols} supplier columns, no fees yet`:'An empty worksheet with 3 supplier columns')}
 function qsClick(b){
@@ -5659,7 +5665,7 @@ if(typeof window.BMJobBudgetInstall==='function'){try{BUDGET=window.BMJobBudgetI
   // nothing approved yet: the lowest supplier that priced every fee, as the worksheet stands now
   expected:()=>{if(!doc)return null;let best=null;doc.suppliers.forEach((x,i)=>{const t=tot(x);if(t.complete&&t.gross>0&&(!best||t.gross<best.gross))best={gross:t.gross,name:String(x.name||'').trim()||'Supplier '+(i+1)}});
    return best?{amount:round(best.gross+svcTotal()),name:best.name}:null},
-  painted:()=>{if(!$('#quoteLibrary').hidden)renderLibrary()}});
+  painted:()=>libAgain()});
  {const _oe=openEditor;openEditor=function(){const o=_oe.apply(this,arguments);try{BUDGET.open(doc)}catch(_){}return o}}
  {const _sl=showLibrary;showLibrary=function(){try{BUDGET.close()}catch(_){}return _sl.apply(this,arguments)}}
  {const _gt=updateGrandTotals;updateGrandTotals=function(){const o=_gt.apply(this,arguments);try{BUDGET.live()}catch(_){}return o}}}catch(err){console.warn('budget unavailable',err)}}

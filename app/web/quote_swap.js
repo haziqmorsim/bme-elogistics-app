@@ -16,6 +16,7 @@
   function name(sup, names) { const S = String(sup || '').trim(), N = [...new Set((names || []).map(words).filter(Boolean))]; if (!S || N.some(n => n.toUpperCase() === S.toUpperCase() || bare(n).replace(/ /g, '') === bare(S).replace(/ /g, ''))) return ''; const F = N.filter(n => company(n, S)); return new Set(F.map(n => bare(n))).size === 1 ? F[0] : ''; }
   const key = l => words(l.type).toLowerCase().replace(/\(s\)|\blorr(?:y|ies)\b|\bcharges?\b|\bif\s+any\b/g, '').replace(/below|under|up to/g, '<').replace(/[^a-z0-9<]/g, '');
   const unit = l => /^(?:|TRIP|SHPT|LORRY|TRUCK|UNIT|LOT)$/.test(String(l.uom || '').toUpperCase()) ? 'TRIP' : String(l.uom).toUpperCase();   // one lorry, one way
+  const plain = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
   const rank = x => String(x.quoteDate || x.createdAt || '');
 
   /** one trip: the same key, or the same places in fewer words ("Kapar" of one paper is "Alpha Works, Kapar" of the other; Boilermech is Boilermech however it is written) */
@@ -31,7 +32,9 @@
       const here = B.filter(w => A.some(a => trip(a.r, w.r, tripKey))); if (!here.length) continue;
       const at = l => l.at != null ? l.at : (x.lines || []).findIndex(o => o === l), rows = new Map(), seen = new Set(), later = !!(rec.quoteDate && x.quoteDate && x.quoteDate > rec.quoteDate);
       const add = (l, name_, now) => { const i = at(l); if (i < 0 || rows.has(i)) return; rows.set(i, { at: i, type: name_ || words(l.type), words: words(l.type), old: num(l.rate), cur: cur(l), now: now ? num(now.rate) : null, nowCur: now ? cur(now) : '', cond: l.cond || '', on: !!now && !later }); };
-      for (const w of here) { const P = A.filter(a => a.load && a.load === w.load && trip(a.r, w.r, tripKey) && !seen.has(a)), n = P.find(a => unit(a.l) === unit(w.l) && a.rate) || (!w.load && here.length === 1 && A.length === 1 ? A[0] : null); if (n) seen.add(n); add(w.l, w.load ? LQ.title(w, [w, ...(n ? [n] : [])]) : words(w.l.type), n && n.rate ? n.l : null); }
+      // 1D70: a list with several places: each price says where it goes, or "Lorry 3T" stood there once for every place
+      const ends = new Set(here.map(w => plain(w.r.origin) + '>' + plain(w.r.destination))).size, froms = new Set(here.map(w => plain(w.r.origin))).size, place = w => ends < 2 ? '' : (froms > 1 && words(w.r.origin) ? ' from ' + words(w.r.origin) : '') + (words(w.r.destination) ? ' to ' + words(w.r.destination) : '');
+      for (const w of here) { const P = A.filter(a => a.load && a.load === w.load && trip(a.r, w.r, tripKey) && !seen.has(a)), n = P.find(a => unit(a.l) === unit(w.l) && a.rate) || (!w.load && here.length === 1 && A.length === 1 ? A[0] : null); if (n) seen.add(n); add(w.l, (w.load ? LQ.title(w, [w, ...(n ? [n] : [])]) : words(w.l.type)) + (w.load ? place(w) : ''), n && n.rate ? n.l : null); }
       if (![...rows.values()].some(r => r.now != null)) continue;                          // another lorry of this supplier: nothing here is replaced
       // the other charges of the paper ("Escort", "Additional pick up point"): the same words, the same unit
       const other = (x.lines || []).map((l, i) => [l, i]).filter(([l, i]) => !rows.has(i) && num(l.rate) > 0 && !B.some(w => at(w.l) === i)), N = (rec.lines || []).filter(l => l && num(l.rate) > 0);

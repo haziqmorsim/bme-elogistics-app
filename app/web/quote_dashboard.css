@@ -11,7 +11,7 @@ html[data-theme="light"] .qd{--qd-panel:#ffffff;--qd-panel2:#f4f8fa;--qd-ink:#24
 .qd-tile{background:var(--qd-panel);padding:12px 14px;display:flex;flex-direction:column;gap:2px;min-width:0}
 .qd-tile.best{background:linear-gradient(180deg,color-mix(in srgb,var(--qd-good) 9%,var(--qd-panel)),var(--qd-panel))}
 .qd-key{display:flex;align-items:center;gap:8px;min-width:0;color:var(--qd-ink2);font-size:12.5px;font-weight:650}
-.qd-key span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qd-key{align-items:flex-start;line-height:1.3}.qd-key .qd-sw{flex:none;margin-top:2px}.qd-key span{min-width:0;overflow-wrap:anywhere}
 .qd-tile b{font-size:21px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--qd-ink);margin-top:3px}
 .qd-tile small{font-size:11.5px;color:var(--qd-mute);line-height:1.4}
 .qd-tile .qd-common{margin-top:3px;color:var(--qd-ink2)}.qd-tile.best .qd-common{font-weight:650}

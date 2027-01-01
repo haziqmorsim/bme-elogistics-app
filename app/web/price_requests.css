@@ -67,6 +67,8 @@
 :is(.pq-app,#q#q#q#q#q#q) .pq-new .ql-ph{margin-bottom:12px}
 :is(.pq-app,#q#q#q#q#q#q) .pq-new h3{font-size:19px}
 :is(.pq-app,#q#q#q#q#q#q) .pq-new .ql-fields+.ql-fields{margin-top:12px}
+/* 1D70: a note under the project number does not push its own name above the others */
+:is(.pq-app,#q#q#q#q#q#q) .pq-new .ql-fields:has([data-pj]){align-items:flex-start}
 :is(.pq-app,#q#q#q#q#q#q) .pq-part{margin:18px 0 0;padding:16px 0 0;border-top:1px solid var(--c-line)}
 :is(.pq-app,#q#q#q#q#q#q) .pq-part>h4{margin:0 0 10px;font-size:15px;font-weight:600;color:var(--c-ink)}
 :is(.pq-app,#q#q#q#q#q#q) .pq-part>h4 small{margin-left:6px;font-size:13px;font-weight:500;color:var(--c-ink3)}

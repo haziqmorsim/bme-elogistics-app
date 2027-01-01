@@ -365,6 +365,9 @@ body.bm-v130 #message::before{content:"✓";position:absolute;left:14px;top:11px
 body.bm-v130 #message.error{color:#ffd5de;border-color:rgba(244,123,147,.55);background:#293f66}
 body.bm-v130 #message.error::before{content:"!";background:#f47b93;color:#2b0710}
 body.bm-v130 #message.vx-toast-on{opacity:1;transform:none;pointer-events:auto}
+/* 1D70: while a fee is open the note stands at the left. At the right it lay on "Approve this fee": the click went into the note, not on the button */
+body.bm-v130:has(#bmDetailSide:not([hidden])) #message.vx-toast-on{pointer-events:none}
+@media(min-width:1101px){body.bm-v130:has(#bmDetailSide:not([hidden])) #message{right:auto;left:22px}}
 
 /* ---------- Responsive ---------- */
 @media(max-width:1280px){.vx-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
@@ -380,8 +383,8 @@ body.bm-v130 #message.vx-toast-on{opacity:1;transform:none;pointer-events:auto}
 @media(max-width:760px){
   body.bm-v130{padding:12px}
   .vx-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .vx-pipeline{grid-template-columns:1fr;gap:8px}
-  .vx-node-link{transform:rotate(90deg);height:18px}
+  .vx-pipeline{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+  .vx-node-link{display:none}/* 1D70: two and two, without the arrows: turned on its side an arrow was 660 px long and lay over the middle of the box, a tap there did nothing */
   .vx-steps{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
   .vx-step::after{display:none}
   .vx-hero{padding:18px}
@@ -737,3 +740,52 @@ body.bm-v130 .vx-hero-line{align-items:center;padding:14px 20px}
 body.bm-v130 .vx-hero-line h2{font-size:20px!important;margin:0!important}
 body.bm-v130 .vx-hero-line p{margin:2px 0 0}
 .vx-hero-line .vx-hero-actions:empty{display:none}
+/* 1D70 · what was read of an invoice, beside the invoice itself */
+.layout>main:not(.bm-stage-compare)>p{display:none}
+.layout>main:not(.bm-stage-compare)>.title-row{margin-bottom:12px}
+.layout>main.vx-two{display:grid;grid-template-columns:minmax(0,1.06fr) minmax(0,1fr);column-gap:16px;align-items:stretch}
+.layout>main.vx-two>*{grid-column:1/-1;min-width:0}
+.layout>main.vx-two>#review{grid-column:1;align-content:start}
+.layout>main.vx-two>#vxPaper{grid-column:2}
+.vx-paper{margin-top:14px;min-width:0}
+.vx-paper[hidden]{display:none}
+.vx-two>.vx-paper{margin-top:0}
+.vx-paper iframe{display:block;width:100%;height:560px;border:1px solid var(--vx-line);border-radius:12px;background:#fff}
+.vx-two>.vx-paper iframe{height:100%;min-height:520px;max-height:860px}
+.vx-paper img{display:block;width:100%;max-height:860px;object-fit:contain;object-position:top;border:1px solid var(--vx-line);border-radius:12px;background:#fff}
+.vx-paper-open{display:none}
+.vx-ready{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 18px;padding:14px 16px;border:1px solid var(--vx-line);border-radius:14px;scroll-margin:12px}
+.vx-ready>div{min-width:0;flex:1 1 220px}
+.vx-ready b{display:block;font-size:14px;overflow-wrap:anywhere}
+.vx-ready small{display:block;margin-top:2px;font-size:12.5px;color:var(--vx-ink-3)}
+.vx-ready .flow-primary{padding:11px 20px}
+.vx-read{gap:12px}
+.vx-read .vx-read-job{margin:4px 0 0;font-size:13.5px;line-height:1.5}
+.vx-read .vx-read-job small{margin-left:8px;font-size:12.5px;color:var(--vx-ink-3)}
+.vx-read .vx-read-fees>summary{padding:9px 12px;font-size:13px}
+.vx-read .vx-read-fees .bm-scan-fees{display:block;padding:0 12px 4px}
+html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body.bm-v130 .vx-read .vx-read-fees .fee.preview-fee{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:2px 12px;margin:0;padding:5px 0;border:0!important;border-top:1px solid var(--vx-line)!important;border-radius:0;background:none!important;box-shadow:none!important}
+.vx-read .vx-read-fees .preview-fee>*{grid-column:1/-1;margin:0}
+.vx-read .vx-read-fees .preview-fee>.title-row{grid-column:1;display:block}
+.vx-read .vx-read-fees .preview-fee>.title-row b{margin-right:10px;font-size:13.5px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.vx-read .vx-read-fees .preview-fee>.title-row small{display:inline-block;font-size:12.5px;color:var(--vx-ink-3)}
+.vx-read .vx-read-fees .title-row small>span+span::before{content:", "}
+.vx-read .vx-read-fees.one .title-row small>.pg{display:none}
+.vx-read .vx-read-fees .preview-fee>.fee-summary{grid-column:2;grid-row:1;display:block;text-align:right}
+.vx-read .vx-read-fees .fee-summary span{display:block;padding:0;border:0;background:none;font-size:13.5px}
+.vx-read .vx-read-fees .fee-summary strong{font-variant-numeric:tabular-nums;white-space:nowrap}
+.vx-read .vx-read-fees .preview-fee>.title-row+.fee-summary~.fee-summary{grid-column:1/-1;grid-row:auto;display:flex;flex-wrap:wrap;gap:4px 12px;text-align:left}
+.vx-read .vx-read-fees .preview-fee>.inline{grid-column:3;grid-row:1}
+html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body.bm-v130 .vx-read .vx-read-fees .preview-fee>.inline button{min-height:0;min-width:0;padding:3px 10px;font-size:12.5px}
+.vx-read .vx-read-fees .preview-mark:empty{display:none}
+.vx-read-t{display:grid;gap:0;margin:0;padding:0 12px}
+.vx-read-t>div{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:5px 0}
+.vx-read-t>div+div{border-top:1px solid var(--vx-line)}
+.vx-read-t dt{font-size:13px;color:var(--vx-ink-2)}
+html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body.bm-v130 .vx-read-t dt small{display:inline-block;margin-left:10px;font-size:12.5px;color:var(--c-good,#0b7a4b)}
+html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body.bm-v130 .vx-read-t dt small.bad{color:var(--c-bad,#b4232f);font-weight:600}
+.vx-read-t dd{margin:0;font-size:13.5px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
+.vx-read-go{display:flex;flex-wrap:wrap;gap:10px}
+.vx-read-go .flow-primary{flex:1 1 240px}
+@media(max-width:860px){.layout>main.vx-two{grid-template-columns:minmax(0,1fr)}.layout>main.vx-two>*{grid-column:1!important}.vx-two>.vx-paper{margin-top:14px}.vx-two>.vx-paper iframe{height:560px}}
+@media(max-width:620px){.vx-paper :is(iframe,img){display:none}.vx-paper-open{display:block;padding:11px;border:1px solid var(--vx-line);border-radius:12px;text-align:center;text-decoration:none;font-weight:600}}
