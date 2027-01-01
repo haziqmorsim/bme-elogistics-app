@@ -5,18 +5,18 @@ html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body dialog.bsb::back
 html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb form{display:flex;flex-direction:column;flex:1;min-width:0;max-height:inherit;margin:0;padding:0;background:none;border:0;gap:0}
 html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb header{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:20px 22px 4px;margin:0;border:0;background:none}
 html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb h2{margin:0;font-size:19px;line-height:1.3;font-weight:700;letter-spacing:0;color:var(--c-ink,#0f1a33);overflow-wrap:anywhere}
-html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb .bsb-x{flex:none;width:34px;height:34px;min-height:0;padding:0;border:0;border-radius:9px;background:transparent;color:var(--c-ink3,#5a6478);font-size:15px;cursor:pointer}
-html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb .bsb-x:hover{background:var(--c-plate3,#f0f2f6);color:var(--c-ink,#0f1a33)}
+html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb .bsb-x{flex:none;width:34px;height:34px;min-height:0;padding:0;border:0!important;border-radius:9px;background:transparent!important;color:var(--c-ink3,#5a6478)!important;box-shadow:none!important;font-size:15px;cursor:pointer}
+html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb .bsb-x:hover{background:var(--c-plate3,#f0f2f6)!important;color:var(--c-ink,#0f1a33)!important}
 html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb .bsb-b{flex:1;min-height:0;overflow:auto;padding:10px 22px 16px;display:flex;flex-direction:column;gap:16px}
 html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb section{margin:0;padding:0;border:0;background:none;box-shadow:none}
 html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb h3{margin:0 0 9px;font-size:14px;line-height:1.35;font-weight:650;letter-spacing:0;text-transform:none;color:var(--c-ink2,#2e3a52)}
 html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb h3 :is(small,label){font:inherit;color:inherit;margin:0;text-transform:none;letter-spacing:0}
 html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb h3 small{font-weight:500;color:var(--c-ink3,#5a6478)}
 html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb .bsb-cs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb .bsb-c{display:inline-flex;align-items:center;gap:8px;min-height:38px;max-width:100%;margin:0;padding:7px 13px;border:1px solid var(--c-line2,#cdd3de);border-radius:10px;background:var(--c-plate,#fff);color:var(--c-ink2,#2e3a52);font:inherit;font-size:13.5px;font-weight:600;line-height:1.3;text-align:left;box-shadow:none;cursor:pointer;overflow-wrap:anywhere}
-html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb .bsb-c:hover{border-color:var(--c-cobalt,#1d4fb8);background:var(--c-plate2,#f7f8fa)}
+html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb .bsb-c{display:inline-flex;align-items:center;gap:8px;min-height:38px;max-width:100%;margin:0;padding:7px 13px;border:1px solid var(--c-line2,#cdd3de)!important;border-radius:10px;background:var(--c-plate,#fff)!important;color:var(--c-ink2,#2e3a52)!important;font:inherit;font-size:13.5px;font-weight:600;line-height:1.3;text-align:left;box-shadow:none;cursor:pointer;overflow-wrap:anywhere}
+html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb .bsb-c:hover{border-color:var(--c-cobalt,#1d4fb8)!important;background:var(--c-plate2,#f7f8fa)!important}
 html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb .bsb-c i{flex:none;width:16px;height:16px;border:1.5px solid var(--c-line3,#aeb7c6);border-radius:5px;background:var(--c-plate,#fff);position:relative}
-html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb .bsb-c[aria-pressed="true"]{border-color:var(--c-cobalt,#1d4fb8);background:var(--c-cobaltSoft,#e8eefb);color:var(--c-ink,#0f1a33)}
+html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb .bsb-c[aria-pressed="true"]{border-color:var(--c-cobalt,#1d4fb8)!important;background:var(--c-cobaltSoft,#e8eefb)!important;color:var(--c-ink,#0f1a33)!important}
 html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb .bsb-c[aria-pressed="true"] i{border-color:var(--c-cobaltFill,#1d4fb8);background:var(--c-cobaltFill,#1d4fb8)}
 html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb .bsb-c[aria-pressed="true"] i::after{content:"";position:absolute;left:4px;top:1px;width:4px;height:8px;border:solid var(--c-onCobalt,#fff);border-width:0 2px 2px 0;transform:rotate(45deg)}
 html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb textarea{display:block;width:100%;box-sizing:border-box;min-height:66px;margin:0;padding:11px 13px;border:1px solid var(--c-line2,#cdd3de);border-radius:10px;background:var(--c-plate2,#f7f8fa);color:var(--c-ink,#0f1a33);font:inherit;font-size:14.5px;line-height:1.5;resize:none;overflow:auto}
@@ -31,10 +31,10 @@ html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb footer .bsb
 html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb footer [hidden]{display:none}
 html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb footer small{display:block;font-size:12.5px;line-height:1.45;color:var(--c-ink3,#5a6478)}
 html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb footer .bsb-btn:first-of-type{margin-left:auto}
-html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb .bsb-btn{flex:none;min-height:42px;margin:0;padding:9px 18px;border:1px solid var(--c-line2,#cdd3de);border-radius:10px;background:var(--c-plate,#fff);color:var(--c-ink2,#2e3a52);font:inherit;font-size:14px;font-weight:650;box-shadow:none;cursor:pointer}
-html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb .bsb-btn:hover{background:var(--c-plate3,#f0f2f6)}
-html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb .bsb-btn.bsb-go{border-color:var(--c-cobaltFill,#1d4fb8);background:var(--c-cobaltFill,#1d4fb8);color:var(--c-onCobalt,#fff)}
-html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb .bsb-btn.bsb-go:hover{background:var(--c-fillHover,#183f94)}
+html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb .bsb-btn{flex:none;min-height:42px;margin:0;padding:9px 18px;border:1px solid var(--c-line2,#cdd3de)!important;border-radius:10px;background:var(--c-plate,#fff)!important;color:var(--c-ink2,#2e3a52)!important;font:inherit;font-size:14px;font-weight:650;box-shadow:none;cursor:pointer}
+html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb .bsb-btn:hover{background:var(--c-plate3,#f0f2f6)!important}
+html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb .bsb-btn.bsb-go{border-color:var(--c-cobaltFill,#1d4fb8)!important;background:var(--c-cobaltFill,#1d4fb8)!important;color:var(--c-onCobalt,#fff)!important}
+html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb .bsb-btn.bsb-go:hover{background:var(--c-fillHover,#183f94)!important}
 /* the list of what was asked: in the box and at the top of a job or an invoice */
 html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb-l{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
 html:not(#r1):not(#r2):not(#r3):not(#r4):not(#r5):not(#r6) body .bsb-l li{position:relative;margin:0;padding:0 0 0 17px;font-size:14px;line-height:1.45;font-weight:600;color:var(--c-ink,#0f1a33);overflow-wrap:anywhere}
