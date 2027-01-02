@@ -2123,7 +2123,8 @@ E('review').addEventListener('submit',async e=>{
   const data=await api(`/api/invoice-verification/${encodeURIComponent(rec.id)}/journey`,{
    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({acknowledge:true,lines})
   });
-  if(state.record?.id===rec.id){state.record=data.record;state.postCodes=null;state.journeyDraft=null;render();}
+  if(state.record?.id===rec.id){state.record=data.record;state.postCodes=null;state.journeyDraft=null;render();
+   E('review').querySelector('.vx-post-panel')?.scrollIntoView({behavior:'smooth',block:'center'});}   // 1D83: the long form is gone, what was done is in sight
   state.done=rec.id;state.overview=null;vxQueueSoon();
   if(window.parent!==window)window.parent.postMessage({type:'BM_LEDGER_CHANGED'},location.origin);   // 1D21: Journey behind this page shows them too
   msg(plu(`${data.record.journeyPosting.feeIds.length} fee(s) added to Journey.`));
