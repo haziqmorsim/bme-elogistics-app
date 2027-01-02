@@ -70,13 +70,18 @@ def clean(plan):
         used |= set(keys)
         on = g.get('on') if isinstance(g.get('on'), list) else []
         on = on if len(on) == len(keys) and all(isinstance(x, int) and not isinstance(x, bool) and -1 <= x < i for i, x in enumerate(on)) else None
-        groups.append({'type': kind, 'keys': keys, **({'on': on} if on else {})})
+        # 1D82: where each stack stands (mm from the corner, and how it is turned), so that the plan opens as it was saved without being searched again
+        pos = g.get('pos') if on and isinstance(g.get('pos'), list) else []
+        pos = pos if len(pos) == sum(x < 0 for x in on or []) and all(
+            isinstance(p, list) and len(p) == 3 and all(isinstance(v, int) and not isinstance(v, bool) and -100 <= v <= 100000 for v in p) for p in pos) else None
+        groups.append({'type': kind, 'keys': keys, **({'on': on} if on else {}), **({'pos': pos} if pos else {})})
     if not groups or len(used) > 5000:
         raise AdviceError('There is no plan to save')
     rules = plan.get('rules') if isinstance(plan.get('rules'), dict) else {}
     s = plan.get('sum') if isinstance(plan.get('sum'), dict) else {}
     out = {'v': 1, 'groups': groups, 'on': [x for x in (_s(t, 40) for t in lst('on', 60)) if x], 'view': 'after' if plan.get('view') == 'after' else 'now',
            'without': [x for x in (_s(t, 60) for t in lst('without', 2000)) if x],
+           'left': [x for x in (_s(t, 160) for t in lst('left', 2000)) if x],
            'rules': {_s(k, 60): v for k, v in list(rules.items())[:2000] if v in RULES and _s(k, 60)},
            'handling': [{'id': _s(h.get('id'), 60), 'rule': h['rule'], 'why': _s(h.get('why'), 200)} for h in lst('handling', 400) if isinstance(h, dict) and h.get('rule') in RULES and _s(h.get('id'), 60)],
            'sum': {'n': len(groups), 'types': _s(s.get('types'), 300), 'least': _n(s.get('least'), 1000), 'left': _n(s.get('left'), 5000), 'packages': _n(s.get('packages'), 100000),

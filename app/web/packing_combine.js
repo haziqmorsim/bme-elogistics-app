@@ -108,9 +108,12 @@ function engine(list,plan){
   // the emptiest packages are offered first; each goes to the host it fills best (best fit), the host keeps taking guests
   // a host must have a known fill; a guest may also be a small case whose fill is not known (its contents take at most
   // its own case). Counted guests first — a step that is counted is worth more than one that is estimated.
-  const st=new Map();for(const q of E)st.set(q.i,{f:F.has(q.i)?F.get(q.i).f:null,kg:q.kg,how:F.has(q.i)?F.get(q.i).how:'',role:'',guests:[]});
   const rk=q=>F.has(q.i)?LV[F.get(q.i).how]:3;
   const order=E.filter(q=>(F.has(q.i)&&F.get(q.i).f<.9)||(!F.has(q.i)&&!q.unit)).sort((a,b)=>rk(a)-rk(b)||(F.has(a.i)&&F.has(b.i)?F.get(a.i).f-F.get(b.i).f:0)||vol(a.d)-vol(b.d));
+  /* 1D82 (asked: the best plan) · which goes where depends on who is asked first: the same rules in some sixty orders, and the one that saves the most room is kept (a step that is
+     counted weighs more than one that is estimated). Same list, same answer */
+  const assign=(order,roomy)=>{
+  const st=new Map();for(const q of E)st.set(q.i,{f:F.has(q.i)?F.get(q.i).f:null,kg:q.kg,how:F.has(q.i)?F.get(q.i).how:'',role:'',guests:[]});
   const tried=new Map();
   for(const g of order){
     if(st.get(g.i).role)continue;let best=null;
@@ -125,10 +128,16 @@ function engine(list,plan){
       const t={h,fg,how,after,kgAfter,kr,kgOk};
       if(!tried.has(g.i)||after<tried.get(g.i).after)tried.set(g.i,t);  // the nearest miss, to say why nothing was done
       if(after>LIM[how]||!kgOk)continue;
-      if(!best||after>best.after+1e-9||(Math.abs(after-best.after)<1e-9&&vol(h.d)>vol(best.h.d)))best=t}
+      if(!best||(roomy?after<best.after-1e-9:after>best.after+1e-9)||(Math.abs(after-best.after)<1e-9&&vol(h.d)>vol(best.h.d)))best=t}
     if(!best)continue;
     const H=st.get(best.h.i);
     H.guests.push({q:g,fg:best.fg});H.role='host';H.f=best.after;H.kg=best.kgAfter;H.how=best.how;H.kr=best.kr;H.kgOk=best.kgOk;st.get(g.i).role='guest'}
+  let worth=0;for(const H of st.values())if(H.role==='host')for(const x of H.guests)worth+=(vol(x.q.d)+.02)*[1,.95,.85][LV[x.fg.how]];
+  return {st,tried,worth}};
+  let won=assign(order,false);
+  if(order.length>1&&order.length<=400){let s=7;const rnd=()=>(s=s*16807%2147483647)/2147483647,by=k=>order.slice().sort((a,b)=>k(b)-k(a)),base=[by(q=>vol(q.d)),by(q=>-vol(q.d)),by(q=>q.kg),by(q=>F.has(q.i)?-F.get(q.i).f:-1),order];
+    for(let t=0;t<(order.length>120?16:60);t++){const o=t<base.length?base[t]:base[t%base.length].map((q,i)=>({q,k:i+rnd()*(2+t%7)*1.5})).sort((a,b)=>a.k-b.k).map(x=>x.q),x=assign(o,t%3===2);if(x.worth>won.worth+1e-6)won=x}}
+  const {st,tried}=won;
   const steps=[];
   for(const [i,H] of st){if(H.role!=='host')continue;const h=P[i],f0=F.get(i);
     steps.push({id:'cb:'+h.id+'<'+H.guests.map(x=>x.q.id).join('+'),host:i,hostId:h.id,guests:H.guests.map(x=>x.q.i),guestIds:H.guests.map(x=>x.q.id),

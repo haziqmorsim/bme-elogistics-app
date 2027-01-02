@@ -1,0 +1,24 @@
+// 1D82 · a local job of a quotation for several trips: the job has the trips and the lorries the quotation is for, and comes to what Compare says
+const fs = require('fs'), path = require('path'); let passed = 0, failed = 0;
+const check = (n, ok, info) => { if (ok) passed++; else { failed++; console.log('FAIL', n, info === undefined ? '' : JSON.stringify(info).slice(0, 700)); } };
+const web = f => path.join(__dirname, '../../web', f), read = f => fs.readFileSync(web(f), 'utf8');
+global.window = globalThis; for (const f of ['fee_names.js', 'fee_types.js', 'quote_aligner.js']) require(web(f)); const C = globalThis.BMQuoteCalc = require(web('quote_record_calc.js')); for (const f of ['local_quotes.js', 'lorry_board.js']) (0, eval)(read(f));
+const LB = globalThis.BMLorryBoard, norm = s => String(s).toUpperCase().replace(/[^A-Z0-9]/g, '');
+const t = (type, rate, o) => ({ type, rate, uom: 'TRIP', currency: 'MYR', sst: true, ...o }), q = (id, supplier, lines, o) => ({ id, recordNo: 'Q-' + id, supplier, quoteDate: '2026-12-20', origin: 'Boilermech, Subang', destination: 'Kulim, Kedah', mode: 'Land', direction: 'Domestic', sstPercent: 6, project: 'PB0958', lines, ...o });
+const build = L => LB.build(L.map(r => ({ r })), { normSup: norm }), ctx = trips => ({ trips, max: 6, today: '2027-01-02', paper: id => id, lineAt: (r, l) => r.lines.indexOf(l) });
+const A = q('1', 'Kappa Forwarding Example', [t('Transportation 10T lorry', 1595, { qty: 3 })]), N = q('2', 'Nova Freight Services', [t('Transportation 10T lorry', 1435, { qty: 3 }), t('Loading charges', 80, { qty: 3 })]), O = q('3', 'Orion Shipping Example', [t('Transportation 10T lorry', 1730, { qty: 3 }), t('Second drop', 285, { uom: 'SHPT' })]);
+check('three quotations for three trips: three trips', LB.tripsOf([A, N, O]) === 3); check('one trip each: nothing is said', LB.tripsOf([q('4', 'X', [t('10T lorry', 900)])]) === 0 && LB.tripsOf([]) === 0);
+check('one says two trips, one says three: nothing is filled in', LB.tripsOf([A, q('5', 'Y', [t('10T lorry', 900, { qty: 2 })])]) === 0); check('a paper with two numbers of its own says nothing (2 trailers and 1 lorry)', LB.tripsOf([q('6', 'Z', [t('40ft trailer', 1800, { qty: 2 }), t('10T lorry', 1100)])]) === 0);
+check('a choice and a fee only if it happens are not counted', LB.tripsOf([q('7', 'Z', [t('10T lorry', 900, { qty: 3 }), t('20T lorry', 1500, { qty: 1, alt: true }), t('Waiting', 80, { qty: 9, cond: 'if' })])]) === 3);
+// the job: the same as the quotation, fee by fee
+const B = build([A, N, O]), row = B.rows[0], on = { lorries: new Map([[row.k, LB.many(row, 3)]]), off: new Set() }, J = LB.chosen(B, on, ctx(3)), sum = n => J.suppliers.find(s => s.name.startsWith(n)).cells.reduce((a, c) => a + c.rate * c.qty, 0);
+check('with three trips it is one lorry a trip', on.lorries.get(row.k) === 1); check('each haulier comes to its own quotation', sum('Kappa') === 4785 && sum('Nova') === 1435 * 3 + 80 * 3 && sum('Orion') === 1730 * 3 + 285, J.suppliers.map(s => [s.name, s.cells]));
+check('and the board says the same', B.sups.every(s => { const x = LB.total(B, on, s.key, 3); return x.sum === sum(s.name); })); check('the SST is on all of them', Math.abs(LB.total(B, on, B.sups.find(s => /Nova/.test(s.name)).key, 3).sst - 272.7) < .01);
+for (const r of [A, N, O]) { const E = C.estimate(r, C.cargoOf(r)), net = E.sections.flatMap(k => k.rows).filter(k => k.counted).reduce((m, k) => m + k.amount, 0), x = LB.total(B, on, B.sups.find(s => s.name === r.supplier).key, 3); check('the same as Compare has it: ' + r.supplier, net > 0 && Math.abs(net - x.sum) < .01, [net, x.sum]); }
+// more trips than the paper says: a fee for each trip grows, a fee for the whole paper comes once more only with a whole paper more
+check('six trips: twice the paper', LB.total(B, on, B.sups.find(s => /Orion/.test(s.name)).key, 6).sum === 2 * (1730 * 3 + 285)); check('four trips: the one-off fee once', LB.total(B, on, B.sups.find(s => /Orion/.test(s.name)).key, 4).sum === 1730 * 4 + 285);
+// two trailers and one lorry in one quotation
+const M = build([q('6', 'Zeta Transport Example', [t('40ft trailer', 1800, { qty: 2 }), t('10T lorry', 1100)])]), two = M.rows.map(r => LB.many(r, 1)); check('two trailers and one lorry are ticked as two and one', two.slice().sort().join() === '1,2', two);
+check('a job with its own number of trips: one lorry a trip', M.rows.every(r => LB.many(r, 2) === 1));
+const w = read('quotation_workbench.js'); check('the project number fills in the trips, and they go with it', /put\('qtBTrips',BMLorryBoard\.tripsOf\(g\)/.test(w) && /if\(id==='qtBTrips'\)QS\.trips=''/.test(w)); check('a per cent without its base says what is missing', /Type the SST calculation base, too/.test(w));
+console.log(`test_v1d82: ${passed} passed, ${failed} failed`); process.exit(failed ? 1 : 0);

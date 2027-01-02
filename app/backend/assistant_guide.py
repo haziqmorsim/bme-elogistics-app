@@ -129,9 +129,9 @@ HOWTO = [
         '**Print for the packer** gives the list for the packing crew.')),
     ('packing_load', 'packing', (r'\bload(ing)? ?-?plan\b', r'\b(plan|which|how many)\b.{0,20}\b(lorr(y|ies)|trailers?|trucks?|containers?)\b.{0,24}\b(need|for|packing|shipment|cargo)\b', r'\bfit\b.{0,20}\b(lorr(y|ies)|containers?)\b.{0,16}\b(shipment|packing)\b'),
      'Plan the lorries or containers', (
-        'Open the shipment under **Packing List** → **Load plan**.',
-        'Choose **Lorries** or **Containers**. The plan places every package within the size, the weight and the axle limits; you can turn it in 3D.',
-        'Change a lorry type, how a package may be stacked, or move a package by hand; **Back to the planner\'s plan** undoes it.',
+        'Open the shipment under **Packing List**. **AI advice** says how many containers it needs, **Load plan** how many lorries.',
+        'Every package is placed within the size, the weight and the axle limits, and you can turn it in 3D. While the page is open, the system goes on looking for a better plan.',
+        '**Save this plan** keeps it for everybody, **Undo save** takes it off again. Other lorries, other container sizes, or the plan after combining: open the blue line that begins with **Choose** under the answer.',
         '**Print load sheet** is for the loading crew. For one lorry without a packing list use **Deliveries → Load planner**.')),
     ('packing_edit', 'packing', (r'\b(edit|change|correct|fix|update)\b.{0,24}\b(packages?|packing ?-?lists?|crates?|sizes?|dimensions?)\b',),
      'Correct a package', ('Open the shipment → **Analysis** → **All packages** and press **✎** on the line of the package. Change the size, weight, count or contents and save.',

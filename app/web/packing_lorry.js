@@ -27,8 +27,9 @@
    The lorries are filled one by one so that each carries as much as it can of BOTH what decides it — floor and weight:
    a lorry full of light, long packages takes the heavy short ones too. Then the emptiest lorry is emptied into the
    others when it can be, and every lorry is put on the cheapest (or smallest) type that still carries its load.
-   1C85: last, two to four lorries at a time are emptied and loaded again in several ways (repack), kept only when the
-   plan costs less; the work is counted, not timed, so a list always gives the same plan.
+   1D82 (asked: the best plan): each lorry is filled by a search of its floor that follows the best few ways side by side (pickFloor), and then two to
+   four lorries at a time are emptied and filled again (rebuild): kept when the plan costs less, or costs the same and the room left is together on
+   one lorry, until that one can go. The work is counted, not timed, so a list always gives the same plan.
    It also says the least number of lorries possible (by weight, by floor), so a plan can be judged.
 
    window.BMPackLorry.optimize(boxes, fleet, opt) → {lorries:[…], left:[…], bound, cost, …}
@@ -325,22 +326,26 @@ function settle(l){if(!l||!l.res||!l.res.ok)return;
 const capOf=V=>({L:V.deckL,W:V.special&&V.permitW>V.deckW?V.permitW:V.deckW});
 const stackH=V=>Math.min(V.maxH,V.gaugeH>0?V.gaugeH:99,V.fenceH>0?V.fenceH:99)-.02;
 const WAYS_UP=[(a,b)=>b.L*b.W-a.L*a.W||b.kg-a.kg||b.H-a.H,(a,b)=>b.kg-a.kg||b.L*b.W-a.L*a.W,(a,b)=>b.L*b.W*b.H-a.L*a.W*a.H||b.kg-a.kg,(a,b)=>b.kg/(b.L*b.W)-a.kg/(a.L*a.W)||b.L*b.W-a.L*a.W];
-/** these packages on this lorry: stacked and placed — in the usual way, else in three others (1D09: a plan kept as "which package
-    on which lorry" is worked out again from that alone) */
-function load(V,bx){let r=null;for(let w=0;w<WAYS_UP.length;w++){const q=arrange(V,stacksFor(bx,V,w));if(q.ok)return q;if(!r)r=q;if(q.why==='weight')break}return r}
+/** these packages on this lorry: stacked and placed — in the usual way, else in seven others (1D09: a plan kept as "which package
+    on which lorry" is worked out again from that alone), and when no quick way does it, with the floor searched (1D82) */
+function load(V,bx){let r=null;const S=[],seen=new Set();
+  for(let w=0;w<2*WAYS_UP.length;w++){const st=stacksFor(bx,V,w),sig=st.map(s=>mm(s.L)+'x'+mm(s.W)+'x'+Math.round(s.kg)).sort().join();if(seen.has(sig))continue;seen.add(sig);
+    const q=arrange(V,st);if(q.ok)return q;if(!r)r=q;if(q.why==='weight')return r;S.push({st,a:st.reduce((m,s)=>m+(s.L+GAP)*(s.W+GAP),0)})}
+  for(const {st} of S.sort((a,b)=>a.a-b.a).slice(0,3)){const q=arrange(V,st,BEAMS);if(q.ok)return q}
+  return r}
 /** stacks for a lorry of load height maxH: the biggest, heaviest first; a box goes on the stack it fits best */
 function stacksFor(boxes,V,way){WORK.n+=2*boxes.length;
   // 1C82: with a fence, a stack stays inside it — a package on top never rides above the fence, where it would be
   // blown or shaken off (one package taller than the fence still stands on the deck on its own, strapped down)
   const maxH=stackH(V),st=[],cap=capOf(V);
-  const order=boxes.slice().sort(way?WAYS_UP[way]:WAYS_UP[0]);
+  const order=boxes.slice().sort(WAYS_UP[(way||0)%WAYS_UP.length]),snug=way>=WAYS_UP.length;   // snug (1D82): on the lid it covers best, before the height it fills best
   for(const b of order){let best=null;
     if(b.rule!=='alone'&&b.H<=1.5*b.W+EPS)for(let i=0;i<st.length;i++){const s=st[i],d=s.boxes[0];
       if(d.rule==='alone'||d.rule==='top'||b.kg>d.kg+EPS||b.L>d.L+OVER||b.W>d.W+OVER||d.H+b.H>maxH+EPS||d.H+b.H>2.2*d.W+EPS||(b.rule==='like')!==(d.rule==='like')||b.rule==='like'&&b.like!==d.like)continue;
       // on this stack: the lowest place (beside what stands there, before on top of it)
       let mine=null;for(let j=0;j<s.boxes.length;j++){if(mine&&s.at[j].z+s.boxes[j].H>mine.z-1e-9)continue;const r=onto(s,j,b,maxH,cap);if(r)mine={r,z:s.at[j].z+s.boxes[j].H}}
       // of the stacks: the one it fills best
-      if(mine){const left=maxH-mine.r.next.h;if(!best||left<best.left-1e-9||Math.abs(left-best.left)<1e-9&&mine.r.lidLeft<best.r.lidLeft-1e-9)best={i,left,r:mine.r}}}
+      if(mine){const a=maxH-mine.r.next.h,l=mine.r.lidLeft,left=snug?l:a,then=snug?a:l;if(!best||left<best.left-1e-9||Math.abs(left-best.left)<1e-9&&then<best.then-1e-9)best={i,left,then,r:mine.r}}}
     if(best)st[best.i]=best.r.next;else st.push(newStack(b))}
   return st}
 
@@ -366,15 +371,46 @@ Floor.prototype.place=function(r){
     if(r.y+r.h<f.y+f.h-EPS)next.push({x:f.x,y:r.y+r.h,w:f.w,h:f.y+f.h-r.y-r.h})}
   this.free=next.filter((a,i)=>!next.some((b,j)=>j!==i&&a.x>=b.x-EPS&&a.y>=b.y-EPS&&a.x+a.w<=b.x+b.w+EPS&&a.y+a.h<=b.y+b.h+EPS&&(j<i||a.w*a.h<b.w*b.h-EPS)))};
 
+/* whole mm, rounded up; the places a search found, as arrange() has them */
+const mm=v=>Math.ceil(v*1000-1e-6),onDeck=(st,q)=>q.map((p,k)=>({s:st[k],x:p.x/1000,y:p.y/1000,l:p.l/1000-GAP,w:p.w/1000-GAP,rot:p.rot}));
+/* 1D82 (asked: the best plan) · the floor searched. The quick ways put one package after the other and never look back; here the lowest place along the deck is filled next, and of
+   all that can stand there the few ways that lose the least floor are followed side by side (a beam search along the skyline of the load).
+   rects: [[length, width]] in whole mm, the gap in them. Returns the ways found, each [{x, y, l, w, rot}] in the order of rects, the shortest load first; [] when none is */
+function searchFloor(LL,WW,rects,beam){
+  const n=rects.length;let A=0;for(const q of rects)A+=q[0]*q[1];const allow=LL*WW-A;if(!n||allow<0)return [];
+  const T=[],at=new Map();rects.forEach((q,i)=>{const a=Math.max(q[0],q[1]),b=Math.min(q[0],q[1]),k=a*1e5+b;let t=at.get(k);if(t===undefined){t=T.length;at.set(k,t);T.push({a,b,n:0,ids:[]})}T[t].n++;T[t].ids.push(i)});
+  const K=T.length,MU=.05,fine=.002*A/n;if(T.some(t=>t.b>WW||t.b>LL||t.a>LL&&t.a>WW))return [];
+  let S=[{Y:[0],X:[0],left:T.map(t=>t.n),lost:0,put:0,back:null,p:null}],work=0;
+  for(let lev=0;lev<n;lev++){const C=[];
+    for(const s of S){let Y=s.Y,X=s.X,lost=s.lost;const left=s.left;let md=Infinity;for(let t=0;t<K;t++)if(left[t]&&T[t].b<md)md=T[t].b;
+      for(let g=0;g<40;g++){const k=Y.length;let i=0;for(let j=1;j<k;j++)if(X[j]<X[i])i=j;
+        const x=X[i],y=Y[i],w=(i+1<k?Y[i+1]:WW)-y,hl=i>0?X[i-1]-x:LL-x,hr=i+1<k?X[i+1]-x:LL-x,right=hr>hl,hi=right?hr:hl,lo=right?hl:hr;let any=false;
+        if(w>=md)for(let t=0;t<K;t++){if(!left[t])continue;const q=T[t];for(let r=0;r<2;r++){if(r&&q.a===q.b)break;const p=r?q.a:q.b,l=r?q.b:q.a;if(p>w||x+l>LL)continue;any=true;
+          // what nothing that is left can use any more: a strip beside it, the end of the deck behind it
+          const rest=w-p,end=LL-x-l;let v=lost;if(rest>0&&rest<md)v+=rest*Math.min(l,lo);if(end>0&&end<md)v+=end*p;if(v>allow)continue;
+          C.push({v:v-MU*(s.put+p*l)-(rest===0?fine:0)-(l===hi||rest===0&&l===lo?fine:0),s,Y,X,lost,i,x,y:right?y+rest:y,p,l,t,right,rest})}}
+        // or the place is left empty, up to its lower neighbour
+        if(k===1)break;lost+=w*lo;if(lost>allow||any&&g>=1)break;
+        const nx=x+lo,Y2=[],X2=[];for(let j=0;j<k;j++){const u=j===i?nx:X[j];if(Y2.length&&X2[X2.length-1]===u)continue;Y2.push(Y[j]);X2.push(u)}Y=Y2;X=X2}}
+    work+=C.length;if(!C.length){WORK.n+=work;return []}C.sort((a,b)=>a.v-b.v);const N=[],seen=new Set();
+    for(const c of C){if(N.length>=beam)break;const {Y,X,i,x,p,l}=c,Y2=[],X2=[],add=(y,v)=>{if(X2.length&&X2[X2.length-1]===v)return;Y2.push(y);X2.push(v)};
+      for(let j=0;j<Y.length;j++){if(j!==i)add(Y[j],X[j]);else if(c.right){if(c.rest>0)add(Y[j],x);add(c.y,x+l)}else{add(Y[j],x+l);if(c.rest>0)add(Y[j]+p,x)}}
+      const left=c.s.left.slice();left[c.t]--;const h=Y2.join()+'|'+X2.join()+'|'+left.join();if(seen.has(h))continue;seen.add(h);
+      N.push({Y:Y2,X:X2,left,lost:c.lost,put:c.s.put+p*l,back:c.s,p:{t:c.t,x:c.x,y:c.y,l,w:p}})}
+    S=N}
+  WORK.n+=work;
+  return S.map(s=>{const pl=new Array(n),used=T.map(()=>0);for(let q=s;q.back;q=q.back){const d=q.p,i=T[d.t].ids[used[d.t]++];pl[i]={x:d.x,y:d.y,l:d.l,w:d.w,rot:d.l!==rects[i][0]}}return {pl,m:Math.max(...s.X)}}).sort((a,b)=>a.m-b.m).map(o=>o.pl)}
+
 /** the width a load may take: the deck — or, on a special trailer with a permit, as wide as the widest piece on it */
 function floorW(V,stacks){if(!(V.special&&V.permitW>V.deckW))return V.deckW;let w=V.deckW;for(const s of stacks){const n=Math.min(s.L,s.W);if(n>w&&n<=V.permitW+EPS)w=n}return w}
 /** do these stacks go on one lorry — and where, so every axle is within its limit? */
-const HOWS=['front','fit'];
+const HOWS=['front','fit'],BEAMS=[8,30];
 const ORDERS=[(a,b)=>b.area-a.area||b.kg-a.kg,(a,b)=>b.L-a.L||b.area-a.area,(a,b)=>b.kg-a.kg||b.area-a.area,(a,b)=>b.kg/b.area-a.kg/a.area||b.area-a.area];
 /* 1C85: the work done, counted (not timed) — so the same list on the same lorry types always gives the same plan, on a
    fast PC or a slow phone; the time is only a guard */
 const WORK={n:0};
-function arrange(V,stacks){
+/** beams: how wide the floor is searched when the quick ways find no place (none: not at all); given: where they stand already, tried first */
+function arrange(V,stacks,beams,given){
   const W=stacks.reduce((s,x)=>s+x.kg,0);
   if(stacks.some(s=>s.h>V.maxH+EPS))return {ok:false,why:'height'};
   if(W>V.payMax+EPS)return {ok:false,why:'weight',W};
@@ -396,11 +432,16 @@ function arrange(V,stacks){
     const rank=(level?4:0)+(inside?2:0)+(safe?1:0),better=!best?true:rank!==best.rank?rank>best.rank:!level?sd.off<best.side-1e-9:safe?(want-c<best.shift-1e-6||(Math.abs(want-c-best.shift)<1e-6&&maxX<best.maxX)):margin>best.margin+1e-9;
     if(better)best={pl,mirror,shift:want-c,cog:want,margin,inside,maxX,safe,side:sd.off,ys:sd.ys,fl:sd.fl,level,rank};return sd};
   const seen=[];
-  for(const how of HOWS)for(const cmp of ORDERS){
+  if(given){room=true;const maxX=given.reduce((m,p)=>Math.max(m,p.x+p.l),0),sd=look(given,maxX,false);look(given,maxX,true,sd);seen.push([given,maxX,sd])}
+  if(!(given&&best.inside&&best.level))for(const how of HOWS)for(const cmp of ORDERS){
     const F=new Floor(V.deckL+GAP,W0+GAP),pl=[];let fail=false;
     for(const s of stacks.slice().sort(cmp)){const r=F.find(s.L+GAP,s.W+GAP,how);if(!r){fail=true;break}F.place(r);pl.push({s,x:r.x,y:r.y,l:r.w-GAP,w:r.h-GAP,rot:r.rot})}
     if(fail)continue;room=true;
     const maxX=pl.reduce((m,p)=>Math.max(m,p.x+p.l),0),sd=look(pl,maxX,false);look(pl,maxX,true,sd);seen.push([pl,maxX,sd])}
+  // 1D82: no place for one of them in the quick ways, or the weight is wrong in all of them: the floor is searched
+  if(beams&&!(best&&best.inside&&best.level)){const o=stacks.slice().sort((a,b)=>b.area-a.area||b.L-a.L||b.kg-a.kg||(boxKey(a.boxes[0])<boxKey(b.boxes[0])?-1:1)),g=GAP*1000,it=o.map(s=>[mm(s.L)+g,mm(s.W)+g]);
+    for(const beam of beams){if(best&&best.inside&&best.level)break;
+      for(const q of searchFloor(Math.floor((V.deckL+GAP)*1000+1e-6),Math.floor((W0+GAP)*1000+1e-6),it,beam)){const pl=onDeck(o,q),maxX=pl.reduce((m,p)=>Math.max(m,p.x+p.l),0),sd=look(pl,maxX,false);room=true;look(pl,maxX,true,sd);seen.push([pl,maxX,sd]);if(best.inside&&best.level)break}}}
   // 1D09: no order of packing keeps the axles (or the two halves of a container) within their limits: the rows of the load change
   // places along the deck until they do
   if(best&&!(best.inside&&best.level))for(const [pl,maxX,sd] of seen){if(best.inside&&best.level)break;const q=reorder(pl,maxX,V.deckL,win,mg,W);if(q)look(q,maxX,false,{off:sd.off,ys:sd.ys,fl:sd.fl})}
@@ -412,9 +453,10 @@ function arrange(V,stacks){
 /* 1D09 · the weight across the deck: at most a tenth of the deck's width off its middle line (one side of the springs and tyres carries
    more, and a loaded lorry leans in a bend) */
 const SIDE=.1;
-/** the rows of a load: packages that overlap along the deck move together */
+/** the rows of a load: packages that overlap along the deck move together — and those with less than the working gap between them (1D82: one turned over stood 2 cm from the next) */
+let apart=GAP-1e-4;
 function rowsOf(pl){const o=pl.map((p,k)=>({p,k})).sort((a,b)=>a.p.x-b.p.x),out=[];
-  for(const q of o){const r=out[out.length-1];if(r&&q.p.x<r.x1-EPS){r.items.push(q);r.x1=Math.max(r.x1,q.p.x+q.p.l)}else out.push({x0:q.p.x,x1:q.p.x+q.p.l,items:[q]})}return out}
+  for(const q of o){const r=out[out.length-1];if(r&&q.p.x<r.x1+apart){r.items.push(q);r.x1=Math.max(r.x1,q.p.x+q.p.l)}else out.push({x0:q.p.x,x1:q.p.x+q.p.l,items:[q]})}return out}
 /** each row moved across the deck, or turned over from left to right, so that the weight is over the middle: {off, ys} */
 function sideways(pl,W0,W){
   const ys=pl.map(p=>p.y),fl=pl.map(()=>false),rows=rowsOf(pl).map(r=>{const lo=Math.min(...r.items.map(q=>q.p.y)),hi=Math.max(...r.items.map(q=>q.p.y+q.p.w)),kg=r.items.reduce((s,q)=>s+q.p.s.kg,0);
@@ -466,6 +508,47 @@ function fill(V,pool,mode,rnd){WORK.n+=pool.length;
     chosen.splice(chosen.indexOf(pick.s),1);res=pick.t}
   return chosen.length?{chosen,res}:null}
 
+/* 1D82 · one lorry filled from all that is left: the same search along the skyline, but not everything has to go on. What counts is the floor that is used (and, when the list is
+   heavy, the weight); a lorry that is heavy early has floor left over at the end, so the weight goes along with the floor.
+   o: {beam, heavy: what a full payload is worth in decks of floor, rnd, order: 1 the heavy ones of a size first, -1 the light ones}. Returns [[{k (the stack), x, y, l, w, rot}] …], the best first */
+function pickFloor(V,stacks,o){
+  const g=GAP*1000,LL=Math.floor((V.deckL+GAP)*1000+1e-6),WW=Math.floor((V.deckW+GAP)*1000+1e-6),pay=V.payMax+EPS,DECK=LL*WW,beam=o.beam||6,rnd=o.rnd,heavy=(o.heavy||0)*DECK/V.payMax;
+  const T=[],at=new Map();stacks.forEach((s,k)=>{const a=mm(s.L)+g,b=mm(s.W)+g,key=Math.max(a,b)*1e5+Math.min(a,b);let t=at.get(key);if(t===undefined){t=T.length;at.set(key,t);T.push({a:Math.max(a,b),b:Math.min(a,b),n:0,ids:[],long:a>=b})}T[t].n++;T[t].ids.push(k)});
+  const K=T.length,MU=.12,keep=3*beam,snug=.003*DECK;for(const t of T){if(o.order)t.ids.sort((x,y)=>o.order*(stacks[y].kg-stacks[x].kg));t.w=rnd?.8+.4*rnd():1;t.v=t.a*t.b*t.w}
+  const TA=T.map(t=>t.a),TB=T.map(t=>t.b);
+  let S=[{Y:[0],X:[0],left:T.map(t=>t.n),lost:0,put:0,val:0,kg:0,back:null,p:null}],work=0;const done=[];
+  for(let lev=0;lev<80&&S.length;lev++){const C=[];let worst=Infinity;
+    for(const s of S){let Y=s.Y,X=s.X,lost=s.lost,some=false;const left=s.left;let md=Infinity;for(let t=0;t<K;t++)if(left[t]>0&&TB[t]<md)md=TB[t];
+      for(let h=0;h<60;h++){const k=Y.length;let i=0;for(let j=1;j<k;j++)if(X[j]<X[i])i=j;
+        const x=X[i],y=Y[i],w=(i+1<k?Y[i+1]:WW)-y,hl=i>0?X[i-1]-x:LL-x,hr=i+1<k?X[i+1]-x:LL-x,right=hr>hl,hi=right?hr:hl,lo=right?hl:hr,room=LL-x;let any=false;
+        if(w>=md)for(let t=0;t<K;t++){const b=TB[t];if(!left[t]||b>w||b>room)continue;const q=T[t],kk=q.ids[q.n-left[t]],skg=stacks[kk].kg,kg=s.kg+skg;if(kg>pay)continue;const a=TA[t];
+          for(let r=0;r<2;r++){if(r&&a===b)break;const p=r?a:b,l=r?b:a;if(p>w||l>room)continue;any=true;work++;
+            const rest=w-p,end=room-l;let v=lost;if(rest>0&&rest<md)v+=rest*Math.min(l,lo);if(end>0&&end<md)v+=end*p;
+            const put=s.put+p*l,val=s.val+q.v+heavy*skg*q.w,over=kg/V.payMax-(put+lost)/DECK;
+            v-=MU*val;if(over>.12)v+=.5*DECK*(over-.12);if(rest===0)v-=snug;if(l===hi||rest===0&&l===lo)v-=snug;
+            if(v>=worst)continue;
+            const c={v,s,Y,X,lost,i,x,y:right?y+rest:y,p,l,t,right,rest,kk,kg,put,val};let z=C.length;C.push(c);while(z>0&&C[z-1].v>v){C[z]=C[z-1];z--}C[z]=c;if(C.length>keep)C.pop();if(C.length===keep)worst=C[keep-1].v}}
+        if(any)some=true;if(k===1)break;lost+=w*lo;if(any&&h>=1||some&&lost-s.lost>.04*DECK)break;
+        const nx=x+lo,Y2=[],X2=[];for(let j=0;j<k;j++){const u=j===i?nx:X[j];if(Y2.length&&X2[X2.length-1]===u)continue;Y2.push(Y[j]);X2.push(u)}Y=Y2;X=X2}
+      if(!some&&s.p)done.push(s)}
+    const N=[],seen=new Set();
+    for(const c of C){if(N.length>=beam)break;const {Y,X,i,x,p,l}=c,Y2=[],X2=[],add=(y,v)=>{if(X2.length&&X2[X2.length-1]===v)return;Y2.push(y);X2.push(v)};
+      for(let j=0;j<Y.length;j++){if(j!==i)add(Y[j],X[j]);else if(c.right){if(c.rest>0)add(Y[j],x);add(c.y,x+l)}else{add(Y[j],x+l);if(c.rest>0)add(Y[j]+p,x)}}
+      let h1=7,h2=11;for(let j=0;j<X2.length;j++){h1=Math.imul(h1,31)+X2[j]|0;h2=Math.imul(h2,131)+Y2[j]|0}for(let t=0;t<K;t++){const u=c.s.left[t]-(t===c.t?1:0);h1=Math.imul(h1,31)+u|0;h2=Math.imul(h2,131)+u|0}
+      const h=(h1>>>0)*2097152+(h2>>>11);if(seen.has(h))continue;seen.add(h);const left=c.s.left.slice();left[c.t]--;
+      N.push({Y:Y2,X:X2,left,lost:c.lost,put:c.put,val:c.val,kg:c.kg,back:c.s,p:{k:c.kk,x:c.x,y:c.y,l,w:p,rot:(l>p)!==T[c.t].long&&l!==p}})}
+    S=N}
+  WORK.n+=work;for(const s of S)if(s.p)done.push(s);
+  return done.sort((a,b)=>b.val-a.val).slice(0,8).map(s=>{const out=[];for(let q=s;q.back;q=q.back)out.push(q.p);return out.reverse()})}
+/** one lorry filled well: {chosen, res} as fill() gives it, or null */
+function fillWell(V,pool,o){
+  const list=pickFloor(V,pool,o);if(!list.length)return null;let first=null;
+  for(const pl of list){const st=pl.map(p=>pool[p.k]),res=arrange(V,st,null,onDeck(st,pl));if(res.ok)return {chosen:st,res};if(!first)first=st}
+  // the weight stands wrong in all of them: packages come off until it does not
+  const chosen=first.slice();for(let g=0;g<6&&chosen.length>1;g++){let pick=null;for(const s of chosen){const t=arrange(V,chosen.filter(x=>x!==s));if(t.ok&&(!pick||s.area<pick.s.area))pick={s,t}}
+    if(pick){chosen.splice(chosen.indexOf(pick.s),1);return {chosen,res:pick.t}}chosen.splice(chosen.indexOf(chosen.reduce((m,x)=>x.kg>m.kg?x:m,chosen[0])),1);const t=arrange(V,chosen);if(t.ok)return {chosen,res:t}}
+  return null}
+
 /* ── the whole list ── */
 /* 1D66 · a flat rack or an open top carries only what goes through no container door (b.oog: it stands in the open, lashed on its own); the open top through its
    doors, or from above through the roof */
@@ -508,42 +591,52 @@ function build(pool,TT,avail,mode,rr,flat,rated,over){
     avail.set(best.V.id,avail.get(best.V.id)-1);
     lorries.push({V:best.V,boxes:best.bx,res:best.f.res});const used=new Set(best.bx);rest=rest.filter(b=>!used.has(b))}
   return {lorries,rest}}
-/** 1C85 · a plan made cheaper: 2 to 4 of its lorries (the emptiest more often) are emptied and their packages loaded again
-    in several ways — kept when it costs less (fewer lorries, or cheaper types). Same seed, same plan. */
-/* 1C87 · deep (opt.deep — the longer search the load plan runs in the background): bigger groups of lorries (up to six)
-   are loaded again, and a plan that costs the same is taken now and then too (a sideways step out of a dead end); the
-   best plan seen is kept. Same list, same lorry types, same plan. */
-function repack(lorries,types,rated,over,t0,budget,wEnd,rnd,maxIt,deep){
-  const sc=ls=>ls.reduce((s,l)=>s+costOf(l.V,rated)+over,0);
-  const util=l=>Math.max(l.res.W/l.V.payMax,l.res.placed.reduce((s,p)=>s+p.l*p.w,0)/(l.V.deckL*l.V.deckW));
-  const cap=new Map(types.map(V=>[V.id,V.count==null?Infinity:V.count]));
-  const WAYS=[['balance',null,0],['area',null,0],['kg',null,0],['balance',null,1],['area',null,1]];
-  let cur=lorries.slice(),miss=0,best=cur.slice(),bestS=sc(cur);
-  const KMAX=deep?6:4,PAT=deep?Math.max(2000,cur.length*80):Math.max(120,cur.length*8);
-  for(let it=0;it<maxIt&&cur.length>1&&WORK.n<wEnd&&Date.now()-t0<budget;it++){
-    const by=cur.slice().sort((a,b)=>util(a)-util(b)),k=Math.min(cur.length,2+it%(KMAX-1));
-    const pick=new Set([by[Math.floor(rnd()*rnd()*by.length)]]);let guard=0;
-    while(pick.size<k&&guard++<60)pick.add(by[Math.floor(Math.pow(rnd(),1.5)*by.length)]);
-    const sub=[...pick],pool=sub.flatMap(l=>l.boxes),before=sc(sub);
-    const avail0=new Map(cap);for(const l of cur)if(!pick.has(l)&&avail0.has(l.V.id))avail0.set(l.V.id,avail0.get(l.V.id)-1);
-    let bb=null;
-    const extra=deep?[[['balance','area','kg'][it%3],rnd,it%2],[['balance','area','kg'][(it+1)%3],rnd,(it+1)%2]]:[[['balance','area','kg'][it%3],rnd,it%2]];
-    for(const [mode,rr,flat] of WAYS.concat(extra)){
-      const avail=new Map(avail0),r=build(pool,types,avail,mode,rr,flat,rated,over);if(r.rest.length)continue;
-      if(r.lorries.length>1)improve(r.lorries,types,avail,rated,t0,budget,WORK.n+30000);
-      const s=sc(r.lorries);if((!bb||s<bb.s))bb={s,ls:r.lorries}}
-    if(bb&&bb.s<before-1e-6){cur=cur.filter(l=>!pick.has(l)).concat(bb.ls);miss=0}
-    else if(deep&&bb&&bb.s<=before+1e-6&&rnd()<.35){cur=cur.filter(l=>!pick.has(l)).concat(bb.ls);miss++}   // sideways: another plan as good, to get out of a dead end
-    else miss++;
-    const s=sc(cur);if(s<bestS-1e-6){bestS=s;best=cur.slice();miss=0}
-    if(miss>PAT)break}
+/* 1D82 (asked: the best plan) · how full a lorry is, and the room on it that more of this list could use: the floor left, as far as the weight that is left goes with it (mix: how
+   heavy the list is for its floor). The room is worth more when it is together on one lorry than a little on each */
+function measure(l,mix){const f=l.res.placed.reduce((s,p)=>s+(p.l+GAP)*(p.w+GAP),0)/((l.V.deckL+GAP)*(floorW(l.V,l.res.placed.map(p=>p.s))+GAP)),w=l.res.W/l.V.payMax;l.spare=Math.max(0,Math.min(1-f,(1-w)/mix));return l}
+const together=ls=>ls.reduce((s,l)=>s+(l.spare+l.spare*l.spare)*l.V.deckL,0);
+const mixOf=(boxes,V)=>{let kg=0,a=0;for(const b of boxes){kg+=b.kg;a+=(b.L+GAP)*(b.W+GAP)}return Math.min(5,Math.max(.25,(kg/V.payMax)/(.7*a/((V.deckL+GAP)*(V.deckW+GAP))||1)))};
+/** lorry after lorry from a pool of packages, each filled well, the one that carries most for its price first. o: as for pickFloor, way: how they are stacked. null when a package is
+    left over or it costs more than `limit` */
+function buildWell(pool,TT,avail,o,rated,over,limit,mix){
+  let rest=pool.slice(),sum=0;const out=[];
+  while(rest.length){let best=null,kg=0,ar=0;for(const b of rest){kg+=b.kg;ar+=b.L*b.W}
+    for(const V of TT){if(!(avail.get(V.id)>0))continue;const c=costOf(V,rated)+over;if(sum+c>limit+1e-6)continue;
+      if(best&&Math.min(1,V.payMax/(kg||1))/c<=best.val&&3*V.deckL*V.deckW/(ar||1)/c<=best.val)continue;   // it cannot carry more for its price
+      const mine=rest.filter(b=>fits(b,V));if(!mine.length)continue;
+      const st=stacksFor(mine,V,o.way),f=V.special?fill(V,st,o.heavy?'balance':'area',o.rnd):fillWell(V,st,o);if(!f)continue;
+      const bx=f.chosen.flatMap(s=>s.boxes),all=bx.length===rest.length;let k=0,a=0;for(const b of bx){k+=b.kg;a+=b.L*b.W}
+      const val=all?1e6-c:Math.max(kg?k/kg:0,a/ar)/c;if(!best||val>best.val)best={V,f,bx,val,c}}
+    if(!best)return null;avail.set(best.V.id,avail.get(best.V.id)-1);sum+=best.c;
+    out.push(measure({V:best.V,boxes:best.bx,res:best.f.res},mix));const on=new Set(best.bx);rest=rest.filter(b=>!on.has(b))}
+  return out}
+/** 1D82 · a plan made better: 2 to 4 of its lorries (the ones with room more often) are emptied and filled again in four ways — kept when it costs less, or the same with the room
+    left more together. It ends when the work is done, or when nothing better came for long */
+function rebuild(lorries,types,rated,over,rnd,wEnd,stop,mix){
+  const cost=ls=>ls.reduce((s,l)=>s+costOf(l.V,rated)+over,0),cap=new Map(types.map(V=>[V.id,V.count==null?Infinity:V.count])),one=a=>a[Math.floor(rnd()*a.length)];
+  let cur=lorries.slice(),best=cur,bestS=cost(cur),miss=0;for(const l of cur)measure(l,mix);
+  while(cur.length>1&&WORK.n<wEnd&&!stop()&&miss++<400+250*cur.length){
+    const by=cur.slice().sort((a,b)=>b.spare-a.spare),k=Math.min(cur.length,2+Math.floor(rnd()*3)),pick=new Set([by[Math.floor(rnd()*rnd()*by.length)]]);let g=0;
+    while(pick.size<k&&g++<50)pick.add(by[Math.floor(Math.pow(rnd(),1.3)*by.length)]);
+    const sub=[...pick],pool=sub.flatMap(l=>l.boxes),s0=cost(sub),c0=together(sub),left=new Map(cap);for(const l of cur)if(!pick.has(l)&&left.has(l.V.id))left.set(l.V.id,left.get(l.V.id)-1);let bb=null;
+    for(let j=0;j<5;j++){let X;
+      if(j<4)X=buildWell(pool,types,new Map(left),{beam:one([4,8,16]),heavy:one([0,.3,.6,1]),rnd:j?rnd:null,order:one([-1,0,1]),way:Math.floor(rnd()*8)},rated,over,bb?bb.s:s0,mix);
+      // and the quick way of filling, the emptiest lorry given to the others, each on the cheapest type that carries its load
+      else{const avail=new Map(left),r=build(pool,types,avail,one(['balance','area','kg']),rnd()<.3?null:rnd,rnd()<.5?1:0,rated,over);if(r.rest.length)continue;if(r.lorries.length>1)improve(r.lorries,types,avail,rated,Date.now(),1e4,WORK.n+30000);X=r.lorries.map(l=>measure(l,mix))}
+      if(!X)continue;
+      const s=cost(X),c=together(X);if(!bb||s<bb.s-1e-6||Math.abs(s-bb.s)<1e-6&&c>bb.c)bb={X,s,c}}
+    if(bb&&(bb.s<s0-1e-6||bb.s<s0+1e-6&&bb.c>c0+1e-9)){cur=cur.filter(l=>!pick.has(l)).concat(bb.X);const s=cost(cur);if(s<bestS-1e-6||bb.c>c0+.02*together(cur)){miss=0}if(s<bestS+1e-6){bestS=s;best=cur}}}
   return best}
+/** every lorry on the cheapest type that carries all of its load, the floor searched */
+function cheapen(lorries,types,rated){const n=new Map();for(const l of lorries)n.set(l.V.id,(n.get(l.V.id)||0)+1);
+  for(const l of lorries)for(const V of types.slice().sort((a,b)=>costOf(a,rated)-costOf(b,rated))){if(!(costOf(V,rated)<costOf(l.V,rated)))break;if(V.count!=null&&(n.get(V.id)||0)>=V.count||tooHeavy(l.boxes,V)||!l.boxes.every(b=>fits(b,V)))continue;
+    const r=load(V,l.boxes);if(r.ok){n.set(l.V.id,n.get(l.V.id)-1);n.set(V.id,(n.get(V.id)||0)+1);l.V=V;l.res=r;break}}}
 /** a plan kept as groups, as the search uses it: [{V, boxes, res}] — or null when one of them does not hold any more */
 function revive(groups,items,all){
   const byId=new Map(all.map(V=>[V.id,V])),byKey=new Map(items.map(b=>[boxKey(b),b])),out=[],used=new Set();
   for(const g of Array.isArray(groups)?groups:[]){const V=byId.get(g&&g.type);if(!V||V.problem||!(V.payMax>0))return null;const bx=(g.keys||[]).map(k=>byKey.get(k));
     if(!bx.length)continue;if(bx.some(b=>!b||used.has(b)||!fits(b,V)))return null;bx.forEach(b=>used.add(b));
-    const kept=asGiven(V,bx,g.on),r=kept&&kept.ok?kept:load(V,bx);if(!r.ok)return null;out.push({V,boxes:bx,res:r})}
+    const kept=asGiven(V,bx,g.on,g.pos),r=kept&&kept.ok?kept:load(V,bx);if(!r.ok)return null;out.push({V,boxes:bx,res:r})}
   return out}
 /** the packages that go through no door of the containers chosen (b.oog is set on each) */
 function markOog(boxes,types){const closed=types.filter(V=>!V.open),out=[];for(const b of boxes){b.oog=b.L>0&&b.W>0&&b.H>0&&closed.length>0&&!closed.some(V=>fits(b,V));if(b.oog)out.push(b)}return out}
@@ -588,14 +681,12 @@ function optimize(boxes,fleet,opt){
   // for what needs it (the passes are compared on cost, so the cheaper of both is kept)
   const plainT=types.filter(V=>!V.special),needSp=types.filter(V=>V.special&&ok.some(b=>fits(b,V)&&!plainT.some(Q=>fits(b,Q)))),typesB=plainT.concat(needSp);
   const alt=typesB.length<types.length&&plainT.length>0;
-  // 1C85: a little over half of the work for the passes; the rest to make the best plan cheaper still (repack below). The
+  // 1C85: a part of the work for the passes; the rest to make the best plan better still (rebuild below). The
   // work is counted, not timed (about 1,000 units a millisecond on a PC), so a list gives the same plan every time; the
   // clock only stops a very slow device at four times the time
   const w0=WORK.n,workAll=num(opt.work)||budget*1000,guard=budget*4;
-  // 1D09: the longer search begins as the quick one does (the same passes, the same first repack) and goes on from its plan — never dearer
-  const workMax=opt.deep?Math.min(2.5e6,workAll):workAll;
   for(const [pi,[mode,rr,flat]] of plan.entries()){
-    if(runs.length&&(WORK.n-w0>workMax*.55||Date.now()-t0>guard||(pi>=6&&runs.some(r=>r.lorries.length<=floor0&&!r.left))))break;   // the six fixed passes always run
+    if(runs.length&&(WORK.n-w0>Math.min(3e5,workAll*.3)||Date.now()-t0>guard||(pi>=6&&runs.some(r=>r.lorries.length<=floor0&&!r.left))))break;   // the six fixed passes always run
     const TT=alt&&pi%2===1?typesB:types;
     const avail=new Map(TT.map(V=>[V.id,V.count==null?Infinity:V.count]));
     const {lorries,rest}=build(ok,TT,avail,mode,rr,flat,rated,over);
@@ -607,20 +698,17 @@ function optimize(boxes,fleet,opt){
   for(const r of runs)r.score=r.cost+over*r.lorries.length;
   runs.sort((a,b)=>a.left-b.left||a.score-b.score||a.lorries.length-b.lorries.length);
   const R=runs[0]||{lorries:[],cost:0};
-  // 1C85: the best plan made cheaper: a few lorries at a time are emptied and their packages loaded again — onto fewer
-  // lorries, or onto cheaper ones (three part-loaded small lorries become one trailer, a trailer with a short load two
-  // small lorries …) — a change is kept only when the plan costs less; every lorry is checked as always
   // 1D66: a plan there is already (opt.from: a saved plan that is looked at again): the search goes on from it when it is the better one, so the answer is never worse
   if(opt.from&&!R.left){const V0=revive(opt.from,items,all),sc0=ls=>ls.reduce((q,l)=>q+costOf(l.V,rated)+over,0);
     if(V0&&V0.reduce((q,l)=>q+l.boxes.length,0)===ok.length&&sc0(V0)<=sc0(R.lorries)+1e-6)R.lorries=V0}
+  // 1D82: beside it plans from the floor search, twelve of them; the best of all is rebuilt a few lorries at a time
   if(R.lorries&&R.lorries.length>1&&!R.left&&opt.repack!==false){
-    R.lorries=repack(R.lorries,R.TT||types,rated,over,t0,guard,w0+workMax,rnd,num(opt.repackMax)||900,false);
-    if(opt.deep){const sc=ls=>ls.reduce((q,l)=>q+costOf(l.V,rated)+over,0);
-      // from the quick plan; then from the best plan of many more passes, when there is work left; the cheaper of the two
-      const w1=WORK.n,wAll=w0+workAll;R.lorries=repack(R.lorries,R.TT||types,rated,over,t0,guard,w1+(wAll-w1)*.55,rnd,num(opt.repackMax)||100000,true);
-      if(R.lorries.length>1){let alt2=null;for(let k=0;k<400&&WORK.n<w1+(wAll-w1)*.75&&Date.now()-t0<guard;k++){const TT=alt&&k%2?typesB:types,avail=new Map(TT.map(V=>[V.id,V.count==null?Infinity:V.count])),
-          r=build(ok,TT,avail,['balance','area','kg'][k%3],rnd,k%2,rated,over);if(r.rest.length)continue;improve(r.lorries,TT,avail,rated,Date.now(),budget);const q=sc(r.lorries);if(!alt2||q<alt2.q-1e-6)alt2={q,ls:r.lorries,TT}}
-        if(alt2){const ls=repack(alt2.ls,alt2.TT,rated,over,t0,guard,wAll,rnd,100000,true);if(sc(ls)<sc(R.lorries)-1e-6)R.lorries=ls}}}}
+    const sc=ls=>ls.reduce((q,l)=>q+costOf(l.V,rated)+over,0),plain=types.filter(V=>!V.special),mix=mixOf(ok,(plain.length?plain:types).reduce((m,V)=>V.deckL*V.deckW>m.deckL*m.deckW?V:m)),wEnd=w0+workAll;
+    let cur=R.lorries.map(l=>measure(l,mix)),s=sc(cur),c=together(cur);
+    for(let k=0;k<12&&WORK.n<w0+Math.min(1.2e6,workAll*.5)&&Date.now()-t0<guard;k++){const X=buildWell(ok,types,new Map(types.map(V=>[V.id,V.count==null?Infinity:V.count])),{beam:8,heavy:[0,.3,.6,1][k%4],rnd:k>7||opt.seed&&opt.seed!==12345?rnd:null,order:[0,1,-1][k%3],way:k%8},rated,over,s,mix);
+      if(X){const q=sc(X),d=together(X);if(q<s-1e-6||q<s+1e-6&&d>c){cur=X;s=q;c=d}}}
+    R.lorries=rebuild(cur,types,rated,over,rnd,wEnd,()=>Date.now()-t0>guard,mix)}
+  if(R.lorries&&!R.left)cheapen(R.lorries,types,rated);
   for(const l of R.lorries)settle(l);   // stacked only where the deck is full
   spread(R.lorries);
   const lorries=R.lorries.map((l,k)=>describe(l,k+1));
@@ -636,14 +724,32 @@ function optimize(boxes,fleet,opt){
     its own: every group on its type, the packages placed on the deck and stacked by their rules, the axles and the gross
     weight worked out. groups: [{type: type id, keys: [box key]}] (key = i:k:label of a box). {ok:false, why, lorry}
     names the first lorry that does not hold; {ok:true, …} has the same form as optimize(). Nothing else is moved. */
-/** a lorry of a plan as a group for fixed(): its type, its packages, and which one each stands on (-1: the deck) */
-function groupOf(l){const keys=[],on=[];for(const st of l.stacks){const at0=keys.length;st.boxes.forEach((b,k)=>{keys.push(boxKey(b));on.push(st.at[k].on<0?-1:at0+st.at[k].on)})}return {type:l.type,keys,on}}
+/** a lorry of a plan as a group for fixed(): its type, its packages, which one each stands on (-1: the deck) and where the stacks stand. gone (1D82): the packages that are taken
+    out — what stood on one of them stands on what is under it, or on the deck in its place */
+function groupOf(l,gone){if(typeof gone!=='function')gone=null;const keys=[],on=[],pos=[],mmOf=v=>Math.round(v*1000);
+  for(const st of l.stacks){const now=new Map();st.boxes.forEach((b,k)=>{if(gone&&gone(b))return;let u=st.at[k].on;while(u>=0&&!now.has(u))u=st.at[u].on;now.set(k,keys.length);keys.push(boxKey(b));on.push(u<0?-1:now.get(u));
+      if(u<0)pos.push(k===0?[mmOf(st.x),mmOf(st.y),(st.rot?1:0)+(st.mx?2:0)+(st.my?4:0)]:[mmOf(st.x+st.at[k].x),mmOf(st.y+st.at[k].y),Math.abs(st.at[k].l-b.L)>1e-6?1:0])})}
+  return {type:l.type,keys,on,pos}}
+/** the same of a lorry as the planner holds it */
+function groupFrom(l){const keys=[],on=[],pos=[];for(const p of l.res.placed){const at0=keys.length;p.s.boxes.forEach((b,k)=>{keys.push(boxKey(b));const u=p.s.at[k].on;on.push(u<0?-1:at0+u)});pos.push([Math.round(p.x*1000),Math.round(p.y*1000),(p.rot?1:0)+(p.mx?2:0)+(p.my?4:0)])}
+  return {type:l.V.id,keys,on,pos}}
+/** 1D82 · the stacks where such a group says they stand (mm from the corner, turned, mirrored): inside, none in the place of another, the axles and the middle of the weight right — or null */
+function asPlaced(V,stacks,pos){if(!Array.isArray(pos)||pos.length!==stacks.length)return null;const W0=floorW(V,stacks),E=.003,pl=[];
+  for(let k=0;k<pos.length;k++){const q=pos[k],s=stacks[k];if(!Array.isArray(q)||!q.every(v=>isFinite(v)))return null;const rot=!!(q[2]&1),p={s,x:q[0]/1000,y:q[1]/1000,l:rot?s.W:s.L,w:rot?s.L:s.W,rot,mx:!!(q[2]&2),my:!!(q[2]&4)};
+    if(p.x<-E||p.y<-E||p.x+p.l>V.deckL+E||p.y+p.w>W0+E||s.h>V.maxH+EPS)return null;if(pl.some(o=>p.x<o.x+o.l+GAP-E&&o.x<p.x+p.l+GAP-E&&p.y<o.y+o.w+GAP-E&&o.y<p.y+p.w+GAP-E))return null;pl.push(p)}
+  const W=pl.reduce((a,p)=>a+p.s.kg,0);if(W>V.payMax+EPS)return null;const win=W>0?cogWindow(V,W):[0,V.deckL];if(!win)return null;
+  const cog=W>0?pl.reduce((a,p)=>a+p.s.kg*(p.x+alongOf(p)),0)/W:0,side=W>0?Math.abs(pl.reduce((a,p)=>a+p.s.kg*(p.y+acrossOf(p)),0)/W-W0/2):0;
+  if(W>0&&(cog<win[0]-E||cog>win[1]+E||W>.25*V.payMax&&side>SIDE*V.deckW+E))return null;const loads=axleLoads(V,pl.map(p=>({x:p.x+alongOf(p),kg:p.s.kg})));
+  if(!loads.axles.every(a=>a.kg<=a.limit+1)||!loads.gross.every(g=>g.kg<=g.limit+1))return null;
+  return {ok:true,why:'',placed:pl,W,cog,win,loads,maxX:pl.reduce((m,p)=>Math.max(m,p.x+p.l),0),side,kept:true}}
 /** the stacks as such a group says, every rule checked again — or null when it does not say, or one no longer holds */
-function asGiven(V,bx,on){if(!Array.isArray(on)||on.length!==bx.length)return null;
+function asGiven(V,bx,on,pos){if(!Array.isArray(on)||on.length!==bx.length)return null;
   const maxH=stackH(V),st=[],where=[];
   for(let k=0;k<bx.length;k++){const o=on[k];if(o===-1){st.push(newStack(bx[k]));where.push([st.length-1,0]);continue}
     if(!(Number.isInteger(o)&&o>=0&&o<k)||bx[k].rule==='alone')return null;const [i,j]=where[o],r=onto(st[i],j,bx[k],maxH,capOf(V));if(!r)return null;st[i]=r.next;where.push([i,r.next.boxes.length-1])}
-  return arrange(V,st)}
+  const kept=asPlaced(V,st,pos);if(kept)return kept;const r=arrange(V,st,BEAMS);if(r.ok||pos)return r;
+  // a plan saved before 1D82 was placed with rows that could come closer than the gap: it is still the plan
+  apart=-EPS;try{const q=arrange(V,st);return q.ok?q:r}finally{apart=GAP-1e-4}}
 const boxKey=b=>`${b.i}:${b.k}:${b.label||b.id}`;
 function fixed(boxes,fleet,groups,opt){
   opt=opt||{};const t0=Date.now();
@@ -661,20 +767,20 @@ function fixed(boxes,fleet,groups,opt){
     const bx=[];for(const k of (g.keys||[])){const b=byKey.get(k);if(!b)return {ok:false,lorry:gi+1,why:`lorry ${gi+1}: a package of the plan is not on the list any more`};
       if(used.has(b))return {ok:false,lorry:gi+1,why:`${b.label||b.id} is on two lorries`};used.add(b);bx.push(b)}
     if(!bx.length)continue;
-    count.set(V.id,(count.get(V.id)||0)+1);if(V.count!=null&&count.get(V.id)>V.count)return {ok:false,lorry:gi+1,why:`only ${V.count} ${V.name} available`};
+    count.set(V.id,(count.get(V.id)||0)+1);if(V.count!=null&&!V.open&&on.includes(V)&&count.get(V.id)>V.count)return {ok:false,lorry:gi+1,why:`only ${V.count} ${V.name} available`};
     const bad=bx.find(b=>!fits(b,V));
     if(bad)return {ok:false,lorry:gi+1,why:`lorry ${gi+1}: ${bad.label||bad.id} (${bad.L.toFixed(2)} × ${bad.W.toFixed(2)} × ${bad.H.toFixed(2)} m, ${Math.round(bad.kg).toLocaleString('en-MY')} kg) does not go on a ${V.name}`};
-    const kept=asGiven(V,bx,g.on),r=kept&&kept.ok?kept:load(V,bx);
+    const kept=asGiven(V,bx,g.on,g.pos),r=kept&&kept.ok?kept:load(V,bx);
     if(!r.ok){const t=Math.round(bx.reduce((s,b)=>s+b.kg,0)/100)/10;
       return {ok:false,lorry:gi+1,why:r.why==='weight'?`lorry ${gi+1}: ${t} t — more than a ${V.name} carries (${Math.round(V.payMax/100)/10} t)`:r.why==='height'?`lorry ${gi+1}: a stack higher than a ${V.name} may load`
         :r.why==='room'?`lorry ${gi+1}: the packages do not all fit on the deck of a ${V.name}`:r.why==='side'?`lorry ${gi+1}: the weight would stand on one side of the ${V.name}`:`lorry ${gi+1}: an axle of the ${V.name} would be over its limit wherever the load stands`}}
     lorries.push({V,boxes:bx,res:r})}
   const ok=items.filter(b=>b.L>0&&b.W>0&&b.H>0);
   // 1C85: a package no lorry type takes at all (too wide, too high for every one) is on no lorry in any plan — not missing
-  const missing=ok.filter(b=>!used.has(b)&&(opt.must?opt.must.has(boxKey(b)):pool.some(V=>!V.problem&&V.payMax>0&&fits(b,V))));
+  // 1D82: opt.left: the packages that were left out when the plan was kept (not enough lorries of a type) are no fault of it now
+  const missing=ok.filter(b=>!used.has(b)&&!(opt.left&&opt.left.has(boxKey(b)))&&(opt.must?opt.must.has(boxKey(b)):pool.some(V=>!V.problem&&V.payMax>0&&fits(b,V))));
   if(missing.length)return {ok:false,why:`${missing.length} package${missing.length>1?'s are':' is'} on no lorry (${missing.slice(0,4).map(b=>b.label||b.id).join(', ')})`};
-  for(const l of lorries)settle(l);
-  spread(lorries);
+  if(lorries.some(l=>!l.res.kept)){for(const l of lorries)settle(l);spread(lorries)}   // 1D82: a plan that stands as it was kept stays as it is
   const out=lorries.map((l,k)=>describe(l,k+1));
   for(const l of out)if(l.V.special&&!on.includes(l.V)){l.auto=true;l.needs=l.boxes.filter(b=>!on.some(V=>fits(b,V))).map(b=>({id:b.label||b.id,why:whyNot(b,on)}))}
   out.sort((a,b)=>b.fill-a.fill).forEach((l,k)=>l.no=k+1);
@@ -695,7 +801,7 @@ function salvage(boxes,fleet,groups,changes){
   const byId=new Map(pool.map(V=>[V.id,V])),items=boxes.map(withRule),byKey=new Map(items.map(b=>[boxKey(b),b]));
   const check=(V,bx)=>{if(!bx.length)return {ok:true,placed:[]};if(!bx.every(b=>fits(b,V)))return {ok:false,why:'size'};return load(V,bx)};
   const L=[];for(const g of (Array.isArray(groups)?groups:[])){const V=byId.get(g&&g.type);if(!V)return null;
-    const bx=(g.keys||[]).map(k=>byKey.get(k)).filter(Boolean);const r=check(V,bx);if(!r.ok)return null;L.push({V,boxes:bx,res:r})}
+    const bx=(g.keys||[]).map(k=>byKey.get(k)).filter(Boolean),kept=bx.length===(g.keys||[]).length&&bx.every(b=>fits(b,V))?asGiven(V,bx,g.on,g.pos):null,r=kept&&kept.ok?kept:check(V,bx);if(!r.ok)return null;L.push({V,boxes:bx,res:r})}
   const count=V=>L.filter(l=>l.V===V&&l.boxes.length).length,why=r=>r.why==='weight'?'too heavy for it':r.why==='height'?'a stack too high':r.why==='room'?'no room on the deck':r.why==='size'?'it does not go on that lorry':r.why==='side'?'the weight on one side':'an axle over its limit';
   const kept=[],dropped=[],emptied=[];
   for(const mv of (changes.moves||[])){const to=L[mv&&mv.to];if(!to){dropped.push({change:mv,why:'no such lorry'});continue}
@@ -715,7 +821,7 @@ function salvage(boxes,fleet,groups,changes){
       for(const o of others){const bx=trial.get(o).concat(st.boxes),r=check(o.V,bx);if(r.ok){trial.set(o,bx);res.set(o,r);put=true;break}}
       if(!put){ok=false;break}}
     if(ok){for(const o of others)if(res.has(o)){o.boxes=trial.get(o);o.res=res.get(o)}vic.boxes=[];emptied.push(at)}}
-  return {groups:L.filter(l=>l.boxes.length).map(l=>({type:l.V.id,keys:l.boxes.map(boxKey)})),kept,dropped,emptied}}
+  return {groups:L.filter(l=>l.boxes.length).map(groupFrom),kept,dropped,emptied}}
 /** what a plan costs to compare two of them, as optimize() chooses: the trips (their rate, or an index by size) and a
     quarter of a 40ft trip for every lorry (a driver, a loading bay, a lashing more) */
 function scoreOf(R){if(!R||!R.lorries)return Infinity;const on=(R.types||[]).filter(V=>V.on&&!V.problem&&V.payMax>0);
@@ -786,7 +892,7 @@ function describe(l,no){
   const floor=Math.min(1,placed.reduce((s,p)=>s+p.l*p.w,0)/(V.deckL*floorW(V,placed.map(p=>p.s)))),len=(r.maxX||0)/V.deckL,kgPct=r.W/V.payMax;
   const worst=axles.concat(gross).reduce((m,a)=>a.pct>m.pct?a:m,{pct:0});
   return {no,V,type:V.id,name:V.name,boxes:l.boxes,n:l.boxes.length,kg:Math.round(r.W),payMax:V.payMax,kgPct,floor,len,vol:vol/(V.deckL*V.deckW*V.maxH),
-    stacks:placed.map(p=>({x:p.x,y:p.y,l:p.l,w:p.w,h:p.s.h,kg:p.s.kg,boxes:p.s.boxes,levels:levels(p.s),
+    stacks:placed.map(p=>({x:p.x,y:p.y,l:p.l,w:p.w,rot:!!p.rot,mx:!!p.mx,my:!!p.my,h:p.s.h,kg:p.s.kg,boxes:p.s.boxes,levels:levels(p.s),
       // where each package is in the stack as it stands on the deck (turned with it)
       at:p.s.at.map(a=>{const q=p.rot?{on:a.on,z:a.z,lev:a.lev,x:a.y,y:a.x,l:a.w,w:a.l}:{on:a.on,z:a.z,lev:a.lev,x:a.x,y:a.y,l:a.l,w:a.w};
         if(p.mx)q.x=p.l-q.x-q.l;if(p.my)q.y=p.w-q.y-q.w;return q})})),axles,gross,worst,cog:r.cog,win:r.win,side:r.side||0,ok:r.ok,
@@ -828,7 +934,7 @@ function plan3d(l){
     axles:l.axles.map(a=>({label:`${a.unit==='prime mover'?'PM ':''}${a.name} ${(a.kg/1000).toFixed(1)} / ${(a.limit/1000).toFixed(1)} t`,pct:a.pct,unit:a.unit,name:a.name}))}}
 
 const api={FLEET,CONTAINERS,RULES,vehicle,axleLoads,cogWindow,maxPayload,classify,stacksFor,arrange,load,optimize,plan3d,fixed,salvage,scoreOf,boxKey,groupOf,leastOf,loadOrder,
-  _test:{bear,lid,onto,cut,newStack,sideways,reorder,levels,settle,spread,floorW,costIdx,SPECIAL,GAP,groups,Floor,fill,boundFor,boundAll,fits,whyNot,FRAGILE,SOFT}};
+  _test:{bear,lid,onto,cut,newStack,sideways,reorder,levels,settle,spread,floorW,costIdx,SPECIAL,GAP,groups,Floor,fill,boundFor,boundAll,fits,whyNot,FRAGILE,SOFT,searchFloor,pickFloor,fillWell,buildWell,asPlaced}};
 root.BMPackLorry=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

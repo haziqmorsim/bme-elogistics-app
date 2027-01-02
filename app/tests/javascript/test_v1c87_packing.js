@@ -13,12 +13,12 @@ console.log('quick',Q.lorries.length,Math.round(P.scoreOf(Q)),'deep',D.lorries.l
 check('the longer search is never dearer than the quick plan',P.scoreOf(D)<=P.scoreOf(Q)+1e-6,[P.scoreOf(D),P.scoreOf(Q)]);
 check('the longer search loads every package the quick plan loads',D.left.length<=Q.left.length,[D.left.length,Q.left.length]);
 check('every lorry of it holds (deck, axles)',D.lorries.every(l=>l.ok&&l.axles.every(a=>a.kg<=a.limit+1)));
-const X=P.fixed(boxes,null,D.lorries.map(l=>({type:l.type,keys:l.boxes.map(P.boxKey)})));
-check('its lorries, checked again from the groups alone (as the page does), give the same plan',X.ok&&X.lorries.length===D.lorries.length&&Math.abs(P.scoreOf(X)-P.scoreOf(D))<1e-6,X.why||[X.lorries&&X.lorries.length,D.lorries.length]);
+const X=P.fixed(boxes,null,JSON.parse(JSON.stringify(D.lorries.map(l=>P.groupOf(l)))));   // 1D82: as the page keeps them
+check('its lorries, checked again from what is kept of them (as the page does), give the same plan',X.ok&&X.lorries.length===D.lorries.length&&Math.abs(P.scoreOf(X)-P.scoreOf(D))<1e-6,X.why||[X.lorries&&X.lorries.length,D.lorries.length]);
 const D2=P.optimize(boxes,null,{ms:8000,deep:true});
 check('same list, same plan (the search is counted, not timed)',JSON.stringify(D2.lorries.map(l=>[l.type,l.boxes.map(P.boxKey).sort()]))===JSON.stringify(D.lorries.map(l=>[l.type,l.boxes.map(P.boxKey).sort()])));
 const Q2=P.optimize(boxes,null,{ms:2500});check('the quick plan is unchanged by the deep option',P.scoreOf(Q2)===P.scoreOf(Q));
 const page=fs.readFileSync(path.join(ROOT,'web/packing_loadplan.js'),'utf8');
-check('the page runs it in a worker and uses it only when it costs less, checked with fixed()',/new Worker\(/.test(page)&&page.includes('deep:true')&&page.includes('P.fixed(bx,F,d.groups)')&&page.includes('P.scoreOf(X)<P.scoreOf(R)-1e-6'));
+check('the page runs it in a worker and uses it only when it costs less, checked with fixed()',/new Worker\(/.test(page)&&page.includes('deep:true')&&page.includes('P.fixed(bx,F,d.groups,leftOf(R))')&&page.includes('P.scoreOf(X)<P.scoreOf(R)-1e-6'));
 check('the page says so',page.includes('Improved by a longer search')&&page.includes('Still looking for a better plan'));
 console.log(`V1C87 PACKING TESTS: ${PS} passed, ${F} failed`);process.exit(F?1:0);

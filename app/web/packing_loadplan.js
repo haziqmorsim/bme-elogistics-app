@@ -136,13 +136,15 @@ function planOf(key,bx,F,first){const R=RC.get(key);if(R)return deepPlan(key,bx,
   return null}
 /* 1C87, 1D66 · a longer search in the background, on as many processor cores as there are to spare, each from another starting point. When one finds a plan that
    costs less, that plan is shown, checked again here exactly like any plan (BMPackLorry.fixed). Kept on this device for the same list and types. */
+/* what a plan leaves out (not enough lorries of the types that carry it): the same may be left out when it is opened again */
+const leftOf=R=>({left:new Set(((R&&R.left)||[]).map(x=>window.BMPackLorry.boxKey(x.b)))});
 const DEEP=new Map();let deepRun=null;
 const hashOf=t=>{let h=2166136261>>>0;for(let i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,16777619)>>>0}return h.toString(36)};
-const DK=key=>'bm.lp.deep10.'+hashOf(key);
+const DK=key=>'bm.lp.deep11.'+hashOf(key);   // 1D82: looked for again with the better search
 function deepPlan(key,bx,F,R){let d=DEEP.get(key);
   if(!d){const kept=jget(DK(key),null);if(kept&&Array.isArray(kept.groups)){d={groups:kept.groups,runs:kept.runs||1,state:'done'};DEEP.set(key,d)}}
   if(!d||!d.groups)return null;
-  if(d.X===undefined){const P=window.BMPackLorry;let X=null;try{X=P.fixed(bx,F,d.groups)}catch(_){X=null}
+  if(d.X===undefined){const P=window.BMPackLorry;let X=null;try{X=P.fixed(bx,F,d.groups,leftOf(R))}catch(_){X=null}
     d.X=X&&X.ok&&X.left.length<=R.left.length&&P.scoreOf(X)<P.scoreOf(R)-1e-6?Object.assign(X,{deep:{from:R.lorries.length,cost0:R.cost}}):null}
   return d.X}
 /* several searches at once; the best of them. from: the plan they begin with. cb(best plan or null, how many ran) */
@@ -152,24 +154,28 @@ function many(bx,F,o,cb){const P=window.BMPackLorry,n=o.n||CORES(),out=[];let le
   return {stop:()=>L.forEach(x=>x.stop())}}
 function keepDeep(key,groups,runs){DEEP.set(key,{groups,runs,state:'done'});try{store.set(DK(key),JSON.stringify({groups,runs,at:Date.now()}))}catch(_){}}
 /* the search in the background rests: its plan is not needed any more */
-function restDeep(){if(!deepRun)return;deepRun.stop();if((DEEP.get(deepRun.key)||{}).state==='running')DEEP.delete(deepRun.key);deepRun=null}
+function restDeep(){if(!deepRun)return;deepRun.stop();const d=DEEP.get(deepRun.key);if(d&&d.state==='running'){if(d.groups)d.state='done';else DEEP.delete(deepRun.key)}deepRun=null}
 function startDeep(key,bx,F){
   if(DEEP.has(key)||!canWork()||!window.BMPackLorry||!window.BMPackLorry.boxKey||aiBusy)return;
   restDeep();
   DEEP.set(key,{state:'running'});
-  const r=many(bx,F,{seed:12345,from:null},R=>{if(deepRun===r)deepRun=null;if(!R){DEEP.set(key,{state:'failed'});return news(true)}
-    keepDeep(key,R.lorries.map(window.BMPackLorry.groupOf),1);news(true)});
-  r.key=key;deepRun=r}
+  // 1D82 (asked: the best plan): up to three rounds on every core there is to spare, each goes on from the best plan so far. It ends when a round finds nothing better, or when no
+  // plan can do with less
+  const P=window.BMPackLorry,round=(n,from,had)=>{const r=many(bx,F,{seed:12345+n*104729,from},R=>{if(deepRun!==r)return;deepRun=null;if(!R){if(n)DEEP.get(key).state='done';else DEEP.set(key,{state:'failed'});return news(true)}
+      const now=P.scoreOf(R),better=now<had-1e-6,groups=better?R.lorries.map(l=>P.groupOf(l)):from;if(better)keepDeep(key,groups,n+1);
+      if(n<2&&better&&R.lorries.length>1&&(R.rated||R.lorries.length>P.leastOf(R.bound))){DEEP.get(key).state='running';round(n+1,groups,now)}else DEEP.get(key).state='done';news(true)});
+    r.key=key;deepRun=r};
+  round(0,null,Infinity)}
 /* 1C83 · the plan of a list: the AI's plan when it was chosen (Use the AI plan) and still holds for the packages and the
    lorry types as they are now — checked again every time; otherwise the planner's own */
 let pinLost='';const LOST=new Map();   // list + mode → why the saved plan is not shown
 function planFor(list,bx,F,kind,o){const S=stateOf(list.label),k=kind||mode(),pin=S.pins[k],P=window.BMPackLorry,sv=o&&o.sv;
   if(sv&&P.fixed){const on=new Set(sv.on||[]),FS=F.map(t=>Object.assign({},t,{on:on.size?on.has(t.id):t.on})),key='sv|'+planKey(list,bx,FS)+'|'+sv.savedAt;
-    let X=RC.get(key);if(!X){try{X=P.fixed(bx,FS,sv.groups)}catch(_){X={ok:false,why:'the list changed'}}keep(key,X)}
+    let X=RC.get(key);if(!X){try{X=P.fixed(bx,FS,sv.groups,{left:new Set(sv.left||[])})}catch(_){X={ok:false,why:'the list changed'}}keep(key,X)}
     if(X.ok){X.saved=sv;return X}
     LOST.set(list.label+'|'+k,X.why||'the list changed');return null}
   if(pin&&Array.isArray(pin.groups)&&P.fixed){const key='pin|'+planKey(list,bx,F)+'|'+pin.at;
-    let X=RC.get(key);if(!X){X=P.fixed(bx,F,pin.groups);keep(key,X)}
+    let X=RC.get(key);if(!X){X=P.fixed(bx,F,pin.groups,{left:new Set(pin.left||[])});keep(key,X)}
     if(X.ok){X.pinned=pin;return X}
     delete S.pins[k];try{store.set('bm.lp.pins.'+list.label,JSON.stringify(S.pins))}catch(_){}pinLost=`The plan chosen earlier no longer holds (${X.why}). The planner's own plan is shown again.`}
   return planOf(planKey(list,bx,F),bx,F,o&&o.first)}
@@ -249,9 +255,9 @@ const WAYS=[['c40h',"Only 40' HC"],['c40',"Only 40' GP"],['c20',"Only 20' GP"]];
 /* the plan shown, tried with that one size in the place of the others (every rule checked): a size is never said to need more containers than it does; and when one size
    alone does better than the plan shown, that is the plan */
 function sameShape(m,F,id,R){const P=window.BMPackLorry,key=planKey(ctx.list,m.B.bx,F);
-  try{const X=P.fixed(m.B.bx,F,m.R.lorries.map(P.groupOf).map(g=>P.CONTAINERS.some(c=>c.id===g.type&&c.open)?g:{...g,type:id}));
-    if(X.ok&&X.left.length<=R.left.length&&P.scoreOf(X)<P.scoreOf(R)-1){keepDeep(key,X.lorries.map(P.groupOf),1);return planOf(key,m.B.bx,F)||R}
-    if(!m.R.saved&&!m.R.pinned&&F.find(t=>t.id===id&&m.F.some(q=>q.id===id&&q.on))&&!R.left.length&&P.scoreOf(R)<P.scoreOf(m.R)-1){const k0=planKey(ctx.list,m.B.bx,m.F);keepDeep(k0,R.lorries.map(P.groupOf),((DEEP.get(k0)||{}).runs||0)+1);setTimeout(()=>news(true),0)}}catch(_){}
+  try{const X=P.fixed(m.B.bx,F,m.R.lorries.map(l=>P.groupOf(l)).map(g=>P.CONTAINERS.some(c=>c.id===g.type&&c.open)?g:{...g,type:id}),leftOf(m.R));
+    if(X.ok&&X.left.length<=R.left.length&&P.scoreOf(X)<P.scoreOf(R)-1){keepDeep(key,X.lorries.map(l=>P.groupOf(l)),1);return planOf(key,m.B.bx,F)||R}
+    if(!m.R.saved&&!m.R.pinned&&F.find(t=>t.id===id&&m.F.some(q=>q.id===id&&q.on))&&!R.left.length&&P.scoreOf(R)<P.scoreOf(m.R)-1){const k0=planKey(ctx.list,m.B.bx,m.F);keepDeep(k0,R.lorries.map(l=>P.groupOf(l)),((DEEP.get(k0)||{}).runs||0)+1);setTimeout(()=>news(true),0)}}catch(_){}
   return R}
 function waysHtml(m){const open=store.get('bm.lp.ways','')==='1',n=m.R.lorries.length;let rows='';
   const long=m.B.bx.filter(b=>!b.oog&&b.L>5.898&&b.L<=12.032);
@@ -290,10 +296,10 @@ function topHtml(m){
    ${n?factsLine(m):''}
    ${chips.length?`<div class="lp-chips2">${chips.join('')}</div>`:''}
    ${saveBar(m)}
-   ${R.saved?'':`<div class="pkl-bar la-set"><span class="pkl-seg" role="group" aria-label="Which list"><button type="button" data-lp-view="now" aria-pressed="${!after}">As it is</button><button type="button" data-lp-view="after" aria-pressed="${after}" title="Without the packages the Combine page puts into others">After combining</button></span>
+   ${R.saved?'':`<details class="la-ways la-choose"${store.get('bm.lp.choose','')==='1'?' open':''}><summary>${isC()?'Choose the container sizes, or plan it after combining':'Choose the lorries, or plan it after combining'}</summary><div class="pkl-bar la-set"><span class="pkl-seg" role="group" aria-label="Which list"><button type="button" data-lp-view="now" aria-pressed="${!after}">As it is</button><button type="button" data-lp-view="after" aria-pressed="${after}" title="Without the packages the Combine page puts into others">After combining</button></span>
     ${isC()?'':'<span class="lp-acts"><button type="button" class="pk-btn" data-lp-edit>Lorry types</button></span>'}</div>
-   <div class="lp-fleet" role="group" aria-label="${U().One} types to use">${R.types.filter(V=>!V.open).map(V=>`<button type="button" class="lp-type${V.on?' on':''}${V.problem?' bad':''}" data-lp-type="${esc(V.id)}" aria-pressed="${V.on}" title="${esc(V.problem||(V.kind==='container'?`${V.name}: inside ${m2(V.deckL)} × ${m2(V.deckW)} × ${m2(V.innerH)} m, door ${m2(V.doorW)} × ${m2(V.doorH)} m, payload ${t1(V.payMax)} t`:`${V.name}: deck ${m2(V.deckL)} × ${m2(V.deckW)} m, load height ${m2(V.maxH)} m, carries up to ${t1(V.payMax)} t within its axle limits${V.count!=null?` · ${V.count} available`:''}`))}"><b>${esc(V.name)}</b><span>${V.problem?'figures to check':V.kind==='container'?`${t1(V.payMax)} t · ${m2(V.deckL)} m · door ${m2(V.doorH)}`:`${t1(V.payMax)} t · ${m2(V.deckL)} m${V.fenceH>0?` · fence ${m2(V.fenceH)}`:''}${V.rate?` · RM ${n0(V.rate)}`:''}`}</span></button>`).join('')}${fl2}</div>`}
-   ${isC()&&n?waysHtml(m):''}`}
+   <div class="lp-fleet" role="group" aria-label="${U().One} types to use">${R.types.filter(V=>!V.open).map(V=>`<button type="button" class="lp-type${V.on?' on':''}${V.problem?' bad':''}" data-lp-type="${esc(V.id)}" aria-pressed="${V.on}" title="${esc(V.problem||(V.kind==='container'?`${V.name}: inside ${m2(V.deckL)} × ${m2(V.deckW)} × ${m2(V.innerH)} m, door ${m2(V.doorW)} × ${m2(V.doorH)} m, payload ${t1(V.payMax)} t`:`${V.name}: deck ${m2(V.deckL)} × ${m2(V.deckW)} m, load height ${m2(V.maxH)} m, carries up to ${t1(V.payMax)} t within its axle limits${V.count!=null?` · ${V.count} available`:''}`))}"><b>${esc(V.name)}</b><span>${V.problem?'figures to check':V.kind==='container'?`${t1(V.payMax)} t · ${m2(V.deckL)} m · door ${m2(V.doorH)}`:`${t1(V.payMax)} t · ${m2(V.deckL)} m${V.fenceH>0?` · fence ${m2(V.fenceH)}`:''}${V.rate?` · RM ${n0(V.rate)}`:''}`}</span></button>`).join('')}${fl2}</div>${isC()&&n?waysHtml(m):''}</details>`}
+   ${R.saved&&isC()&&n?waysHtml(m):''}`}
 /* while the planner works the first plan out */
 const busyHtml=()=>`<div class="la-head"><div class="la-ans"><h2>${isC()?'AI advice':'Load plan'}</h2><p class="la-wait" role="status"><i class="la-spin" aria-hidden="true"></i> Placing every package. This takes a few seconds…</p></div></div>`;
 
@@ -335,12 +341,12 @@ function aiTry(m,A){
   if(!P.fixed){v={ok:false,why:'this page needs reloading'};aiTryMemo={k,v};return v}
   // 1C85: the planner's deeper search (run with the AI check, three times as long) — offered when it holds and is cheaper,
   // or when the AI's own changes are not
-  const deep=(A.deep||[]).length?(()=>{const X=P.fixed(m.B.bx,m.F,A.deep);if(!X.ok)return null;const a=P.scoreOf(R),b=P.scoreOf(X),fewer=R.lorries.length-X.lorries.length;
+  const deep=(A.deep||[]).length?(()=>{const X=P.fixed(m.B.bx,m.F,A.deep,leftOf(R));if(!X.ok)return null;const a=P.scoreOf(R),b=P.scoreOf(X),fewer=R.lorries.length-X.lorries.length;
     return fewer>0||b<a-1?{ok:true,said:[`a deeper search by the planner (three times as long): ${X.lorries.length} ${unit(X.lorries.length)}`],X,groups:A.deep,fewer,better:true,cost:X.cost,cost0:R.cost,deep:true}:null})():null;
   if(!((A.moves||[]).length||(A.retype||[]).length)){v=deep||{ok:false,none:true,why:'the plan above is already the best the planner and the AI found'};aiTryMemo={k,v};return v}
-  const groups=R.lorries.map(l=>({no:l.no,type:l.V.id,keys:l.boxes.map(P.boxKey),pids:l.boxes.map(b=>b.pid)})),said=[];
+  const as=R.lorries.map(l=>P.groupOf(l)),byKey=new Map(m.B.bx.map(b=>[P.boxKey(b),b])),groups=R.lorries.map((l,i)=>({no:l.no,type:l.V.id,keys:as[i].keys.slice(),pids:as[i].keys.map(k=>byKey.get(k).pid)})),said=[];
   // 1C89: the same changes in the form the planner's salvage takes them (by lorry index), with what each says
-  const base=groups.map(g=>({type:g.type,keys:g.keys.slice()})),ch={moves:[],retype:[],empty:[]};
+  const base=as,ch={moves:[],retype:[],empty:[]};
   for(const mv of A.moves||[]){const at=groups.findIndex(g=>g.no===mv.to);if(at<0)continue;
     const keys=groups.flatMap((g,i)=>i===at?[]:g.keys.filter((k,j)=>g.pids[j]===mv.package));if(keys.length)ch.moves.push({keys,to:at,say:`<b>${esc(mv.package)}</b> → lorry ${mv.to}`})}
   for(const rt of A.retype||[]){const at=groups.findIndex(g=>g.no===rt.lorry),V=R.types.find(T=>T.id===rt.type);if(at>=0&&V&&groups[at].type!==V.id)ch.retype.push({at,type:V.id,say:`lorry ${rt.lorry} → <b>${esc(V.name)}</b>`})}
@@ -351,15 +357,16 @@ function aiTry(m,A){
     if(n)said.push(`<b>${esc(mv.package)}</b> → lorry ${mv.to}`)}
   for(const rt of A.retype||[]){const g=groups.find(x=>x.no===rt.lorry);const V=R.types.find(T=>T.id===rt.type);if(!g||!V||g.type===V.id)continue;g.type=V.id;said.push(`lorry ${rt.lorry} → <b>${esc(V.name)}</b>`)}
   if(!said.length){v={ok:false,none:true,why:'the changes it named are already in the plan'};aiTryMemo={k,v};return v}
-  const gs=groups.filter(g=>g.keys.length).map(g=>({type:g.type,keys:g.keys}));
-  const X=P.fixed(m.B.bx,m.F,gs);
+  // 1D82: a lorry the changes do not touch stays as it stands
+  const gs=groups.map((g,i)=>g.type===as[i].type&&g.keys.length===as[i].keys.length&&g.keys.every((k,j)=>k===as[i].keys[j])?as[i]:{type:g.type,keys:g.keys}).filter(g=>g.keys.length);
+  const X=P.fixed(m.B.bx,m.F,gs,leftOf(R));
   if(!X.ok)v={ok:false,said,why:X.why};
   else{const a=P.scoreOf(R),b=P.scoreOf(X),fewer=R.lorries.length-X.lorries.length;
     v={ok:true,said,X,groups:gs,fewer,better:fewer>0||b<a-1,cost:X.cost,cost0:R.cost}}
   // 1C89: the whole set does not hold (or saves nothing): the changes that hold on their own are kept, in the AI's order,
   // and a lorry it meant to empty is emptied by the planner where the packages fit — offered when that saves
   if((!v.ok||!v.better)&&P.salvage){const S=P.salvage(m.B.bx,m.F,base,ch);
-    if(S&&(S.kept.length||S.emptied.length)){const X2=P.fixed(m.B.bx,m.F,S.groups);
+    if(S&&(S.kept.length||S.emptied.length)){const X2=P.fixed(m.B.bx,m.F,S.groups,leftOf(R));
       if(X2.ok){const a=P.scoreOf(R),b=P.scoreOf(X2),fewer=R.lorries.length-X2.lorries.length;
         if(fewer>0||b<a-1)v={ok:true,part:true,said:S.kept.map(c=>c.say).concat(S.emptied.map(i=>`lorry ${groups[i].no} emptied by the planner onto the others`)),
           dropped:S.dropped.filter(d=>d.change&&d.change.say).map(d=>`${d.change.say} — ${esc(d.why)}`),whole:v.ok?'':v.why,X:X2,groups:S.groups,fewer,better:true,cost:X2.cost,cost0:R.cost}}}}
@@ -401,12 +408,16 @@ const noSize=x=>{const u=(x&&(x.unmeasured||(x.info&&x.info.unmeasured)))||[];re
 function leftHtml(m){const L=m.R.left;if(!L.length)return '';
   return `<details class="pk-card lp-left" open><summary><b>Not on a ${U().one}</b><span class="pk-chip warn">${L.length}</span></summary><ul>${L.slice(0,80).map(x=>`<li><b>${esc(x.b.label)}</b><span>${esc(x.b.desc||x.b.sec||'')}${x.b.L?` · ${m2(x.b.L)} × ${m2(x.b.W)} × ${m2(x.b.H)} m · ${n0(x.b.kg)} kg`:''} — ${esc(x.why)}</span></li>`).join('')}</ul></details>`}
 
+const RULES_L=['Every package is placed at its real size and weight, upright, with 3 cm of room around it.','Heavy below, light on top, at most 3 high. No package carries more than its own weight or than its lid takes. Fragile goods stand alone.',
+  'Tube bundles, pipes, steel sections and plates are stacked only on their own kind, with timber between.','No stack is higher than the fence or than the lorry may load.',
+  'The weight on every axle is worked out from where each package stands. Every axle and the total stay within the plate of the lorry, and the steering axle keeps at least a fifth of it.',
+  'The plan is loaded again in thousands of ways, and the one that costs least is kept: by the trip rates when they are set, otherwise by the size of the lorries.','“The least possible” is shown when no plan can do with fewer lorries.',
+  'It is a plan for the transport company. The lashing and the final positions are for them to decide.'];
 const RULES_C=['Every package is placed at its real size and weight, upright, with 3 cm of room around it.','It goes in through the door, and no stack is higher than the door. A 20\' GP and a 40\' GP have a door of 2.28 m, a high cube 2.58 m.',
   'Heavy below, light on top, at most 3 high. No package carries more than its own weight or than its lid takes. Fragile goods stand alone.','No container is over its payload, and not more than 60 % of the weight stands in one half.',
-  'What is too wide or too high for every door goes on a flat rack or in an open top. If it is out of gauge, the carrier gives the price.','Then the plan is loaded again in many ways, and the one with the fewest containers is kept. A high cube is used only where the height is needed.',
+  'What is too wide or too high for every door goes on a flat rack or in an open top. If it is out of gauge, the carrier gives the price.','Then the plan is loaded again in thousands of ways, and the one with the fewest containers is kept. A high cube is used only where the height is needed.',
   'The sizes inside are typical. Your carrier\'s containers can differ by a few centimetres. Lashing is for the forwarder to decide.'];
-function rulesHtml(){if(isC())return `<details class="pk-card pkl-rules"><summary>How the plan is worked out</summary><ul class="la-rules">${RULES_C.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></details>`;
-  return `<details class="pk-card pkl-rules"><summary>How the plan is worked out</summary><p>Every package stands upright and is turned on the deck only. Packages are stacked only where the deck is full — first every package goes on the floor of a lorry of the plan that has room — and then only when their rule allows: at most 3 high, the upper one no heavier and standing fully on the lower one, never more on a package than it can carry (its own weight at most — a bundle of steel plates, sections or pipes twice its own; a timber crate or pallet 1,500 kg per m² of lid, a plywood case or box 600 kg per m² — also under the package itself, so a small heavy one never presses through a lid), several smaller packages side by side on a big lid, no stack taller than about twice its base, within the lorry's load height and the fence. Tube bundles, pipes, steel sections and plates are stacked like on like only (a tube bundle on a tube bundle, two high; the others three high), with timber between, never under or on a crate. The weight on every axle is worked out from where each package stands on the deck (a beam on its axle groups; the unladen weight spread as set in Lorry types); the load is moved along the deck until every axle and the gross weight are within the plate, and the steering axle keeps at least a fifth of the weight. The lorries are filled one by one so that each uses both its floor and its weight — light, long packages go with heavy, short ones — then the emptiest lorry is emptied into the others when it can be, and each lorry is put on the cheapest type that still carries its load. Last, two to four lorries at a time are emptied and loaded again in several ways, hundreds of times, and a change is kept only when the plan costs less (each lorry counted with its trip rate, or its size when no rate is set, and a quarter of a 40ft trip for the driver, the loading bay and the lashing). “The least possible” is shown when no plan can do with fewer lorries — by weight, by floor, or by the deck length that packages too wide to stand side by side need one behind the other. Each lorry lists its packages in the order to load them: from the front of the deck to the back, a row across at a time, each stack from the bottom up. It is a plan for the transport company: the lashing and the final positions are theirs.</p></details>`}
+function rulesHtml(){return `<details class="pk-card pkl-rules"><summary>How the plan is worked out</summary><ul class="la-rules">${(isC()?RULES_C:RULES_L).map(t=>`<li>${esc(t)}</li>`).join('')}</ul></details>`}
 
 /* ── the lorry types editor ── */
 const F=(lab,path,v,unit,hint)=>`<label class="lp-f"><span>${lab}${unit?` <i>${unit}</i>`:''}</span><input data-lp-f="${path}" value="${esc(v==null?'':v)}" inputmode="decimal"${hint?` title="${esc(hint)}"`:''}></label>`;
@@ -440,7 +451,7 @@ function draw(){
   if(!R){el.querySelector('.lp-top').innerHTML=busyHtml();el.querySelector('.lp-view').hidden=true;el.querySelector('.lp-body').innerHTML='';return}
   // 1C87: the longer search for this list starts once the quick plan is shown (not for a plan chosen by hand)
   if(!R.pinned&&!R.saved&&!saving&&R.lorries.length>=2&&(R.rated||R.lorries.length>window.BMPackLorry.leastOf(R.bound))){try{startDeep(planKey(ctx.list,m.B.bx,m.F),m.B.bx,m.F)}catch(_){}}
-  el.querySelector('.lp-top').innerHTML=R.boxes?topHtml(m):'<div class="lp-head"><div><h2>Load plan</h2><p>No package of this list has a size yet — the ${U().many} cannot be planned.</p></div></div>';
+  el.querySelector('.lp-top').innerHTML=R.boxes?topHtml(m):`<div class="lp-head"><div><h2>${isC()?'AI advice':'Load plan'}</h2><p>No package has a size yet. Give the packages their sizes first, then the ${U().many} are planned.</p></div></div>`;
   const vw=el.querySelector('.lp-view');vw.hidden=!R.lorries.length;
   el.querySelector('.lp-stripw').innerHTML=stripHtml(m);
   const l=R.lorries.find(x=>x.no===sel)||R.lorries[0];
@@ -502,11 +513,11 @@ async function askAI(){
   const mine=ctx.list,k=mode(),lab=mine.label+'|'+k,here=()=>ctx&&ctx.list===mine&&mode()===k&&!me.stop,P0=window.BMPackLorry,sc0=P0.scoreOf(R),n0a=R.lorries.length;
   /* the planner looks again from the plan it has, on every core there is to spare, each from another starting point than the last time: only a better plan replaces it */
   const deeper=async()=>{aiDeep=true;tick();const m2=await ready();if(!m2||!here())return;
-    const key=planKey(ctx.list,m2.B.bx,m2.F),runs=((DEEP.get(key)||{}).runs||0)+1,from=m2.R.lorries.map(P0.groupOf);
+    const key=planKey(ctx.list,m2.B.bx,m2.F),runs=((DEEP.get(key)||{}).runs||0)+1,from=m2.R.lorries.map(l=>P0.groupOf(l));
     restDeep();
     const best=canWork()?await new Promise(res=>{me.run=many(m2.B.bx,m2.F,{seed:20011*runs+k.length,from,ms:30000},res);me.end=()=>res(null)}):P0.optimize(m2.B.bx,m2.F,{ms:7500,deep:true,seed:20011*runs,from});
     me.run=null;if(!here())return;
-    if(best&&best.left.length<=m2.R.left.length&&P0.scoreOf(best)<P0.scoreOf(m2.R)-1){const S=state();delete S.pins[k];saveState();keepDeep(key,best.lorries.map(P0.groupOf),runs)}
+    if(best&&best.left.length<=m2.R.left.length&&P0.scoreOf(best)<P0.scoreOf(m2.R)-1){const S=state();delete S.pins[k];saveState();keepDeep(key,best.lorries.map(l=>P0.groupOf(l)),runs)}
     else{const d=DEEP.get(key);if(d&&d.groups)keepDeep(key,d.groups,runs);else keepDeep(key,from,runs)}
     memo=null;const m3=await ready();if(!m3||!here())return;const s1=P0.scoreOf(m3.R),better=s1<sc0-1;
     CHECKED.set(lab,{from:n0a,to:m3.R.lorries.length,types:sum(m3.R).types,better,runs,at:Date.now()});
@@ -535,7 +546,7 @@ async function savePlan(){
   try{
     // the packing plan the boxes come from (packages combined, resized) has to be there for the others too
     const bp=boardPlan();if(bp&&JSON.stringify(bp)!==JSON.stringify(x.plan||null)&&ctx.keepPlan)await ctx.keepPlan(x,bp);
-    const d=await ctx.api('/advice',{method:'POST',body:{id:ctx.savedId,kind:k,plan:{groups:R.lorries.map(P.groupOf),on:m.F.filter(t=>t.on).map(t=>t.id),view:store.get('bm.lp.view','now')==='after'?'after':'now',
+    const d=await ctx.api('/advice',{method:'POST',body:{id:ctx.savedId,kind:k,plan:{groups:R.lorries.map(l=>P.groupOf(l)),left:[...leftOf(R).left],on:m.F.filter(t=>t.on).map(t=>t.id),view:store.get('bm.lp.view','now')==='after'?'after':'now',
       without:[...m.B.without].map(i=>String(((x.packages||[])[i]||{}).id||'#'+(i+1))),rules,handling:(S.ai&&S.ai.handling)||[],
       sum:{...sum(R),packages:m.B.bx.length,kg:Math.round(m.B.bx.reduce((a,b)=>a+b.kg,0)),cbm:Math.round(m.B.bx.reduce((a,b)=>a+b.L*b.W*b.H,0)*10)/10}}}});
     SV.set(x.label,{...(SV.get(x.label)||{id:ctx.savedId}),[k]:d.saved});CHECKED.delete(x.label+'|'+k);if(ctx.planKept)ctx.planKept(k,(d.saved.sum||{}).types);
@@ -549,7 +560,7 @@ async function undoSave(){
     SV.set(x.label,{...(SV.get(x.label)||{}),[k]:null});if(ctx.planKept)ctx.planKept(k,'');LOST.delete(x.label+'|'+k);
     const S=state();S.user={...(sv.rules||{})};if((sv.handling||[]).length)S.ai={...(S.ai||{summary:'',tips:[],moves:[],retype:[]}),handling:sv.handling};
     store.set('bm.lp.view',sv.view==='after'?'after':'now');if((sv.on||[]).length){const on={};for(const t of fleetNow())on[t.id]=sv.on.includes(t.id);store.set(k==='container'?'bm.lp.con':'bm.lp.on',JSON.stringify(on))}
-    S.pins[k]={groups:sv.groups,at:Date.now(),from:'saved'};saveState();CHECKED.delete(x.label+'|'+k);
+    S.pins[k]={groups:sv.groups,left:sv.left||[],at:Date.now(),from:'saved'};saveState();CHECKED.delete(x.label+'|'+k);
     ctx.toast('The plan is not saved any more. Run the AI check to look for a better one')}
   catch(e){ctx.toast(e.message||'It could not be undone')}
   finally{saving=false;memo=null;draw();if(ctx.changed)ctx.changed()}}
@@ -592,7 +603,8 @@ async function saveFleet(){
 
 function onClick(e){
   const t=e.target.closest('button,[data-lp-sel],summary');if(!t||!el.contains(t))return;const d=t.dataset;
-  if(t.tagName==='SUMMARY'&&t.parentElement.classList.contains('la-ways')){e.preventDefault();store.set('bm.lp.ways',t.parentElement.open?'':'1');draw();const q=el.querySelector('.la-ways summary');if(q)q.focus({preventScroll:true});return}
+  if(t.tagName==='SUMMARY'&&t.parentElement.classList.contains('la-choose')){store.set('bm.lp.choose',t.parentElement.open?'':'1');return}
+  if(t.tagName==='SUMMARY'&&t.parentElement.classList.contains('la-ways')){e.preventDefault();store.set('bm.lp.ways',t.parentElement.open?'':'1');draw();const q=el.querySelector('.la-ways:not(.la-choose) summary');if(q)q.focus({preventScroll:true});return}
   if(t.tagName==='SUMMARY'&&t.parentElement.classList.contains('lp-hand')){store.set('bm.lp.handOpen',t.parentElement.open?'':'1');return}
   if(d.lpView){store.set('bm.lp.view',d.lpView);memo=null;return draw()}
   if(d.lpSel){sel=+d.lpSel;draw();if(!t.closest('.lp-strip')){const v=el.querySelector('.lp-view');if(v&&v.scrollIntoView)v.scrollIntoView({behavior:'smooth',block:'nearest'})}return}
@@ -619,7 +631,7 @@ function onClick(e){
   if(d.lpRule!=null){const S=state();if(d.r)S.user[d.lpRule]=d.r;else delete S.user[d.lpRule];saveState();memo=null;return draw()}
   if(d.lpUndoai){const S=state(),b=compute().B.bx.find(x=>x.pid===d.lpUndoai);if(b)S.user[d.lpUndoai]=b.autoRule;saveState();memo=null;return draw()}
   if(d.lpAiuse!==undefined){const m=compute(),S=state(),t=aiTry(m,S.ai);if(!t||!t.ok||!t.better)return draw();
-    S.pins[mode()]={groups:t.groups,at:Date.now(),from:'AI'};pinLost='';saveState();memo=null;sel=1;draw();if(ctx.changed)ctx.changed();
+    S.pins[mode()]={groups:t.groups,left:[...leftOf(t.X).left],at:Date.now(),from:'AI'};pinLost='';saveState();memo=null;sel=1;draw();if(ctx.changed)ctx.changed();
     ctx.toast(`${t.deep?'The longer search\'s plan':'The AI plan'} is used — ${t.X.lorries.length} ${unit(t.X.lorries.length)}`);return}
   if(d.lpUnpin!==undefined){const S=state();delete S.pins[mode()];pinLost='';saveState();memo=null;sel=1;draw();if(ctx.changed)ctx.changed();ctx.toast("The planner's own plan again");return}}
 function onInput(e){const t=e.target;if(!t.dataset||!t.dataset.lpF)return;readField(t);draw()}
@@ -655,10 +667,10 @@ function pair(list,a,b,kind){
   const P=window.BMPackLorry,F=fleetNow(kind),one=v=>{const bx=boxesFor(list,v.plan||null,v.out),key=planKey(list,bx,F);return {bx,key,R:planOf(key,bx,F)}},A=one(a),B=one(b),id=A.key.length+hashOf(A.key)+'|'+hashOf(B.key);
   if(!A.R||!B.R||PAIR.has(id))return {a:qa,b:qb};PAIR.add(id);
   const lend=(from,to)=>{                                   // the plan of `from`, for the packages of `to`
-    const have=new Set(to.bx.map(P.boxKey)),gs=from.R.lorries.map(P.groupOf).map(g=>({type:g.type,keys:g.keys.filter(k=>have.has(k))})).filter(g=>g.keys.length),got=new Set(gs.flatMap(g=>g.keys));
-    const more=to.R.lorries.map(P.groupOf).map(g=>({type:g.type,keys:g.keys.filter(k=>!got.has(k))})).filter(g=>g.keys.length);
+    const have=new Set(to.bx.map(P.boxKey)),gs=from.R.lorries.map(l=>P.groupOf(l,b=>!have.has(P.boxKey(b)))).filter(g=>g.keys.length),got=new Set(gs.flatMap(g=>g.keys));
+    const more=to.R.lorries.map(l=>P.groupOf(l,b=>got.has(P.boxKey(b)))).filter(g=>g.keys.length);
     const S=P.salvage(to.bx,F,gs.concat(more),{empty:more.map((_,i)=>gs.length+i)});if(!S)return;
-    const X=P.fixed(to.bx,F,S.groups);if(X.ok&&X.left.length<=to.R.left.length&&P.scoreOf(X)<P.scoreOf(to.R)-1)keepDeep(to.key,X.lorries.map(P.groupOf),((DEEP.get(to.key)||{}).runs||0)+1)};
+    const X=P.fixed(to.bx,F,S.groups,leftOf(to.R));if(X.ok&&X.left.length<=to.R.left.length&&P.scoreOf(X)<P.scoreOf(to.R)-1)keepDeep(to.key,X.lorries.map(l=>P.groupOf(l)),((DEEP.get(to.key)||{}).runs||0)+1)};
   try{lend(B,A);lend(A,B)}catch(_){}
   memo=null;return {a:quick(list,a.plan,a.out,null,kind,{plain:true}),b:quick(list,b.plan,b.out,null,kind,{plain:true})}}
 /* the same for containers (the Overview and the Combine page say how many, and of which sizes) */

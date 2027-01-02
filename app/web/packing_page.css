@@ -88,8 +88,7 @@ html[data-theme="dark"] .pk-top{background:rgba(28,39,58,.72);border-bottom-colo
 @keyframes pkspin{to{transform:rotate(360deg)}}
 
 /* tabs */
-.pk-tabs{display:flex;gap:2px;padding:4px;background:color-mix(in srgb,var(--panel) 86%,transparent);backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:12px;width:max-content;max-width:100%;overflow-x:auto;position:sticky;top:8px;z-index:6;box-shadow:var(--shadow);scrollbar-width:none}
-.pk-tabs::-webkit-scrollbar{display:none}
+.pk-tabs{display:flex;gap:2px;padding:4px;background:color-mix(in srgb,var(--panel) 86%,transparent);backdrop-filter:blur(12px);border:1px solid var(--line);border-radius:12px;flex-wrap:wrap;width:max-content;max-width:100%;box-shadow:var(--shadow)}   /* 1D82: on a phone in two rows, nothing to push sideways */
 .pk-tabs button{border:0;background:transparent;border-radius:8px;padding:7px 14px;font-weight:600;font-size:13px;cursor:pointer;color:var(--muted);display:inline-flex;gap:7px;align-items:center;white-space:nowrap;transition:color .15s,background .15s}
 .pk-tabs button:hover:not(:disabled){color:var(--ink);background:var(--panel2)}
 .pk-tabs button[aria-selected="true"]{background:var(--panel3);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line2),0 1px 0 rgba(255,255,255,.04)}
@@ -672,6 +671,7 @@ html[data-theme="dark"] .pk-dxreasons li{background:#29354d}
 .pk-sec{position:relative;overflow:clip}
 .pk-sec::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--h);opacity:.85;z-index:2}
 .pk-sec>summary{grid-template-columns:auto auto minmax(0,1fr) auto 22px;gap:12px;padding:13px 18px 13px 20px}
+.pk-sec>summary .pk-foldc{grid-column:-2}   /* 1D82: at the end of the line, with a mark before it or without */
 .pk-sec[open]>summary{background:linear-gradient(90deg,color-mix(in srgb,var(--h) 8%,transparent),transparent 62%)}
 .pk-sec>summary .pk-foldt{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:14px;align-items:baseline}
 .pk-sec>summary .pk-foldt b{font-size:16.5px;font-weight:700;letter-spacing:-.018em;white-space:nowrap}
@@ -804,12 +804,10 @@ button.pk-keychk:focus-visible{outline:2px solid var(--accent);outline-offset:2p
  .pk-optres{grid-template-columns:1fr}.pk-editform{grid-template-columns:1fr}.pk-editform label.w2{grid-column:auto}.pk-key .pk-kpi dd{font-size:22px}}
 @media print{.pk-secnav{display:none}}
 
-/* the bar of parts stays under the tabs while the page scrolls: what scrolls past is hidden behind it, not shown through the gap */
-.pk-secnav::before{content:'';position:absolute;left:-10px;right:-10px;bottom:calc(100% - 2px);height:58px;background:var(--pkPage,var(--bg));pointer-events:none;z-index:-1}
 .pk-switch{position:relative;z-index:6}
 /* V1C·13: the upload button beside the page tabs stays above that mask (it was cut in half before the page scrolled) */
 .pk-app>.pk-top2,.pk-hero-actions{position:relative;z-index:6}
-@media (max-width:760px){.pk-secnav::before{display:none}}
+
 .pk-rdchecks li.is-warn{border-color:color-mix(in srgb,var(--warn) 35%,transparent);background:var(--warnSoft)}
 .pk-rdchecks li.is-bad{border-color:color-mix(in srgb,var(--bad) 35%,transparent);background:var(--badSoft)}
 .pk-rdchecks li.is-bad .pk-rdic{background:var(--badSoft);color:var(--bad)}

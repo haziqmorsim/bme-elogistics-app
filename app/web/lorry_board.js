@@ -49,13 +49,21 @@
     return A.filter(s => best.has(s));
   }
   const qtyOf = (c, n, trips) => /^(TRIP|LOT|SET|UNIT|SHPT|)$/.test(String(c.l.uom || '').toUpperCase()) ? n * (trips || 1) : n;
-  /** the fees a haulier always charges beside the lorry ("Tailgate RM 80"): once a trip */
+  /* 1D82 · a quotation for three trips ("10T lorry, 3 trips, RM 1,435 each"): the job starts with three, as Compare has it; the job said one, and its total was a third of the quotation */
+  const own = l => num(l.qty) > 0 ? num(l.qty) : 1, perTrip = l => /^(TRIP|)$/.test(String(l.uom || 'TRIP').toUpperCase()), paperTrips = r => Math.max(1, ...(r.lines || []).filter(l => !l.alt && !l.cond && perTrip(l)).map(own));
+  /** how many trips the quotations say, when each of them has one number for all its lorries and those with more than one agree; 0: they do not say */
+  function tripsOf(recs) { const N = []; for (const r of recs || []) { const Q = [...new Set((r.lines || []).filter(l => !l.alt && !l.cond && num(l.rate) > 0 && perTrip(l)).map(own))]; if (Q.length > 1) return 0; if (Q[0] > 1 && Number.isInteger(Q[0])) N.push(Q[0]); } return N.length && new Set(N).size === 1 ? N[0] : 0; }
+  /** how many of this lorry the quotations are for (2 trailers and 1 lorry in one paper), when the job has no number of trips of its own */
+  const many = (r, trips) => { if (!r || trips > 1) return 1; const N = [...new Set(Object.values(r.cells).filter(c => c.rate > 0).map(c => own(c.l)).filter(n => n > 1 && n <= 20 && Number.isInteger(n)))]; return N.length === 1 ? N[0] : 1; };
+  /** a fee beside the lorry: once a trip; of a paper for several trips as often as it says there, more when the job has more */
+  function besideQty(l, r, trips) { const t = trips || 1, p = paperTrips(r), q = own(l); if (p < 2) return t * q; if (perTrip(l)) return q === p ? t : Math.max(1, Math.round(q * t / p)); return Number.isInteger(t / p) ? q * t / p : q; }
+  /** the fees a haulier always charges beside the lorry ("Tailgate RM 80") */
   function always(B, on, key) { const M = new Map(); for (const r of taking(B, on)) { const c = r.cells[key]; if (c && c.rate > 0) for (const l of c.plus) M.set((r.rt || '') + '|' + words(l.type).toLowerCase(), { l, c, r }); } return [...M.values()]; }
   const T1 = (B, on, key) => taking(B, on).some(r => !r.rt && (r.cells[key] || {}).rate > 0);
   function total(B, on, key, trips) {
     let sum = 0, sst = 0; const missing = [];
     for (const r of taking(B, on)) { const c = r.cells[key]; if (!c || !(c.rate > 0)) { missing.push(r.base || r.name); continue; } const a = c.rate * qtyOf(c, on.lorries.get(r.k) || 1, trips); sum += a; sst += a * (c.sst || 0) / 100; }
-    for (const { l, c } of always(B, on, key)) { const a = num(l.rate) * ringgit(l) * (trips || 1); sum += a; sst += l.sst ? a * num(c.r.sstPercent) / 100 : 0; }
+    for (const { l, c } of always(B, on, key)) { const a = num(l.rate) * ringgit(l) * besideQty(l, c.r, trips); sum += a; sst += l.sst ? a * num(c.r.sstPercent) / 100 : 0; }
     if (T1(B, on, key)) for (const [k, n] of viaOf(on)) { const f = stop(B, on, key, k); if (!f) { missing.push(VS().WORD[k].toLowerCase()); continue; } const a = num(f.l.rate) * ringgit(f.l) * n * (trips || 1); sum += a; sst += f.l.sst ? a * num(f.c.r.sstPercent) / 100 : 0; }
     return { sum: cent(sum), sst: cent(sst), all: cent(sum + sst), missing };
   }
@@ -89,7 +97,7 @@
       for (const r of T) { const c = r.cells[s.key], n = on.lorries.get(r.k) || 1; if (!c || !(c.rate > 0)) continue; const u = String(c.l.uom || 'TRIP').toUpperCase(), qty = qtyOf(c, n, ctx.trips), fx = foreign(c.l); sst += c.rate * qty * (c.sst || 0) / 100;
         cells.push({ typeKey: 'LB:' + r.k, rate: c.rate, qty, uom: u === 'SHPT' ? 'SET' : u, quote: { ...q(c), lineId: String(ctx.lineAt(c.r, c.l)), vehicle: c.said, rate: c.rate, per: u, lorries: n, sst: num(c.sst), ...(fx ? { currency: fx, fx: num(c.l.fx), quoted: `${fx} ${num(c.l.rate).toFixed(2)}` } : {}) } }); }
       for (const { l, c, r } of always(B, on, s.key)) { const name = r.title ? r.title(words(l.type)) : words(l.type), k = 'LX:' + (r.rt ? r.rt + '|' : '') + (root.BMFeeTypes && root.BMFeeTypes.classify(name).types.join('+') || name.toLowerCase()), rate = cent(num(l.rate) * ringgit(l)); if (!more.has(k)) more.set(k, { key: k, label: name, name, kind: 'quote', fkind: 'haul', extra: true, rt: r.rt || '', short: words(l.type), way: r.way || '', n: 1, section: r.rt ? SEC() : 'Lorry transport', dqty: String(ctx.trips), duom: 'TRIP', explain: 'always charged beside the lorry' });
-        const u = String(l.uom || 'TRIP').toUpperCase(); sst += l.sst ? rate * ctx.trips * num(c.r.sstPercent) / 100 : 0; cells.push({ typeKey: k, rate, qty: ctx.trips, uom: u === 'SHPT' ? 'SET' : u, quote: { ...q(c), lineId: String(ctx.lineAt(c.r, l)), vehicle: words(l.type), rate, per: u, lorries: 1, sst: l.sst ? num(c.r.sstPercent) : 0 } }); }
+        const u = String(l.uom || 'TRIP').toUpperCase(), qty = besideQty(l, c.r, ctx.trips); sst += l.sst ? rate * qty * num(c.r.sstPercent) / 100 : 0; cells.push({ typeKey: k, rate, qty, uom: u === 'SHPT' ? 'SET' : u, quote: { ...q(c), lineId: String(ctx.lineAt(c.r, l)), vehicle: words(l.type), rate, per: u, lorries: 1, sst: l.sst ? num(c.r.sstPercent) : 0 } }); }
       const openKeys = [];
       for (const [k, n] of viaOf(on)) { const f = stop(B, on, s.key, k), key = 'VIA:' + k; if (!f) { openKeys.push(key); continue; } const rate = cent(num(f.l.rate) * ringgit(f.l)), qty = n * (ctx.trips || 1), fx = foreign(f.l); sst += f.l.sst ? rate * qty * num(f.c.r.sstPercent) / 100 : 0;
         cells.push({ typeKey: key, rate, qty, uom: 'TRIP', quote: { ...q(f.c), lineId: String(ctx.lineAt(f.c.r, f.l)), vehicle: words(f.l.type), rate, per: 'TRIP', lorries: n, sst: f.l.sst ? num(f.c.r.sstPercent) : 0, ...(fx ? { currency: fx, fx: num(f.l.fx), quoted: `${fx} ${num(f.l.rate).toFixed(2)}` } : {}) } }); }
@@ -98,6 +106,6 @@
     const via = viaOf(on).map(([k, n]) => ({ key: 'VIA:' + k, label: VS().NAME[k], name: VS().NAME[k], kind: 'quote', fkind: 'haul', stop: k, n, section: SEC(), dqty: String(n * (ctx.trips || 1)), duom: 'TRIP', explain: `${n} stop${n === 1 ? '' : 's'} on the way` }));
     return { types: [...types, ...more.values(), ...(T.length ? via : [])], suppliers: sups, papers: [...new Set(S.flatMap(s => T.map(r => r.cells[s.key]).filter(c => c && c.rate > 0).map(c => c.r.recordNo)))] };
   }
-  root.BMLorryBoard = { build, join, taking, html, total, chosen, using, going };
+  root.BMLorryBoard = { build, join, taking, html, total, chosen, using, going, tripsOf, many };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.BMLorryBoard;
 })(typeof window !== 'undefined' ? window : globalThis);

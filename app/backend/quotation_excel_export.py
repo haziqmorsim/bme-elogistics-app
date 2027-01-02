@@ -170,10 +170,12 @@ def make_excel(doc):
         ws.cell(discount_r,col,max(0,num(s.get('discount')) or 0))
         ws.cell(net_r,col,f'=MAX(0,{letter}{subtotal_r}-{letter}{discount_r})')
         base=num(s.get('sstCalcBase'));pct=num(s.get('sstPercent'))
-        ws.cell(base_r,col,base if base is not None else f'={letter}{net_r}')
-        ws.cell(pct_r,col,pct if pct is not None else (num(s.get('tax')) or 0))
         # Exact displayed SST entered by the user overrides percentage calculation.
         entered=num(s.get('sstAmount'))
+        # 1D82: an SST that came as an amount ("SST RM 301.60") stood under "base 8,870.00, 0 %": no base and no per cent are made up for it
+        said=bool(entered) and abs((base or 0)*(pct or 0)/100-entered)>.011
+        ws.cell(base_r,col,base if base is not None else None if said else f'={letter}{net_r}')
+        ws.cell(pct_r,col,pct if pct and (not said or base is not None) else 'as quoted' if said else pct if pct is not None else (num(s.get('tax')) or 0))
         ws.cell(sst_r,col,entered if entered is not None else f'={letter}{base_r}*{letter}{pct_r}/100')
         ws.cell(grand_r,col,f'={letter}{net_r}+{letter}{sst_r}')
         for r in rows_totals:
