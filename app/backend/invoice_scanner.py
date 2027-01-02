@@ -3422,7 +3422,7 @@ def _document_table_check(doc):
         old,new=amt(doc.get('fees')),amt(probe['fees'])
         if len(pages)>1 and sum(new.values())<sum(old.values()) and not new-old:
             gone=list((old-new).elements())
-            doc['ocrWarnings']=list(doc.get('ocrWarnings') or [])+['%d charge%s of RM %s in all %s not part of the printed total RM %s and left out — if this PDF holds two invoices with the same number, scan them one by one (Pages to scan)'
+            doc['ocrWarnings']=list(doc.get('ocrWarnings') or [])+['%d charge%s of RM %s in all %s not part of the printed total RM %s and left out — if this PDF holds two invoices with the same number, scan them one by one (the page number beside the invoice)'
                                %(len(gone),'' if len(gone)==1 else 's',format(sum(gone),',.2f'),'is' if len(gone)==1 else 'are',format(probe['tableCheck'].get('total') or sum(new.elements()),',.2f'))]
         doc['fees']=probe['fees']
         doc['tableCheck']=dict(probe['tableCheck'],pages=pages)
@@ -3565,6 +3565,9 @@ def table_check(parsed,text,image=None,page_no=1,more=None):
         return parsed
     if b.get('validated') and len(b['rows'])==1 and 'the only charge' in (b['rows'][0].get('how') or '') and len(fees)>1:
         b=dict(b,validated=False)         # 'one charge = the total' only when nothing else reads more charges
+    if b.get('validated') and len(b['rows'])==1 and len(priced)>1 and abs(b['rows'][0]['net']-(b.get('total') or 0))<=.011 and \
+            not any(abs(f['netRM']-b['rows'][0]['net'])<=.011 for f in priced) and sum(f['netRM'] for f in priced)<=(b.get('total') or 0)+.011:
+        b=dict(b,validated=False)         # 1D81: the sub-total line itself, its words unreadable, taken for the only charge ("eed (nm) 6,700.00" for nine trips)
     if b.get('validated') and len(b['rows'])<len(priced):
         # 1D08: the rows of one section and its sub-total, while the page has more charges and a larger total under them all: that proves
         # nothing (six charges read became four without a word)

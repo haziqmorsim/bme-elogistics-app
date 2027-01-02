@@ -105,10 +105,9 @@
 .bm-dash-legend button[aria-pressed="true"]{border-radius:8px;outline:1px solid #b6c9ec;background:#2a4a8b;color:#fafbff}.bm-dash-segment[aria-pressed="true"]{filter:brightness(1.22);box-shadow:inset 0 0 0 2px #f6f9ff}.bm-dash-legend button:focus-visible,.bm-dash-segment:focus-visible,.bm-dash-fee:focus-visible{outline:2px solid #d5e2f9;outline-offset:2px}
 
 /* V126A · Supervisor-first decision brief, restrained information density */
-.bm-dash-brief{margin:12px 0 20px;display:flex;gap:16px;align-items:center;justify-content:space-between;border:1px solid #64877a;border-left:4px solid #cfa465;background:#27334b;padding:14px 16px;border-radius:10px}
-.bm-dash-brief strong{font-size:14px;color:#f3f6fd}.bm-dash-brief p{font-size:12px;line-height:1.55;margin:5px 0 0;color:#d4d9e1}.bm-dash-brief button{white-space:nowrap;background:#2a4d97;font-size:12px}.bm-dash-brief-clean{border-color:#4871c2;border-left-color:#79a2f0}.bm-dash-reason{color:#cad1dd!important}.bm-dash-pending{color:#ffcc86!important}
+
+.bm-dash-reason{color:#cad1dd!important}.bm-dash-pending{color:#ffcc86!important}
 .bm-dash-kpis>div{background:#273553;border-color:#345391}.bm-dash-fee{transition:border-color .14s,background .14s}
-@media(max-width:700px){.bm-dash-brief{align-items:stretch;flex-direction:column}.bm-dash-brief button{align-self:flex-start}}
 
 /* V127A · premium summary dashboard + command-centered review design */
 .bm-dash{background:linear-gradient(180deg,#232f48 0%,#1e283d 100%);border-color:#3356a0;border-radius:18px;padding:20px 20px 18px;box-shadow:0 16px 40px rgba(3,12,32,.16)}
@@ -125,8 +124,7 @@
 .bm-dash-checklist{margin:10px 0 0;padding-left:18px;color:#e3e7f0;font-size:12px;line-height:1.55}
 .bm-dash-checklist li+li{margin-top:6px}
 .bm-dash-sidecard .ghost,.bm-dash-panel .ghost{margin-top:12px}
-.bm-dash-brief{margin:0;background:linear-gradient(90deg,#293956 0%,#263247 100%);border:1px solid #5271ac;border-left:4px solid #cf9e63;border-radius:14px;padding:15px 16px}
-.bm-dash-brief-clean{border-left-color:#729ff7;border-color:#4870c1}
+
 .bm-dash-chart-head{margin:16px 0 10px}
 .bm-dash-bar{height:22px;border-radius:999px;background:#2c477b;box-shadow:inset 0 0 0 1px rgba(255,255,255,.03)}
 .bm-dash-segment:first-child{border-top-left-radius:999px;border-bottom-left-radius:999px}.bm-dash-segment:last-child{border-top-right-radius:999px;border-bottom-right-radius:999px}
@@ -151,20 +149,17 @@
 .bm-scan-fees{padding:0 13px 13px;display:grid;gap:10px}
 .bm-scan-fee-disclosure:not([open]){margin-bottom:20px}
 .bm-dash-chart-layout{display:grid;grid-template-columns:128px minmax(0,1fr);align-items:center;gap:20px;margin-top:14px}
-.bm-donut{width:126px;height:126px;border-radius:50%;display:grid;place-items:center;box-shadow:0 0 0 1px #4666a4,0 12px 30px #121b2a55}
-.bm-donut-core{width:90px;height:90px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#23314a;border:1px solid #2b4986}
-.bm-donut-core strong{color:#f8faff;font-size:30px;font-variant-numeric:tabular-nums}.bm-donut-core small{color:#aebace;font-size:11px}
+
 .bm-dash-chart-summary strong{color:#eef3fa;font-size:13px}.bm-dash-chart-summary p{color:#bdc5d5;font-size:11px;margin:6px 0 14px}
-.bm-gap-graph{display:grid;gap:8px;margin:12px 0}.bm-gap-row{background:transparent;border:0;border-radius:7px;padding:4px 2px;display:grid;grid-template-columns:minmax(50px,1fr);gap:5px;text-align:left;color:#dee3ec;font-size:11px}
-.bm-gap-row span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bm-gap-row b{font-size:11px;font-variant-numeric:tabular-nums;color:#ffd5a1;font-weight:700}
+
 .bm-gap-track{height:6px;background:#2e487d;border-radius:99px;overflow:hidden;display:block}.bm-gap-track i{background:#e6a358;display:block;height:100%;border-radius:99px}
-.bm-gap-row:hover,.bm-gap-row:focus-visible{background:#294479;outline:1px solid #7592cc}
+
 .bm-chart-empty{font-size:12px;color:#aeb9cd;margin:6px 0 12px}
-@media(max-width:560px){.bm-dash-chart-layout{grid-template-columns:1fr}.bm-donut{margin:0 auto}.bm-scan-fee-disclosure>summary{flex-direction:column;align-items:flex-start}.bm-scan-fee-disclosure>summary span:last-child{text-align:left}}
+@media(max-width:560px){.bm-dash-chart-layout{grid-template-columns:1fr}.bm-scan-fee-disclosure>summary{flex-direction:column;align-items:flex-start}.bm-scan-fee-disclosure>summary span:last-child{text-align:left}}
 
 /* V129A: make exception diagnosis discoverable, keep review compact */
 .bm-dash-cause{color:#cbd3e0!important;max-width:540px;line-height:1.45}
-.bm-donut{border:0;cursor:pointer;padding:0;color:inherit;font:inherit}.bm-donut:hover{filter:brightness(1.10)}.bm-donut:focus-visible{outline:3px solid #d6e3fb;outline-offset:4px}
+
 .bm-dash-fee:hover .bm-dash-cause{color:#f2f6ff!important}
 .bm-dash-fee-name small{display:block}
 .bm-dash-panel .bm-dash-legend button[aria-pressed="true"]{outline:1px solid #b0c4eb;background:#294581}
@@ -180,24 +175,20 @@
  <nav class="bm-wizard vx-tabs" role="tablist" aria-label="Invoice verification">
   <button type="button" role="tab" class="active" data-step="overview" aria-selected="true"><span>Overview</span><b class="vx-tab-badge" id="vxQueueBadge" hidden>0</b></button>
   <button type="button" role="tab" data-step="details" aria-selected="false"><span>Scan invoice</span></button>
-  <button type="button" role="tab" data-step="compare" aria-selected="false"><span>Review</span><small id="vxReviewLabel">none open</small></button>
+  <button type="button" role="tab" data-step="compare" aria-selected="false" hidden><span>Review</span><small id="vxReviewLabel">none open</small></button>
   <button type="button" role="tab" data-step="history" aria-selected="false"><span>Price history</span></button>
  </nav>
  <div class="vx-top-actions"><span class="vx-role" id="vxRole" hidden></span><button id="goQuotation" class="ghost" type="button">Jobs <span aria-hidden="true">&#8599;&#65038;</span></button></div>
 </header>
 <section id="overviewView" class="vx-view" aria-label="Verification overview"><div class="vx-loading">Loading overview…</div></section>
 <section id="historyView" class="vx-view" aria-label="Price history" hidden></section>
-<div class="layout" hidden><aside class="card"><h2>Scan an invoice</h2><div class="form" style="margin-top:13px">
-<label>Original invoice PDF (or a photo of it) <input id="pdf" type="file" multiple accept=".pdf,application/pdf,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff,image/*"/></label><label>Pages to scan<select id="pageMode"><option value="all">All pages (default)</option><option value="selected">Selected page(s)</option></select></label><label id="pageRangeWrap" class="hidden">Page number or range<input id="pageRange" type="text" placeholder="e.g. 3 or 3-5,10" maxlength="90" inputmode="text"/><small>Use PDF page numbers starting from 1. Up to 50 pages per scan.</small></label><div class="inline"><button id="scan" type="button" style="flex:1">Scan invoice PDF</button><button id="clearScan" type="button" class="ghost">Clear Scan</button></div>
-<div class="vx-forjob"><p><b>Which job?</b> Leave it empty: the job is found on the invoice.</p><label class="bm-quote-find">Find job <span class="bm-hint">type the job no. or the project</span><input id="quoteFind" type="search" autocomplete="off" placeholder="e.g. J2612-01 or MP0815" role="combobox" aria-controls="quoteFindList" aria-autocomplete="list"></label><label>Job <select id="quote"><option value="">Load jobs…</option></select></label><label>Supplier of this job<select id="supplier"><option value="">Select the job first</option></select></label></div>
-<div class="notes">OCR is a suggestion. Correct invoice details first. No fee is posted to Journey.</div>
-<div id="pageScopeNotice" class="info hidden" role="status">Selected pages may contain only part of an invoice. Check all related pages, totals and supporting documents before approval.</div><div class="vx-twice"><label class="inline hidden" id="completeInvoiceWrap"><input id="completeInvoice" type="checkbox" style="width:auto"/> I confirm the selected pages contain the COMPLETE invoice, including all fee rows and totals</label><label>Invoice number (verify against PDF)<input id="invoiceRef" placeholder="INV-2026-001"/></label>
-<label>Fee rows found by AI (check against the PDF)<input id="feeCount" type="number" min="1" max="100" step="1"/></label>
-<label class="inline"><input id="currencyVerified" type="checkbox" style="width:auto"/> I verified the NET values are in RM (or converted with evidence)</label>
-<label class="inline"><input id="pagesReviewed" type="checkbox" style="width:auto"/> I checked the selected page(s) and fee rows against the original PDF</label>
-<label>Supplier mismatch explanation (if necessary)<textarea id="supplierReason" placeholder="Explain abbreviated or different supplier name"></textarea></label><button id="create" disabled>Confirm Invoice Details & Compare</button></div></div>
-<div class="side-list"><h2>Previous Reviews</h2><div id="saved" class="stack" style="margin-top:9px"></div></div></aside>
-<main class="card"><div class="title-row"><h2>Invoice Review Summary & Approval</h2><div id="overall" class="pill">No invoice selected</div></div><p>The dashboard shows commercial differences first. Open a fee only when you need the original PDF, quotation detail, explanation or approval history. Nothing is posted to Journey automatically.</p><div id="review-focus"></div><div id="review" class="stack"><div class="bm-empty-guide"><div class="bm-empty-head"><span class="bm-summary-chip">Invoice Intelligence</span><h3>Scan an invoice. AI checks it against the job.</h3><p>Nothing goes into Journey. Approved fees get a ✓ on their line in the job.</p></div><ol class="bm-empty-steps"><li><b>1</b><div><strong>Drop the invoice and scan it</strong><span>The job and its supplier are found on the paper. You can also choose them first.</span></div></li><li><b>2</b><div><strong>Confirm the amounts</strong><span>Check the invoice number, the number of fees and the amounts against the PDF once.</span></div></li><li><b>3</b><div><strong>AI compares every fee</strong><span>Rate, quantity, lorry tonnage / container, SST, extra charges and trip proof.</span></div></li><li><b>4</b><div><strong>Explain differences → Manager → COO</strong><span>Press <kbd>E</kbd> for the next fee, <kbd>1</kbd>–<kbd>9</kbd> for a reason, <kbd>Ctrl</kbd>+<kbd>↵</kbd> to save.</span></div></li></ol></div></div></main></div>
+<div class="layout" data-look="start" hidden><aside class="card"><div class="form">
+<label>The invoice, a PDF or a photo of it <input id="pdf" type="file" multiple accept=".pdf,application/pdf,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff,image/*"/></label>
+<p class="vx-for" id="vxFor" role="status" hidden></p>
+<div class="vx-forjob"><h2>Which job is it for?</h2><div id="vxLikely"></div><label class="bm-quote-find">Find job <span class="bm-hint">type the job no. or the project</span><input id="quoteFind" type="search" autocomplete="off" placeholder="e.g. J2612-01 or MP0815" role="combobox" aria-controls="quoteFindList" aria-autocomplete="list"></label><label>Job <select id="quote"><option value="">Load jobs…</option></select></label><label>Supplier of this job<select id="supplier"><option value="">Select the job first</option></select></label></div>
+<div class="vx-twice"><select id="pageMode" aria-label="Pages"><option value="all">All pages</option><option value="selected">Some pages</option></select><input id="pageRange" type="text" maxlength="90" aria-label="Page numbers"/><button id="scan" type="button">Read the invoice</button><button id="clearScan" type="button">Clear</button><input id="completeInvoice" type="checkbox" aria-label="The pages are the whole invoice"/>
+<input id="invoiceRef" aria-label="Invoice number"/><input id="feeCount" type="number" min="1" max="100" step="1" aria-label="Fees"/><input id="currencyVerified" type="checkbox" aria-label="In RM"/><input id="pagesReviewed" type="checkbox" aria-label="Checked against the PDF"/><textarea id="supplierReason" aria-label="Another name for the supplier"></textarea><button id="create" disabled>Save</button></div></div></aside>
+<main class="card"><div class="title-row"><h2>Invoice review</h2><div id="overall" class="pill" hidden></div></div><div id="review-focus"></div><div id="review" class="stack"></div></main></div>
 <div class="status" id="message" role="status" aria-live="polite"></div><div id="bmDetailOverlay" class="bm-detail-overlay" hidden></div><aside id="bmDetailSide" class="bm-detail-side" role="dialog" aria-modal="true" hidden aria-label="Fee review evidence"></aside><script src="project_no.js?v=1D62"></script><script src="verification_codes.js?v=1C17"></script><script src="bm_notify_sent.js?v=1C17"></script><script src="bm_sendback.js?v=1D72"></script><script src="bm_ask.js?v=1D75"></script><script src="bm_review.js?v=1C66"></script><script src="invoice_sheet.js?v=1D75"></script><script src="invoice_verification.js?v=1C75"></script><script src="bm_ocr_status.js?v=1C42"></script><link rel="stylesheet" href="bm_mobile_frame.css?v=1C67">
 <link rel="stylesheet" href="bm_cobalt.css?v=1C90">
 <link rel="stylesheet" href="bm_sendback.css?v=1D72">

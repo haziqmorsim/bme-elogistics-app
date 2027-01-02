@@ -458,14 +458,44 @@ def raster(page):
     return Image.frombytes('RGB', (pix.width, pix.height), pix.samples)
 
 
+FAINT = 1.55                      # dots per point: a page kept with fewer (a scan made small for e-mail, 72 to 110 dpi) is enlarged before it is read
+
+
+def dots(page):
+    """Dots per point of the one picture a scanned page is, 0 when it is not one picture."""
+    try:
+        for i in page.get_image_info():
+            b = i['bbox']
+            if abs((b[2] - b[0]) * (b[3] - b[1])) >= .8 * abs(page.rect):
+                return max(i.get('width') or 0, i.get('height') or 0) / max(1.0, max(b[2] - b[0], b[3] - b[1]))
+    except Exception:  # noqa: BLE001
+        pass
+    return 0.0
+
+
+def enlarged(page, k):
+    """1D81: a scan with few dots drawn four times as large, its letters smooth: blown up by the PDF library alone, "1,100.00" came
+    out as anything."""
+    import pymupdf as fitz
+    from PIL import Image
+    pix = page.get_pixmap(matrix=fitz.Matrix(k, k), alpha=False)
+    img = Image.frombytes('RGB', (pix.width, pix.height), pix.samples)
+    f = min(4.0, 4.17 / k)
+    return img.resize((int(img.width * f), int(img.height * f)), Image.LANCZOS)
+
+
 def upright(page, info=None):
     """(page to read, document to keep open or None). The page itself when nothing is wrong with it."""
     import io
     import pymupdf as fitz
     done = info if info is not None else {}
     try:
-        new = picture(raster(page), done)
+        k = dots(page)
+        few = .8 <= k < FAINT
+        new = picture(enlarged(page, k) if few else raster(page), done)
         done.pop('exif', None)
+        if few:
+            done['enlarged'] = True
         if not done:
             return page, None
         if set(done) == {'turn'}:

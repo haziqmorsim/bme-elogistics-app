@@ -32,19 +32,20 @@ check('the same for the quotations of the lorries', 'p:a.selectionStart,e:a.sele
 check('one cross in the search, not two', '#search::-webkit-search-cancel-button{display:none}' in (WEB / 'bm_find.css').read_text(encoding='utf-8') and 'bm_find.css' in (WEB / 'index.html').read_text(encoding='utf-8'))
 # AI Verification: what the manager decides on comes first, the next fee opens at its top, and a question is not asked twice
 iv = (WEB / 'invoice_verification.js').read_text(encoding='utf-8')
-side_js = iv[iv.index('function showSide('):iv.index('function showSide(') + 14000]
-order = [side_js.find(w) for w in ('User explanation', 'Supporting', 'Past prices', 'Original Invoice PDF')]
-check('why, the papers, then the past prices and the PDF', all(x > 0 for x in order) and order == sorted(order), order)
+at = iv.index("E('bmDetailSide').innerHTML=`")
+side_js = iv[at:at + 7000]
+order = [side_js.find(w) for w in ('bm-verdict-banner', 'class="bm-compare"', '${look||', '${why}', '<h3>Papers</h3>', 'data-side-approve', "fold('pdf'", "fold('past'")]   # 1D81
+check('what differs, the delivery order, why, the papers, the button; the PDF and the past prices closed under it', all(x > 0 for x in order) and order == sorted(order), order)
 check('another fee starts at its top', 'state.sideShown' in iv and 'side.scrollTop=0' in iv)
 check('the PDF of the fee without the strip of small pages', "navpanes=0&view=FitH\"></iframe>" in iv)
 check('the overview is asked for first', 'overviewSoon' in iv)
 read = iv[iv.index('async function vxRenderScan('):iv.index('async function vxSelectQuote(')]
-check('the invoice stands beside what was read, the fees are open', "vxWide(hasQuote);E('review').innerHTML=flow" in read and 'vx-read-fees' in read and 'open><summary>' in read)
+check('the invoice stands beside what was read, the fees are in sight', "vxWide(hasQuote||sharing);E('review').innerHTML=flow" in read and 'vx-read-fees' in read and '<summary>Fees' not in read)
 check('the total read beside the total printed', "the same as on the invoice" in read and 'on the invoice</small>' in read)
-order = [read.index(w) for w in ('id="flowInvoiceRef"', '${preview}${totals}', 'id="flowReviewed"', 'id="flowCreate"')]
+order = [read.index(w) for w in ('id="flowInvoiceRef"', '${preview}${totals}', 'id="flowReviewed"', "'flowCreate':'flowShare'")]
 check('number, fees, tick, button: in the order they are done', order == sorted(order), order)
-check('in the review itself there is one column again', "main.classList.toggle('vx-two',can&&!!state.wide)" in iv and "state.step==='details'&&!state.record" in iv and ' vxPaperShow();\n' in iv[iv.index('function wizard('):iv.index('function wizard(') + 2200])
-check('scanned from where the file name stands', 'data-vx-scan>Scan invoice PDF</button>' in iv and "if('vxScan' in b.dataset){E('scan').click();return}" in iv)
+check('in the review itself there is one column again', "main.classList.toggle('vx-two',can&&!!state.wide)" in iv and "state.step==='details'&&!state.record" in iv and ' vxPaperShow();' in iv[iv.index('function wizard('):iv.index('function wizard(') + 2200])
+check('a chosen file is read at once, nothing has to be pressed (1D81)', "vxSetFile(good[0]);showSelectedPdf();E('scan').click();" in iv and 'data-vx-scan' not in iv)
 light = (WEB / 'bm_cobalt_vx.css').read_text(encoding='utf-8')
 check('the list of the jobs is light on a light page', '.bm-palette{background:#ffffff' in light and '.bm-palette{background:#090b0f' not in light)
 

@@ -272,6 +272,12 @@ def known_suppliers():
                 " || coalesce((SELECT string_agg(md5(payload),'' ORDER BY id) FROM land_records WHERE active=1),''))",(),now)
     except Exception:
         return now()
+def _keep_scan(scan_result,looks,blob,name):
+    """The PDF a scan came from, kept for the review (1D81: several invoices, or a big file: each invoice's own pages)."""
+    import invoice_pages
+    invoice_pages.finish(scan_result,looks,blob,name,lambda n,b:pdf_library.stage_scan(ROOT,n,b))
+
+
 def remember_scan(scan_result,blob):
     """V1C·21: apply what earlier confirmed invoices taught (stamp handwriting, fee names, project keys)."""
     if not os.environ.get('BM_KEEP_TABLE_LINES'):
@@ -2050,7 +2056,9 @@ class Handler(SimpleHTTPRequestHandler):
                 mime=mimetypes.guess_type(filename)[0] or 'application/octet-stream'
                 self.send_response(200)
                 self.send_header('Content-Type',mime)
-                self.send_header('Content-Disposition','attachment; filename="evidence"')
+                # 1D81: shown in the page (only PDF, PNG and JPEG are taken, their content is checked when they come in); it was a download without an ending
+                shown=mime in ('application/pdf','image/png','image/jpeg')
+                self.send_header('Content-Disposition',('inline' if shown else 'attachment')+"; filename*=UTF-8''"+url_quote(filename))
                 self.send_header('Cache-Control','private, no-store')
                 self.send_header('X-Content-Type-Options','nosniff')
                 self.send_header('Content-Length',str(len(blob)))
@@ -3933,28 +3941,28 @@ class Handler(SimpleHTTPRequestHandler):
                 name=unquote(self.headers.get('X-Original-Filename','')).strip()
                 return self.respond(200,sdi.extract(self.rfile.read(length),name))
             except ValueError as exc:return self.respond(422,{'error':str(exc)})
-        sp=re.fullmatch(r'/api/(?:invoice|invoice-verification)/scan-parts/(source|pages|page|state|finish)',url)
+        sp=re.fullmatch(r'/api/(?:invoice|invoice-verification)/scan-parts/(source|look|choose|pages|page|state|finish)',url)
         if sp:
             # 1C26: a scan read page by page in separate requests (bm_big_upload.js, cloud host) — same result
             import scan_parts
             try:
                 if sp.group(1)=='source':
                     n=int(self.headers.get('Content-Length','0') or 0)
-                    if not 0<n<=scan_parts.MAX_BYTES:return self.respond(413,{'error':'PDF must be under 25 MB'})
+                    if not 0<n<=scan_parts.MAX_BYTES:return self.respond(413,{'error':'The PDF must be under 50 MB'})
                     return self.respond(200,scan_parts.source(self.rfile.read(n),unquote(self.headers.get('X-Original-Filename','')).strip(),self.headers.get('X-Pages','')))
                 req=self._json_body(4096)
                 if sp.group(1)=='state':return self.respond(200,scan_parts.state(req.get('ref')))   # 1D10
+                if sp.group(1)=='look':return self.respond(200,scan_parts.look(req.get('ref'),req.get('pages') or []))   # 1D81
+                if sp.group(1)=='choose':return self.respond(200,scan_parts.choose(req.get('ref')))
                 if sp.group(1)=='page':
                     return self.respond(200,scan_parts.page(req.get('ref'),int(req.get('page') or 0)))
                 if sp.group(1)=='pages':
                     # 1C57: several pages in one request, read side by side (Claude reading: the server mostly waits)
                     pages=[int(p) for p in (req.get('pages') or [])][:12]
                     return self.respond(200,{'pages':scan_parts.pages(req.get('ref'),pages)})
-                scan_result,blob,name=scan_parts.finish(req.get('ref'))
+                scan_result,blob,name,looks=scan_parts.finish(req.get('ref'))
                 remember_scan(scan_result,blob)
-                if name:
-                    scan_result['pdfScanToken']=pdf_library.stage_scan(ROOT,name,blob)
-                    scan_result['sourceFile']=name
+                _keep_scan(scan_result,looks,blob,name)
                 scan_parts.drop(req.get('ref'))
                 return self.respond(200,scan_result)
             except KeyError as exc:return self.respond(410,{'error':str(exc).strip("'")})
@@ -3963,7 +3971,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self.respond(404,{'error':'Unknown route'})
         try:
             n=int(self.headers.get('Content-Length','0'))
-            limit=MAX_STATE if url in ('/api/state','/api/invoice/import') else (512*1024 if url in ('/api/invoice/text','/api/supplier/submit','/api/supplier/review') else 4700*1024 if url=='/api/assistant' else MAX_PDF)
+            limit=MAX_STATE if url in ('/api/state','/api/invoice/import') else (512*1024 if url in ('/api/invoice/text','/api/supplier/submit','/api/supplier/review') else 4700*1024 if url=='/api/assistant' else 2*MAX_PDF if url.endswith('/scan') else MAX_PDF)
             if not 0<n<=limit:
                 return self.respond(413,{'error':'Request too large'})
             body=self.rfile.read(n)
@@ -4041,12 +4049,11 @@ class Handler(SimpleHTTPRequestHandler):
                     use_ocr=True
                 import scan_progress as _sp
                 _sp.follow(re.sub(r'[^A-Za-z0-9-]','',self.headers.get('X-Scan-Job',''))[:40] or None)
-                try:scan_result=scan_pdf(body,self.headers.get('X-Pages',''),use_ocr)
+                import invoice_pages                         # 1D81: a PDF of many pages: the invoice in it is found first, the rest is left alone
+                try:scan_result,looks=invoice_pages.scan(body,self.headers.get('X-Pages',''),use_ocr)
                 finally:_sp.follow(None)
                 remember_scan(scan_result,body)
-                if original_name:
-                    scan_result['pdfScanToken']=pdf_library.stage_scan(ROOT,original_name,body)
-                    scan_result['sourceFile']=original_name   # the name the evidence is kept under (a photo is kept as .pdf)
+                _keep_scan(scan_result,looks,body,original_name)   # the name the evidence is kept under (a photo is kept as .pdf)
                 return self.respond(200,scan_result)
             if url=='/api/assistant':
                 req=json.loads(body.decode('utf-8'))

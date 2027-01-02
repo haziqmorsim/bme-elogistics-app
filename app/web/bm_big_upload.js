@@ -104,6 +104,30 @@
     if (job) progress[job] = { stage: 'reading', page: 0, pages: 1 };
     var src = await json(await window.fetch(base + 'source', { method: 'POST', credentials: 'same-origin', headers: sh, body: init.body, signal: init.signal }));
     var pages = src.pages || [], done = 0, next = 0;
+    if (src.look) {
+      // 1D81: a PDF of several pages is looked through first, a few pages at a time; only the pages of the invoice are read then
+      var total = src.pageCount || src.look.length, seen = total - src.look.length, groups = [], g = 0;
+      for (var q = 0; q < src.look.length; q += 5) groups.push(src.look.slice(q, q + 5));
+      var ask = async function (path, body) {
+        for (var attempt = 0; ; attempt++) {
+          try { return await json(await orig(base + path, { method: 'POST', credentials: 'same-origin', headers: jh, body: JSON.stringify(body), signal: init.signal })); }
+          catch (e) { if (attempt >= 1 || (init.signal && init.signal.aborted)) throw e; }
+        }
+      };
+      if (job) progress[job] = { stage: 'looking', page: seen, pages: total };
+      var looker = async function () {
+        while (g < groups.length) {
+          var some = groups[g++];
+          await ask('look', { ref: src.ref, pages: some });
+          seen += some.length;
+          if (job) progress[job] = { stage: 'looking', page: seen, pages: total };
+        }
+      };
+      var lookers = [];
+      for (var z = 0; z < Math.max(1, Math.min(parallel, groups.length)); z++) lookers.push(looker());
+      await Promise.all(lookers);
+      pages = (await ask('choose', { ref: src.ref })).pages || [];
+    }
     if (job) progress[job] = { stage: 'ocr', page: 0, pages: pages.length };
     async function one(p) {
       for (var attempt = 0; ; attempt++) {

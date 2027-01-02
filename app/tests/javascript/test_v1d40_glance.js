@@ -29,8 +29,8 @@ ok(/\.quote-workflow,#qxNext,#qxGlance'\)\)return;/.test(wb),'its buttons only r
 ok(/@media print\{#quoteEditor \.qx-glance\{display:none!important\}\}/.test(rd('quotation_workbench.css')),'not on paper: the print has its own totals');
 ok(/<b>Budget<\/b> not set for this job/.test(jb)&&/data-do="set" aria-expanded="false">Set budget/.test(jb),'no budget yet is one line');
 const ov=iv.slice(iv.indexOf('function overviewHtml'),iv.indexOf('function overviewRows'));
-ok(ov.indexOf('id="vxQueue"')<ov.indexOf('vx-flow-card')&&ov.indexOf('vx-table-card')<ov.indexOf('data-ov-more')&&ov.indexOf('data-ov-more')<ov.indexOf('vx-grid2'),'what waits, the list, then the charts on a click');
-ok(/state\.ov\.more\?`<div class="vx-grid2">/.test(ov)&&/d\.queue\.length>9\?/.test(ov),'charts only when asked for; more than nine waiting is said');
+ok(ov.indexOf('vx-hero-line')>0&&ov.indexOf('vx-hero-line')<ov.indexOf('vx-table-card')&&ov.indexOf('vx-table-card')<ov.indexOf('data-ov-more')&&ov.indexOf('data-ov-more')<ov.indexOf('vx-grid2'),'what waits in one line, the list, then the numbers on a click');
+ok(/state\.ov\.more\?`<div class="vx-kpis">/.test(ov)&&!/vx-qcard|vx-pipeline/.test(ov),'numbers and charts only when asked for; every invoice stands once, in the list');
 ok(/const cur\$=/.test(wo)&&/Total \$\{c\} incl\. SST/.test(wo)&&/\|\|'MYR'\);\s*$/m.test(wo.split('\n').find(l=>l.startsWith('function totalsHtml'))),'RM on the lists; the work order itself keeps its currency code');
 ok(/b\.hidden=up/.test(ix)&&/#backTop\[hidden\]\{display:none!important\}/.test(rd('bm_phone_bar.css')),'the arrow only once the page is scrolled');
 ok(/<tr data-row-fee=/.test(ix)&&/detail\(tr\.dataset\.rowFee\)/.test(ix),'Data Table: a click on the row opens it, as the page says');

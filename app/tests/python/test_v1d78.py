@@ -48,7 +48,7 @@ check('"not approved yet" still asks for the list, not for the way', 'not approv
 
 scan = words('invoice_scan')
 check('the invoice comes first, its job is found on it', 'one or several' in scan and 'The job is found by the project number' in scan and 'Choose the job it belongs to' not in scan, scan)
-check('the buttons of the check as they are now', all('**%s**' % b in scan for b in ('+ Scan new invoice', 'Scan invoice PDF', 'Continue to AI Comparison', 'Explain next fee', 'Attach proof', 'Submit to Manager', 'Scan the next one')) and 'Confirm Invoice Details' not in scan)
+check('the buttons of the check as they are now', all('**%s**' % b in scan for b in ('+ Scan new invoice', 'Continue \u2192', 'Explain the next fee', 'Send to the Manager')) and 'Confirm Invoice Details' not in scan and 'Scan invoice PDF' not in scan)
 check('a job takes the quotations of its project number', 'come in by themselves' in words('job_create') and 'project number' in words('job_create'))
 check('a quotation goes into Quote Data', words('quote_scan').startswith('Open **Quote Data**'))
 check('no words of an old page', not any(w in ' '.join(words(x[0]) for x in G.HOWTO) for w in ('**Lorry Quotes**', '**Renew**', 'The bell at the top')))
@@ -56,14 +56,14 @@ check('no words of an old page', not any(w in ' '.join(words(x[0]) for x in G.HO
 buddy = (ROOT / 'web' / 'bm_buddy.js').read_text(encoding='utf-8')
 check('Quote Data has its name and its help', "lorry:'Quote Data'" in buddy and re.search(r"\n lorry:\['\*\*Scan quotations\*\*", buddy) and re.search(r"\n lorry:\['How do I scan a quotation\?'", buddy))
 check('… and says what stands on the screen', "if(v==='lorry')return quoteLabel(title);" in buddy and "else if(v==='lorry'){label=quoteLabel(title)" in buddy)
-check('AI Verification: the job is found, the colours are said', 'The job is found by the project number on it' in buddy and 'choose its job (J-number)' not in buddy and 'purple is a lorry trip' in buddy)
+check('AI Verification: the invoice and its job are found, the word behind a fee is said', 'the invoice is found by itself, and its job by the project number on it' in buddy and 'choose its job (J-number)' not in buddy and '**Needs its D/O** for a lorry trip' in buddy)
 for q in re.findall(r"\n lorry:\[('How do I.*?)\],", buddy):
     for one in re.findall(r"'([^']+)'", q):
         check('the question offered on Quote Data has an answer: ' + one, one.startswith('Which') or key(one, 'lorry') is not None, one)
 # ── with the AI on: it gets the guide of the app for a question that asks how, and nothing more for the others ──
 import ai_agent                        # noqa: E402
 g = ai_agent.app_guide('how do I scan several invoices at once?', {'view': 'verification'})
-check('the AI gets the steps with the buttons of the app', 'HOW IT IS DONE IN THIS APP' in g and '**Scan invoice PDF**' in g and len(g) < 1600, g)
+check('the AI gets the steps with the buttons of the app', 'HOW IT IS DONE IN THIS APP' in g and '**Continue \u2192**' in g and len(g) < 1600, g)
 check('… also for a question in Chinese', '**Scan quotations**' in ai_agent.app_guide(H + '\u626b\u63cf\u62a5\u4ef7\u5355'), ai_agent.app_guide(H + '\u626b\u63cf\u62a5\u4ef7\u5355'))
 check('… nothing for a question about figures', not ai_agent.app_guide('total cost of PB0981') and not ai_agent.app_guide('which invoices are still open') and not ai_agent.app_guide(''))
 print(f'1D78: {ok} passed, {bad} failed')

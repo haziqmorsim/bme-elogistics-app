@@ -24,8 +24,8 @@ const Q=window.BMQuoteDoc,B3=window.BM3D;let n=0;const ok=(c,m)=>{assert(c,m);n+
 // ── the scan shows where it is: a job id goes with the upload, the page asks the server for the stage and pages read
 {const vx=read('invoice_verification.js'),iw=read('invoice_workbench.js'),css=read('bm_verification_v132.css');
  ok(/function vxScanJob\(\)/.test(vx)&&/'X-Scan-Job':scanJob/.test(vx),'AI Verification sends a scan job with the PDF');
- ok(/\/api\/scan\/progress\?job=/.test(vx)&&/pages read/.test(vx)&&/vx-scan-bar/.test(vx),'it shows "N of M pages read" and a progress bar from the server');
- ok(/if\(live\)return;/.test(vx),'the clock only drives the steps until the server answers');
+ ok(/\/api\/scan\/progress\?job=/.test(vx)&&/Looking for the invoice/.test(vx)&&/Reading the invoice/.test(vx)&&/ of \$\{/.test(vx)&&/vx-scan-bar/.test(vx),'it shows "N of M pages" and a progress bar from the server');
+ ok(/if\(!live\)wide\(/.test(vx),'the clock only drives the bar until the server answers');
  ok(/clearInterval\(tick\);if\(poll\)clearInterval\(poll\)/.test(vx),'polling stops when the scan ends');
  ok(/'X-Scan-Job':scanJob/.test(iw)&&/\/api\/scan\/progress\?job=/.test(iw)&&/pages read/.test(iw),'Invoice Intelligence shows the same live progress');
  const qw=read('quotation_workbench.js');ok(/'X-Scan-Job':job/.test(qw)&&/finally\{live=false;clearInterval\(poll\)\}/.test(qw)&&/OCR · /.test(qw),'reading a supplier quotation shows the pages read, and stops asking when done');

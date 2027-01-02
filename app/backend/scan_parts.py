@@ -4,6 +4,8 @@ On Vercel one request has one CPU and at most 300 s. A 14-page scan in one reque
 other (and a 40-page scan would not even finish). Here the page reads are separate requests:
 
   1. source  — the PDF is kept for a moment (database), the pages to read are listed;
+     look    — 1D81: a PDF of several pages is looked through first (invoice_pages.py), a few pages per request, and
+     choose  — only the pages of the invoice are left to read;
   2. page    — one page is read (the same one-page OCR worker as always) and its result kept;
   3. finish  — the page results are put together exactly as a whole-PDF scan does (v46_batch_ocr.scan_batch),
                the source is removed.
@@ -20,7 +22,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-MAX_BYTES = 25 * 1024 * 1024
+MAX_BYTES = 50 * 1024 * 1024          # 1D81: a month of papers in one PDF; what is kept of it is cut to the invoice's own pages (invoice_pages.finish)
 _REF = re.compile(r'^[A-Za-z0-9_-]{20,64}$')
 SOURCES = '''CREATE TABLE IF NOT EXISTS bm_scan_sources (ref TEXT PRIMARY KEY, data BYTEA NOT NULL, name TEXT NOT NULL,
     pages TEXT NOT NULL, created_at TEXT NOT NULL)'''
@@ -50,7 +52,7 @@ def _check(ref):
 def source(blob, name='', page_spec=''):
     """Keep the PDF (a photo becomes a one-page PDF); returns {ref, pages, pageCount, sourceFile}."""
     if not blob or len(blob) > MAX_BYTES:
-        raise ValueError('PDF must be under 25 MB')
+        raise ValueError('The PDF must be under 50 MB')
     if not blob.startswith(b'%PDF'):
         import supplier_document_import as sdi
         if not sdi._is_image(blob, str(name or '').lower()):
@@ -58,12 +60,18 @@ def source(blob, name='', page_spec=''):
         blob = sdi._picture_pdf(blob)
         name = (re.sub(r'\.[A-Za-z0-9]{2,5}$', '', name) or 'invoice-photo') + '.pdf' if name else ''
     import pymupdf as fitz
+    import invoice_pages
     from invoice_scanner import parse_page_spec
+    looks = []
     with fitz.open(stream=blob, filetype='pdf') as pdf:
         count = len(pdf)
-        pages = parse_page_spec(page_spec, count)
-    if len(pages) > 50:
-        raise ValueError('Select at most 50 pages per scan.')
+        if str(page_spec or '').strip() or count < 2:
+            pages = parse_page_spec(page_spec, count)
+        elif count > invoice_pages.MAX_PAGES:
+            raise ValueError('This PDF has %d pages. %d pages are the most in one go: split it.' % (count, invoice_pages.MAX_PAGES))
+        else:                                                   # 1D81: which pages are the invoice is found first
+            pages = list(range(count))
+            looks = [f for f in (invoice_pages._own_text(pdf[i], i + 1) for i in pages) if f]
     parts = []
     if len(pages) > 1:
         try:
@@ -87,8 +95,53 @@ def source(blob, name='', page_spec=''):
             for index, part in parts:
                 c.execute('INSERT INTO bm_scan_source_pages(ref,page,data,created_at) VALUES(?,?,?,?)',
                           (ref, index, part, now.isoformat()))
+        for f in looks:
+            _keep_look(c, ref, f)
     _cache_put(ref, bytes(blob))
-    return {'ref': ref, 'pages': [p + 1 for p in pages], 'pageCount': count, 'sourceFile': name}
+    out = {'ref': ref, 'pages': [p + 1 for p in pages], 'pageCount': count, 'sourceFile': name}
+    if count > 1 and not str(page_spec or '').strip():
+        have = {f['page'] for f in looks}
+        out.update(pages=[], look=[p + 1 for p in pages if p + 1 not in have])
+    return out
+
+
+def _keep_look(c, ref, f):
+    """What a page is, kept beside the page results under the page's number with a minus before it."""
+    c.execute('INSERT INTO bm_scan_page_results(ref,page,result,created_at) VALUES(?,?,?,?) '
+              'ON CONFLICT(ref,page) DO UPDATE SET result=excluded.result,created_at=excluded.created_at',
+              (ref, -int(f['page']), json.dumps(f, ensure_ascii=False), _now().isoformat()))
+
+
+def _looks(ref):
+    with _db() as c:
+        c.execute(RESULTS)
+        rows = c.execute('SELECT result FROM bm_scan_page_results WHERE ref=? AND page<0', (_check(ref),)).fetchall()
+    return sorted((json.loads(r[0]) for r in rows), key=lambda f: f['page'])
+
+
+def look(ref, page_numbers):
+    """1D81: what a few pages are (invoice_pages.look), kept for choose()."""
+    import invoice_pages
+    done = []
+    for p in [int(p) for p in page_numbers if int(p) > 0][:12]:
+        blob = _page_blob(ref, p - 1)
+        if blob is None:
+            blob = _load(ref)[0]
+        done += invoice_pages.look(blob, [p - 1])
+    with _db() as c:
+        c.execute(RESULTS)
+        for f in done:
+            _keep_look(c, _check(ref), f)
+    return {'done': len(done)}
+
+
+def choose(ref):
+    """1D81: the pages to read in full, from what every page is."""
+    import invoice_pages
+    got = invoice_pages.choose(_looks(ref))
+    with _db() as c:
+        c.execute('UPDATE bm_scan_sources SET pages=? WHERE ref=?', (json.dumps([p - 1 for p in got['read']]), _check(ref)))
+    return {'pages': got['read']}
 
 
 def _single_pages(blob, pages):
@@ -251,16 +304,20 @@ def state(ref):
     """1D10: how many pages of a scan are read so far (the page that sent it shows "5 of 12 pages read")."""
     with _db() as c:
         c.execute(RESULTS)
-        row = c.execute('SELECT COUNT(*) FROM bm_scan_page_results WHERE ref=?', (_check(ref),)).fetchone()
+        row = c.execute('SELECT COUNT(*) FROM bm_scan_page_results WHERE ref=? AND page>=0', (_check(ref),)).fetchone()
     return {'done': int((row or [0])[0] or 0)}
 
 
 def finish(ref):
-    """Put the page results together like a whole-PDF scan. Returns (scan_result, blob, source_name)."""
+    """Put the page results together like a whole-PDF scan. Returns (scan_result, blob, source_name, what the pages are or None)."""
     blob, name, pages = _load(ref)
+    looks = _looks(ref)
+    if looks and not pages:
+        import invoice_pages
+        return invoice_pages.nothing(looks), blob, name, looks
     with _db() as c:
         c.execute(RESULTS)
-        rows = c.execute('SELECT page,result FROM bm_scan_page_results WHERE ref=?', (ref,)).fetchall()
+        rows = c.execute('SELECT page,result FROM bm_scan_page_results WHERE ref=? AND page>=0', (ref,)).fetchall()
     got = {int(r[0]): json.loads(r[1]) for r in rows}
     missing = [p + 1 for p in pages if p not in got]
     if missing:
@@ -270,7 +327,10 @@ def finish(ref):
     else:
         import v46_batch_ocr
         result = v46_batch_ocr.scan_batch(blob, pages, page_results=got)
-    return result, blob, name
+    if looks:
+        import invoice_pages
+        invoice_pages.papers_say(result, looks)
+    return result, blob, name, looks or None
 
 
 def drop(ref):
@@ -284,10 +344,26 @@ def drop(ref):
             c.execute('DELETE FROM bm_scan_source_pages WHERE ref=?', (ref,))
         except Exception:
             pass
+    _give_back()
     try:
         _cache_file(ref).unlink()
     except (OSError, ValueError):
         pass
+
+
+def _give_back():
+    """1D81: a deleted file leaves its space behind in PostgreSQL. When no scan is waiting, the room the PDFs took is given back at once
+    (a month of papers is 30 MB, twice); when somebody else is scanning just now, the next one does it."""
+    import db_backend
+    if getattr(db_backend, '_MSSQL', False):
+        return
+    try:
+        with _db() as c:
+            c.execute('LOCK TABLE bm_scan_sources,bm_scan_source_pages IN ACCESS EXCLUSIVE MODE NOWAIT')
+            if not c.execute('SELECT 1 FROM bm_scan_sources LIMIT 1').fetchone():
+                c.execute('TRUNCATE TABLE bm_scan_sources,bm_scan_source_pages')
+    except Exception as exc:  # noqa: BLE001 — only tidying up
+        print('Scan space not given back:', type(exc).__name__, str(exc)[:90], flush=True)
 
 
 def keep_blob(blob, name=''):
@@ -301,6 +377,23 @@ def keep_blob(blob, name=''):
                   (ref, bytes(blob), str(name)[:240], '[]', now.isoformat()))
     _cache_put(ref, bytes(blob))
     return ref
+
+
+def keep_staged(token, name, blob):
+    """1D81: the PDF of a scan, until its review is saved (4 hours; what is older than 2 hours is tidied away, so its time is set ahead)."""
+    with _db() as c:
+        c.execute(SOURCES)
+        c.execute('INSERT INTO bm_scan_sources(ref,data,name,pages,created_at) VALUES(?,?,?,?,?)',
+                  (_check(token), bytes(blob), str(name)[:240], '[]', (_now() + datetime.timedelta(hours=2)).isoformat()))
+
+
+def staged(token):
+    """(PDF, name) kept by keep_staged, or None."""
+    try:
+        blob, name, _ = _load(token)
+        return blob, name
+    except (KeyError, ValueError):
+        return None
 
 
 def take_blob(ref, with_name=False):

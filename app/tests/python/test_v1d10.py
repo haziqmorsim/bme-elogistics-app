@@ -142,7 +142,7 @@ check('four at a time, no waiting for the slowest of four', top[0] == 4 and time
 check('three pages at most are read again here; the rest are asked for one by one', len(done) == 3 and sum(r['needsFull'] for r in out) == 4, (done, out))
 up = read('web/bm_big_upload.js')
 check('… by the page, which also shows how many are read', "if (got.pages[k].needsFull) await one(got.pages[k].page)" in up and "base + 'state'" in up)
-check('the server answers how many', "scan_parts.state(req.get('ref'))" in read('server.py') and 'pages|page|state|finish' in read('server.py'))
+check('the server answers how many', "scan_parts.state(req.get('ref'))" in read('server.py') and 'choose|pages|page|state|finish' in read('server.py'))
 for f_ in ('backend/pdf_turn.py', 'backend/ai_quote_read.py', 'backend/scan_parts.py', 'tests/python/test_v1d10.py'):
     check(f_ + ' is in English', not re.search('[\u4e00-\u9fff]', read(f_)))
 print('1D10: %d passed, %d failed' % (P, F))

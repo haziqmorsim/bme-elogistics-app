@@ -199,7 +199,7 @@ check('quotation: the stamp next to the title', 'id="editorReviewSeal"' in qh an
 check('quotation list: amber "waiting" tag when it is due', 'BMReview.badge(x,{pending:notReviewed(x)})' in qj)
 check('printed quotation: prepared / approved / reviewed', 'bm-print-signoff' in qj and '<b>Reviewed</b>' in qj and '#bmPrintComparison .bm-print-signoff{' in qj)
 check('AI Verification: the stamp next to the invoice title (approval card)', '${vxReviewSeal(rec)}' in vjs and 'BMReview.seal(rec,' in vjs)
-check('AI Verification: "Waiting for COO review" step lists the approved, not reviewed ones', "key:'toreview'" in vjs and "state.ov.stage==='toreview'?vxNotReviewed(m)" in vjs)
+check('AI Verification: a button of the list shows the approved ones that nobody reviewed yet', "['toreview','Not reviewed yet'," in vjs and "state.ov.stage==='toreview'?vxNotReviewed(m)" in vjs)
 
 print(f'test_v1c53: {passed} passed, {failed} failed')
 sys.exit(1 if failed else 0)

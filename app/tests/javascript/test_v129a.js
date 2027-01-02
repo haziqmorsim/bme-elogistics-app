@@ -3,7 +3,7 @@ const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const source=fs.readFileSync(__dirname+'/../../web/invoice_verification.js','utf8');
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const elements={bmDetailSide:{innerHTML:'',hidden:true},bmDetailOverlay:{hidden:true}};
-const context={state:{record:null,dashboardFilter:'all',showAllFees:false},E:id=>elements[id]||({}),esc,can:()=>false,canPrepare:()=>false,canApprove:()=>false,   /* 1C91: the page's own helpers for the two steps */
+const context={state:{record:null,dashboardFilter:'all',showAllFees:false,folds:new Set()},E:id=>elements[id]||({}),esc,can:()=>false,canPrepare:()=>false,canApprove:()=>false,   /* 1C91: the page's own helpers for the two steps */
  closeSide:()=>{},wizard:()=>{},render:()=>{},stageOf:()=> 'USER_REVIEW',fmtMoney:n=>Number(n).toFixed(2),console};
 vm.createContext(context);
 // Drawer helper plus snapshot/dashboard functions. Side handlers are attached only to the fake elements.
@@ -21,10 +21,10 @@ let d=dashboardData(r);
 assert.equal(d.exceptions,2);assert.equal(d.variance,100);assert.equal(d.unmatched,1);
 assert.equal(d.rows[1].diagnostic.key,'price');assert.equal(d.rows[2].diagnostic.key,'new');
 let html=dashboardHtml(r);
-assert(html.includes('data-dash-cycle="1"'));assert(html.includes('data-dash-line="BL"'));assert(html.includes('RM 100.00'));
+assert(!html.includes('data-dash-cycle'));assert(html.includes('data-dash-line="BL"'));assert(html.includes('RM 100.00'));
 showSide('BL');assert(elements.bmDetailSide.innerHTML.includes('RM 100.00 above quotation'));
-assert(elements.bmDetailSide.innerHTML.includes('Original Invoice PDF'));
-assert(elements.bmDetailSide.innerHTML.includes('User explanation'));
+assert(elements.bmDetailSide.innerHTML.includes('The invoice page'));
+assert(/data-fold="pdf"/.test(elements.bmDetailSide.innerHTML));
 r=data([l('Invoice A',60,'c'),l('Invoice B',40,'c')],[q('c',100)]);
 context.state.record=r;showSide('Invoice A');
 assert(elements.bmDetailSide.innerHTML.includes('2 invoice lines'));
@@ -40,7 +40,6 @@ assert.equal(feeDiagnosis(l('Truck',200,'x',{flags:['EQUIPMENT_MISMATCH']}),q('x
 assert.equal(feeDiagnosis(l('Truck',200,'x',{flags:['QUANTITY_MISMATCH']}),q('x',200),0,false).key,'quantity');
 r=data([l('Approved fee',120,'x',{status:'VerifiedQuotation'})],[q('x',100)]);
 context.state.record=r;d=dashboardData(r);assert.equal(d.approvedVariance,1);
-assert(dashboardHtml(r).includes('Approved · difference'));
-assert(dashboardHtml(r).includes('Largest price differences'));
+assert(/bm-dash-approved">Approved</.test(dashboardHtml(r))&&dashboardHtml(r).includes('+RM 20.00'));
 assert(!dashboardHtml(data([l('<script>alert(1)</script>',2,null)],[])).includes('<script>alert'));
 console.log('V129A REGRESSION PASS: grouped PDF drawer comparison, diagnostic questions, graph controls, long Q-number, HTML escaping, approved variance transparency');

@@ -112,7 +112,7 @@ function workspace(state) {
     check('which invoices charge the same fee', x.billedOn({ rows: [{ invoiceRef: 'A' }, { invoiceRef: 'B' }, { invoiceRef: 'A' }] }) === 'A and B' && x.billedOn({ rows: [{ invoiceRef: 'A' }] }) === 'A');
     check('an invoice that prints another project than its job', x.projectDiffers(['PL3002'], ['PL3001']) && !x.projectDiffers(['PL3001/A'], ['PL3001']) && !x.projectDiffers([], ['PL3001']));
     check('an invoice that is in Journey already: said to the user, to the manager and in the findings', (v.match(/rec\.inJourney/g) || []).length >= 5 && v.includes("again?'Already in Journey':'Ready for Journey'") && v.includes('archive them in Manage Fees'));
-    check('one name for one step: Submit to Manager', !v.includes('Complete User Review') && v.includes("actionHtml('user-complete','Submit to Manager')")); }
+    check('one name for one step: Send to the Manager', !v.includes('Complete User Review') && !v.includes('Submit to Manager') && v.includes('data-wf="user_complete">Send to the Manager')); }
 
   /* ── a slow line: what is typed while a form is being saved ── */
   { const wo = read('workorders.js'), dl = read('deliveries.js'), pk = read('packing_board.js'), iv = read('invoice_verification.js');

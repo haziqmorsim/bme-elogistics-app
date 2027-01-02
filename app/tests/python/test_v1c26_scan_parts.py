@@ -31,7 +31,9 @@ def fake_page(temp_name, index, light=False, ai=False):
                           'summary': {}}], 'pageErrors': []}
 v46_batch_ocr.run_page = fake_page
 
-src = scan_parts.source(pdf, 'synthetic.pdf', '')
+src0 = scan_parts.source(pdf, 'synthetic.pdf', '')
+check('source: no pages given: every page is looked at first (1D81, test_v1d81.py)', src0['pages'] == [] and src0['look'] == [1, 2, 3] and src0['pageCount'] == 3, src0)
+src = scan_parts.source(pdf, 'synthetic.pdf', '1-3')
 check('source: every page listed', src['pages'] == [1, 2, 3] and src['pageCount'] == 3, src)
 src2 = scan_parts.source(pdf, 'synthetic.pdf', '2-3')
 check('source: selected pages only', src2['pages'] == [2, 3], src2)
@@ -41,11 +43,11 @@ except ValueError as e:
     check('finish before the pages are read is refused', 'not read yet' in str(e), e)
 for p in (3, 1, 2):          # any order, as the parallel requests finish
     scan_parts.page(src['ref'], p)
-paged, blob, name = scan_parts.finish(src['ref'])
+paged, blob, name, looks = scan_parts.finish(src['ref'])
 whole = v46_batch_ocr.scan_batch(pdf, [0, 1, 2])
 key = lambda r: [(i['invoiceRef'], i['pages'], [f['netRM'] for f in i['fees']]) for i in r['invoices']]
 check('page by page = whole PDF (same invoices, pages and fees)', key(paged) == key(whole) and key(paged) == [('INV-1', [1, 2], [100.0, 200.0]), ('INV-2', [3], [300.0])], (key(paged), key(whole)))
-check('the source and name come back for the evidence copy', blob == pdf and name == 'synthetic.pdf')
+check('the source and name come back for the evidence copy', blob == pdf and name == 'synthetic.pdf' and looks is None)
 try:
     scan_parts.page(src['ref'], 9); check('a page outside the scan is refused', False)
 except ValueError:
@@ -61,7 +63,7 @@ for bad in ('../x', '', 'short'):
     except (ValueError, KeyError):
         check('bad reference refused ' + repr(bad), True)
 one = scan_parts.source(pdf, 'synthetic.pdf', '2'); scan_parts.page(one['ref'], 2)
-r1, _, _ = scan_parts.finish(one['ref'])
+r1, _, _, _ = scan_parts.finish(one['ref'])
 check('one page: exactly the one-page result', key(r1) == [('INV-1', [2], [200.0])], key(r1))
 
 # 1C30: the PDF is fetched from the database at most once per server instance (Supabase egress)
@@ -82,6 +84,14 @@ check('another instance downloads once, then keeps it', b2 == pdf and sum(q.star
 scan_parts._db = _orig_db
 scan_parts.drop(two['ref'])
 check('dropped scan: instance copy removed', not scan_parts._cache_file(two['ref']).exists())
+# 1D81: a month of papers in one PDF: its room in the database is given back when nobody else is scanning
+size = lambda: [scan_parts._db().execute("SELECT pg_total_relation_size('bm_scan_sources')+pg_total_relation_size('bm_scan_source_pages')").fetchone()[0]][0]
+with scan_parts._db() as c:
+    c.execute('DELETE FROM bm_scan_sources'); c.execute('DELETE FROM bm_scan_source_pages')
+noise = os.urandom(3000000); big = scan_parts.keep_blob(b'%PDF' + noise, 'big.pdf'); other = scan_parts.keep_blob(b'%PDF' + noise, 'other.pdf'); full = size()
+scan_parts.drop(big); still = scan_parts.take_blob(other)
+check('… another scan is waiting: nothing of it is touched', full > 6000000 and still == b'%PDF' + noise, full)
+scan_parts.drop(other); check('… the last one is done: the space is free again', size() < 200000, size())
 
 # quotation pictures: extra readings later on the cloud host
 import quote_pages   # noqa: E402
@@ -101,7 +111,7 @@ check('PC: extra readings straight away (as before)', pg2.get('alternates') == [
 srv = open(os.path.join(ROOT, 'server.py'), encoding='utf-8').read()
 js = open(os.path.join(ROOT, 'web', 'bm_big_upload.js'), encoding='utf-8').read()
 wb = open(os.path.join(ROOT, 'web', 'quotation_workbench.js'), encoding='utf-8').read()
-check('server: page-by-page routes under the invoice / verification permissions', "/api/(?:invoice|invoice-verification)/scan-parts/(source|pages|page|state|finish)" in srv)   # 1C57: + pages
+check('server: page-by-page routes under the invoice / verification permissions', "/api/(?:invoice|invoice-verification)/scan-parts/(source|look|choose|pages|page|state|finish)" in srv)   # 1C57: + pages; 1D81: + look, choose
 check('page: several pages at the same time, progress answered locally', 'pagedScan' in js and "path === '/api/scan/progress'" in js and 'lane()' in js)
 check('quotation: extra readings only when the normal reading does not add up', 'async function qaFillAlternates' in wb and 'qaGrandOk(res)' in wb and 'await qaFillAlternates(d' in wb)
 check('price history: Details opens the fee source detail', 'BMOpenFeeRecord' in wb and 'BMOpenFeeRecord' in open(os.path.join(ROOT, 'web', 'index.html'), encoding='utf-8').read())

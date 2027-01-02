@@ -408,6 +408,10 @@ def scan_batch(blob, pages, ocr=True, page_results=None, keep_other=False):
                 docs[key]['crossPassFeeDiscrepancies'] = list(inv.get('crossPassFeeDiscrepancies') or [])
                 continue
             doc = docs[key]
+            if doc is not next(reversed(docs.values())) and repeat_page_of(doc, inv):       # 1D81: a copy of it further back in the PDF
+                doc['pages'].extend(inv.get('pages') or [])
+                doc['warnings'] = list(doc.get('warnings') or []) + ['Page %s repeats this invoice\'s amounts (schedule / copy) — not counted again' % (idx + 1)]
+                continue
             doc['pages'].extend(inv.get('pages') or [])
             doc['fees'].extend(inv.get('fees') or [])
             doc['pageDates'] = list(doc.get('pageDates') or [doc.get('invoiceDate') or '']) + [inv.get('invoiceDate') or '']

@@ -443,6 +443,20 @@ def proposed_matches(lines, candidates):
         if sum(1 for _,l in pending if numeric(l.get('netRM')) is not None and money_equal(numeric(l.get('netRM')),actual))!=1:continue
         proposals[i]=(max(.72,min(.89,match_score(lines[i].get('description'),q.get('matchDescription') or q.get('description')))),q)
         lines[i]['_amountMatch']=True
+    # 1D81: a haulier writes only the way, one row for each trip ("Subang to Melaka", twice): they are the lorry of the job that has their
+    # rate, as long as it has trips left
+    lorries=[q for q in candidates if q.get('id') and q.get('qty') and q.get('total') is not None and _transport_fee(q.get('description')) and not _BESIDE_THE_TRIP.search(str(q.get('description') or ''))]
+    if lorries:
+        gone={}
+        for i,(_,q) in proposals.items():gone[q['id']]=gone.get(q['id'],0)+(numeric(lines[i].get('quantity')) or 0)
+        for i,line in enumerate(lines):
+            n,net=numeric(line.get('quantity')),numeric(line.get('netRM'))
+            if i in proposals or not n or not net or net<0 or not _way_only(line):continue
+            hits=[q for q in lorries if _same_rate(line,q) and gone.get(q['id'],0)+n<=q['qty']+.0001
+                  and not equipment_conflict(_equipment_text(line),_equipment_text(q))]
+            if len(hits)==1:
+                proposals[i]=(.8,hits[0]);gone[hits[0]['id']]=gone.get(hits[0]['id'],0)+n
+                lines[i]['_amountMatch']=True
     # V164E: an invoice fee the quotation covers inside an inclusive price ("FOB charges incl. THC, B/L")
     # links to that price. Several invoice fees may share it; they are then reviewed as one combined amount.
     bundles=[q for q in candidates if q.get('id') and q.get('includes')]
@@ -740,7 +754,7 @@ def evaluate_fee(line,quoted,peers=None):
     # 1D24: a fee a person chose (choose_match) is not "AI is not sure"
     if quoted and line.get('matchBasis')!='manual' and not any(sc>=.70 for sc,_ in ranked_matches(line,[quoted])) and not (quoted.get('includes') and included_hit(line,quoted)>=.8):
         same_money=actual is not None and quoted.get('total') is not None and money_equal(actual,quoted['total'])
-        if not (line.get('matchBasis')=='amount' and same_money and amount_match_allowed(line,quoted)):
+        if not (line.get('matchBasis')=='amount' and (same_money and amount_match_allowed(line,quoted) or _way_only(line) and _same_rate(line,quoted))):
             flags.append('LOW_CONFIDENCE_QUOTE_MATCH')
     if not line.get('classificationVerified'):flags.append('CLASSIFICATION_REQUIRES_CONFIRMATION')
     return list(dict.fromkeys(flags))
@@ -790,6 +804,7 @@ def preview(invoice,quotation,supplier_id):
               'shipmentMeasurementEvidence':measurements.get('measurementEvidence') or [],
               'shipmentMeasurementsVerified':False,
               'status':'Pending','postedId':None}
+        if isinstance(entry.get('doPage'),int) and not isinstance(entry.get('doPage'),bool) and 0<entry['doPage']<=300:line['doPage']=entry['doPage']   # 1D81: its delivery order is a page of the same PDF
         line['_q']=proposed
         # Invoice header routes and quotation meta are contextual suggestions, never fee-level proof.
         line['aiInterpretation']['routeSource']='Printed fee line' if (route_guess['origin'] and route_guess['destination']) or line.get('routeText') else 'Contextual header or quotation fallback; reviewer must verify' 
@@ -1129,13 +1144,36 @@ def create(data,actor,part=None):
                  'quoteFeeOptions':quote_rows(quotation,supplier_id),
                  'sourceSummary':invoice.get('summary') if isinstance(invoice.get('summary'),dict) else {},
                  'createdAt':now,'createdBy':audit_actor.actor_name(actor),'createdByUserId':(actor or {}).get('id'),'events':[{'action':'CREATED','at':now,'by':audit_actor.actor_name(actor)}]}
+        write_parts(conn,payload,payload['quoteFeeOptions'])
         if part:
             if part.get('dry'):return payload
             payload['split']=part['split'];payload['events'][0]['part']='%d of %d'%(part['split']['nth'],part['split']['of'])
         conn.execute('INSERT INTO bm_invoice_verifications(id,quote_id,invoice_ref,supplier_id,payload,created_at,updated_at) VALUES(?,?,?,?,?,?,?)',(rid,quote_id,ref,supplier_id,packed(payload),now,now))
         audit_actor.log_event(conn,'invoice_verification',rid,'CREATE',actor,after={'invoiceRef':ref,'lineCount':len(lines)})
         conn.commit()
-    return payload
+    return attach_orders(rid,actor) or payload
+
+def attach_orders(rid,actor):
+    """1D81: the delivery order of a trip stands behind the invoice in the same PDF, its number was found there (invoice_pages.match_orders): that
+    page is attached by itself. Nobody has looked at it yet: the person opens it and says whether it is the one of this trip."""
+    rec=get_record(rid);options={q['id']:q for q in rec.get('quoteFeeOptions') or []}
+    todo=[x for x in rec.get('lines') or [] if x.get('doPage') and not x.get('supportDocuments') and _trip_line(x,options.get(x.get('quoteRowId')))]
+    done=[]
+    for x in todo:
+        try:add_invoice_page(rid,x['id'],{'docType':'DO','invoicePage':x['doPage']},actor);done.append(x['id'])
+        except Exception as exc:print('Delivery order page not attached:',type(exc).__name__,str(exc)[:120],flush=True)
+    if not done:return None
+    with db.connect(DB,timeout=20) as conn:
+        conn.execute('BEGIN IMMEDIATE');_table(conn)
+        rec=json.loads(conn.execute('SELECT payload FROM bm_invoice_verifications WHERE id=? FOR UPDATE',(rid,)).fetchone()[0])
+        for x in rec['lines']:
+            if x['id'] not in done:continue
+            kept=[f for f in x.get('flags') or [] if f=='MULTIPLE_EQUIPMENT_REVIEW']
+            x['flags']=list(dict.fromkeys(evaluate_fee(x,options.get(x.get('quoteRowId')),rec['lines'])+kept))
+        write_parts(conn,rec,rec.get('quoteFeeOptions'))
+        conn.execute('UPDATE bm_invoice_verifications SET payload=?,updated_at=? WHERE id=?',(packed(rec),utc(),rid))
+        conn.commit()
+    return rec
 
 # Four-stage approval: OCR -> user review -> manager -> COO. These decisions
 # are separate from any Journey / ACTUAL posting or invoice payment approval.
@@ -1205,7 +1243,7 @@ def explain_fee(rid,line_id,data,actor):
         if line.get('status') in ('Confirmed','VerifiedQuotation'):
             raise ValueError('Already approved fee is immutable')
         old=line.get('reason') or ''
-        line['reason']=reason
+        line['reason']=reason;line.pop('reasonAuto',None)
         line['evidencePending']=bool((data or {}).get('evidencePending',False))
         # Older explain forms send no category: keep what the User picked before.
         category=str((data or {}).get('reasonCategory') if 'reasonCategory' in (data or {}) else line.get('reasonCategory') or '').strip().upper()
@@ -1256,6 +1294,7 @@ def choose_match(rid,line_id,data,actor):
                 if x is line or (x.get('quoteRowId') and x['quoteRowId'] in (before,chosen)):
                     kept=[f for f in x.get('flags') or [] if f in ('MULTIPLE_EQUIPMENT_REVIEW','PRINTED_INVOICE_NET_MISMATCH')]
                     x['flags']=list(dict.fromkeys(evaluate_fee(x,by_id.get(x.get('quoteRowId')),rec['lines'])+kept))
+            write_parts(conn,rec,options)
             rec.setdefault('events',[]).append({'action':'FEE_MATCHED','lineId':line_id,'at':now,'by':who,'before':name(before),'after':name(chosen)})
             rec['events']=rec['events'][-400:]
             conn.execute('UPDATE bm_invoice_verifications SET payload=?,updated_at=? WHERE id=?',(packed(rec),now,rid))
@@ -1329,6 +1368,45 @@ def _in_journey(conn, rec):
     same=_same_invoice(conn,rec,json.loads(row[0]) if row else {})
     return {'text':_same_invoice_text(rec,same),'excel':all(k.startswith('excel:') for k,_ in same)} if same else None
 
+def _same_rate(line,quoted):
+    n,m=numeric(line.get('quantity')),numeric(quoted.get('qty'));net,total=numeric(line.get('netRM')),numeric(quoted.get('total'))
+    return bool(n and m and net and total) and n>0 and m>0 and net>0 and abs(net/n-total/m)<=max(.02,total/m*.0005)
+
+def _at_quoted_rate(line,quoted):
+    """This row has the quoted rate for its quantity, and a quantity smaller than the quoted one."""
+    return _same_rate(line,quoted) and numeric(line.get('quantity'))<numeric(quoted.get('qty')) and not set(line.get('flags') or []) & {'EQUIPMENT_MISMATCH','UOM_MISMATCH','OCR_REVIEW_REQUIRED','LOW_CONFIDENCE_QUOTE_MATCH'}
+
+def part_says(line,quoted,billed=None,peers=()):
+    """1D81: a part of the quantity at the quoted rate (one container of two, three trips of ten, two trips on two rows) is no difference
+    to explain: what happened is plain, and the system writes it. '' when it is anything else, or when the rows and the other invoices
+    together ask for more than was quoted."""
+    if not quoted or quoted.get('includes') or not _at_quoted_rate(line,quoted):return ''
+    group=[x for x in peers if x is not line and x.get('quoteRowId')==line.get('quoteRowId')]
+    if not all(_at_quoted_rate(x,quoted) for x in group):return ''
+    b=(billed or {}).get(line.get('quoteRowId')) or {};total=numeric(quoted.get('total'))
+    here=round(sum(numeric(x.get('netRM')) for x in [line]+group),2)
+    if b.get('over') or here+(b.get('before') or 0)>total+.02*(1+len(group)):return ''
+    f=lambda x:('%.3f'%x).rstrip('0').rstrip('.')
+    part=('%s of %s %s'%(f(numeric(line.get('quantity'))),f(numeric(quoted.get('qty'))),quoted.get('uom') or line.get('uom') or '')).strip()
+    refs=', '.join(dict.fromkeys(x.get('invoiceRef') for x in b.get('rows') or [] if x.get('invoiceRef')))
+    whole=abs(here+(b.get('before') or 0)-total)<=.02*(1+len(group))
+    if refs:return ('%s on this invoice, the rest was on %s. Together they are what was quoted.' if whole else '%s on this invoice, another part was on %s. The rest comes later.')%(part,refs)
+    if group and whole:return '%s, at the quoted rate. The %d rows together are what was quoted.'%(part,len(group)+1)
+    return '%s on this invoice, at the quoted rate. The rest comes on another invoice.'%part
+
+def write_parts(conn,rec,options):
+    """The words of part_says on every open fee that has no reason of a person (again after a fee was matched with another one)."""
+    lines=rec.get('lines') or []
+    open_=[x for x in lines if x.get('status') not in ('Confirmed','VerifiedQuotation') and (x.get('reasonAuto') or not str(x.get('reason') or '').strip())]
+    if not open_:return
+    try:billed=_billed_before(conn,rec,options)[1]
+    except Exception:billed={}
+    by={q['id']:q for q in options or []}
+    for x in open_:
+        said=part_says(x,by.get(x.get('quoteRowId')),billed,lines)
+        if said:x.update(reason=said,reasonAuto=True,reasonCategory=x.get('reasonCategory') or '')
+        elif x.pop('reasonAuto',None):x['reason']=''
+
 def _user_exception_needed(line, quote):
     """An OCR placeholder UOM must not create a fake staffing task.
 
@@ -1389,7 +1467,8 @@ def transition_review(rid, action, data, actor):
             billed=_billed_before(conn,rec,quote_options.values())[1]
             for i,line in enumerate(lines,1):
                 q=quote_options.get(line.get('quoteRowId'))
-                if (_user_exception_needed(line,q) or billed.get(line.get('quoteRowId'),{}).get('over')) and len(str(line.get('reason') or '').strip())<10 and line.get('status')!='Flagged':
+                said=len(str(line.get('reason') or '').strip())>=10 and not (line.get('reasonAuto') and 'SERVICE_EVIDENCE_REQUIRED' in (line.get('flags') or []))
+                if (_user_exception_needed(line,q) or billed.get(line.get('quoteRowId'),{}).get('over')) and not said and line.get('status')!='Flagged':
                     missing.append(str(i)+' '+str(line.get('description') or 'Fee'))
             if missing:raise ValueError('Explain or mark evidence pending for: '+', '.join(missing[:8]))
         if action=='coo_finalize':
@@ -1490,6 +1569,7 @@ def rematch_review(rid, actor):
         by_id={q['id']:q for q in choices}
         for line in eligible:
             line['flags']=evaluate_fee(line,by_id.get(line.get('quoteRowId')),lines)
+        write_parts(conn,rec,choices)
         rechecked=len(eligible)-matched
         now=utc();rec.setdefault('events',[]).append({'action':'AI_REMATCH_SUGGESTIONS','at':now,'by':audit_actor.actor_name(actor),'matched':matched,'rechecked':rechecked})
         rec['events']=rec['events'][-400:]
@@ -1519,9 +1599,10 @@ def confirm_clean_matches(rid, actor):
         if billed.get(line.get('quoteRowId'),{}).get('over'):continue   # 1D21: billed on another invoice too — decided one by one
         quote=quote_rows_by_id.get(line.get('quoteRowId'))
         if not quote or numeric(quote.get('total')) is None or numeric(line.get('netRM')) is None:continue
-        if abs(quote['total']-numeric(line['netRM']))>.02:continue
+        part=bool(line.get('reasonAuto') and part_says(line,quote,billed,rec.get('lines') or []))      # 1D81: one container of two, at the quoted rate
+        if abs(quote['total']-numeric(line['netRM']))>.02 and not part:continue
         if line.get('matchBasis')=='manual' and match_score(line.get('description'),quote.get('matchDescription') or quote.get('description'))<.7:continue   # 1D24: two unlike names put together by hand: the manager looks at it
-        if any(k in evaluate_fee(line,quote) for k in ('PRICE_VARIANCE','UNMATCHED_FEE','UOM_MISMATCH','QUANTITY_MISMATCH','EQUIPMENT_MISMATCH','MISSING_QUOTED_AMOUNT','LOW_CONFIDENCE_QUOTE_MATCH','SERVICE_EVIDENCE_REQUIRED','OCR_REVIEW_REQUIRED')):continue
+        if any(k in evaluate_fee(line,quote) and not (part and k in ('PRICE_VARIANCE','QUANTITY_MISMATCH')) for k in ('PRICE_VARIANCE','UNMATCHED_FEE','UOM_MISMATCH','QUANTITY_MISMATCH','EQUIPMENT_MISMATCH','MISSING_QUOTED_AMOUNT','LOW_CONFIDENCE_QUOTE_MATCH','SERVICE_EVIDENCE_REQUIRED','OCR_REVIEW_REQUIRED')):continue
         eligible.append(line['id'])
     confirmed=0;skipped=[]
     for line_id in eligible:
@@ -1768,6 +1849,16 @@ _TRIP_WORDS={'HAULAGE','TRANSPORT','TRANSPORTATION','TRUCK','LORRY','WAITING','U
 
 def _transport_fee(description):
     return bool(tokens(description) & _TRIP_WORDS) or _fee_family(description)=='INLAND_TRANSPORT'
+
+_BESIDE_THE_TRIP=re.compile(r'\b(?:EXTRA|ADDITIONAL|WAITING|OVER\s*-?NIGHT|DETENTION|DEMURRAGE|TOLL|SURCHARGE|FUEL|PERMIT|ESCORT|(?:UN)?LOADING|(?:UN)?STUFFING|LABOU?R|DROP|PICK|STAND\s*-?BY|CANCEL\w*)\b',re.I)
+
+def _way_only(line):
+    """The fee is written as a way and nothing else: "Subang to Melaka"."""
+    d=str(line.get('description') or '')
+    if _BESIDE_THE_TRIP.search(d):return False
+    if _transport_fee(d) or _fee_family(d):return line.get('tripDetails') is True
+    route=understand(d,'')['route']
+    return bool(route.get('origin') and route.get('destination')) or bool(re.fullmatch(r"\s*[A-Za-z][A-Za-z .,'()&/-]{1,40}\s+(?:to|ke)\s+[A-Za-z][A-Za-z .,'()&/-]{1,40}\s*",d,re.I))
 
 def _trip_line(line,quoted=None):
     """1D80: a haulier writes only the way ("Subang to Penang", the D/O and the lorry beside it): no word says transport, and the fee could be
@@ -2060,6 +2151,7 @@ def update_line(rid,line_id,data,actor):
         equipment_changed=changed(equip_fields)
         money_changed=changed(money_fields)
         measurement_changed=changed(measurement_fields)
+        was_said=str(line.get('reason') or '')
         trip_changed=line.get('tripDetails') and changed(('deliveryOrderRefs','vehicleRegistration','vehicleMarker','serviceDate'))
         if description_changed:
             old_match=line.get('quoteRowId') or ''
@@ -2143,6 +2235,8 @@ def update_line(rid,line_id,data,actor):
         if reconcile['status']=='MISMATCH':
             line['flags'].append('PRINTED_INVOICE_NET_MISMATCH')
         line['status']='Pending'
+        if 'reason' in data and str(data.get('reason') or '').strip()!=was_said.strip():line.pop('reasonAuto',None)
+        write_parts(conn,rec,rec.get('quoteFeeOptions'))
         now=utc()
         rec['events'].append({'action':'EDIT','lineId':line_id,'at':now,'by':audit_actor.actor_name(actor)})
         rec['events']=rec['events'][-400:]

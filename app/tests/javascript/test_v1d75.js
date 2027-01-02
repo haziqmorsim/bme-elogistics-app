@@ -63,8 +63,10 @@ check('the button of the top bar', /verification:\['↓ Export invoices'/.test(w
   check('quoted + difference + what has no quoted price = the invoice', d.quoteComparable === 6500 && d.variance === 120 && d.noPrice === 350 && Math.abs(d.quoteComparable + d.variance + d.noPrice - d.invoiceTotal) < .001, d);
   check('… and the page shows all of them', /Invoice before SST<\/small><strong>RM 6,970\.00/.test(h) && /Price difference<\/small><strong>\+RM 120\.00/.test(h) && /No quotation price<\/small><strong>RM 350\.00/.test(h));
   const clean = { ...rec, lines: rec.lines.slice(0, 1) }; check('… without that box when every fee was quoted', !/No quotation price<\/small>/.test(box.fn.dashboardHtml(clean)) && /data-n="4"/.test(box.fn.dashboardHtml(clean)));
-  const L = { evidence: 'Check evidence / split fees', variance: 'Price difference', unmatched: 'Unmatched / no quote', matched: 'AI matched' }, w = (className, key, more = {}) => box.fn.feePill({ className, quoteId: 'q', diagnostic: { key }, ...more }, L);
-  check('a lorry without its proof, a shared price, a fee nobody quoted: each has its own word', w('evidence', 'service') === 'Proof needed' && w('evidence', 'split') === 'Shared price' && w('unmatched', 'new', { quoteId: '' }) === 'Not quoted' && w('evidence', 'other') === L.evidence && w('variance', 'price') === 'Price difference' && w('approved', 'price', { varianceApproved: true }) === 'Approved · difference'); }
+  // 1D81: one word on each fee, and it says what is left to do
+  const w = (className, key, more = {}, b = [], stage = 'USER_REVIEW') => box.fn.feePill({ className, quoteId: 'q', diagnostic: { key }, ...more }, { approvalBlockers: b }, stage)[0], open = { needsExplanation: true };
+  check('a trip without its paper, one whose paper nobody looked at, a fee without a reason: each has its own word', w('evidence', 'service', open, ['Transport approval requires an attached delivery order']) === 'Needs its D/O' && w('evidence', 'service', {}, ['Reviewer must inspect the uploaded transport evidence']) === 'Look at its D/O' && w('variance', 'price', open, ['Explain exceptions']) === 'Needs a reason' && w('unmatched', 'new', open) === 'Needs a reason', [w('evidence', 'service', open, ['Transport approval requires an attached delivery order']), w('variance', 'price', open, ['Explain exceptions'])]);
+  check('… and when nothing is left: OK, or Explained; for the manager: To approve, then Approved', w('matched', 'clear') === 'OK' && w('variance', 'price') === 'Explained' && w('variance', 'price', { pending: true }) === 'Answer pending' && w('matched', 'clear', {}, [], 'COO_REVIEW') === 'To approve' && w('approved', 'price', { approved: true, varianceApproved: true }) === 'Approved'); }
 
 /* 4 · several containers, a price per trip */
 { const c = require(path.join(__dirname, '..', '..', 'web', 'quote_record_calc.js')), C = c.qty ? c : globalThis.BMQuoteCalc;
@@ -74,7 +76,7 @@ check('the button of the top bar', /verification:\['↓ Export invoices'/.test(w
 
 /* 5 · the page that scans an invoice: what comes first stands first */
 { const h = web('invoice_verification.html'), at = s => h.indexOf(s);
-  check('the file, the button, then the job (it is found on the paper)', at('id="pdf"') > 0 && at('id="pdf"') < at('id="scan"') && at('id="scan"') < at('id="quoteFind"') && at('id="quoteFind"') < at('id="supplier"') && at('id="supplier"') < at('id="invoiceRef"'));
+  check('the file, then the job (it is found on the paper); what the system does by itself is not on the page', at('id="pdf"') > 0 && at('id="pdf"') < at('id="quoteFind"') && at('id="quoteFind"') < at('id="supplier"') && /<div class="vx-twice">[^\n]*id="pageMode"/.test(h) && /\.vx-twice\{[^}]*display:none/.test(web('bm_verification_v132.css') + h));
   check('every field is there once', ['pdf', 'scan', 'clearScan', 'quoteFind', 'quote', 'supplier', 'pageMode', 'pageRange', 'invoiceRef', 'feeCount', 'currencyVerified', 'pagesReviewed', 'supplierReason', 'create'].every(k => h.split(`id="${k}"`).length === 2)); }
 for (const f of ['bm_ask.js', 'invoice_sheet.js']) check('English only: ' + f, !/[\u3400-\u9fff]/.test(web(f)));
 console.log(`1D75: ${P} passed, ${F} failed`); process.exit(F ? 1 : 0);

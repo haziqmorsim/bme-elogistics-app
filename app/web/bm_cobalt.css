@@ -19,7 +19,6 @@
 @font-face{font-family:"Barlow";font-style:normal;font-weight:600;font-display:swap;src:url(barlow-ext-600.woff2?v=1C88) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
 @font-face{font-family:"Barlow";font-style:normal;font-weight:700;font-display:swap;src:url(barlow-ext-700.woff2?v=1C88) format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
 
-
 /* ── the palette ─────────────────────────────────────────────────────────────
    light "steel": canvas #EEF1F5 · plate #FFFFFF · ink #0F1A33 · graphite #5A6478 · cobalt #1D4FB8 · rule #DFE3EA
    dark "blueprint night": canvas #0A1222 · plate #111B2F · ink #E7ECF6 · graphite #93A0BA · cobalt #7AA2FF · rule #22304C */
@@ -114,7 +113,6 @@ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130{--vx-card:va
  --vx-line:var(--c-line);--vx-line-2:var(--c-line2);--vx-input:var(--c-plate);--vx-shadow:var(--c-sh1);--vx-radius:var(--c-r3);--bm-surface:var(--c-plate2);--bm-muted:var(--c-ink3);
  background:var(--c-canvas)!important}
 
-
 /* ── canvas and type ─────────────────────────────────────────────────────────── */
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e),html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body{background:var(--c-canvas)!important;color:var(--c-ink)}
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body{font-family:var(--c-sans)!important;font-size-adjust:.53;font-feature-settings:"liga" 1,"kern" 1;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
@@ -157,7 +155,6 @@ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body :is(input:
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body table th{color:var(--c-ink3);font-weight:600;font-size:12.5px}
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body :is(kbd,.kb,.bmf-k){font-family:var(--c-sans)!important;font-size:11.5px!important;font-weight:600!important;color:var(--c-ink3)!important;background:var(--c-plate2)!important;
  border:1px solid var(--c-line2)!important;border-bottom-width:2px!important;border-radius:5px!important;padding:1px 6px!important;box-shadow:none!important}
-
 
 /* pseudo-element labels follow the same type rules */
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body *::before,html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body *::after{text-transform:none!important;letter-spacing:normal!important}
@@ -231,7 +228,6 @@ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body :is(#bmToTop,.bm-to-
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body :is(#toast,.toast,.bm-toast){background:var(--c-ink)!important;color:var(--c-plate)!important;border:0!important;box-shadow:var(--c-sh2)!important;border-radius:var(--c-r2)!important}
 html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body :is(#toast,.toast,.bm-toast){background:var(--c-plate3)!important;color:var(--c-ink)!important;border:1px solid var(--c-line2)!important}
 
-
 /* ══ Jobs (quotation_workbench.html) ═══════════════════════════════════════════ */
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130q{color:var(--c-ink)}
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130q header.quote-top{background:var(--c-plate)!important;border-bottom:1px solid var(--c-line)!important;box-shadow:none!important;color:var(--c-ink)!important}
@@ -267,7 +263,6 @@ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130q .quotation-
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130q .quotation-list-table td.quotation-number,html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130q .quotation-list-table td.quotation-number *{color:var(--c-cobalt)!important;font:600 14.5px/1.2 var(--c-sans)!important;font-variant-numeric:tabular-nums}
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130q .quotation-list-table td.quotation-project :is(b,strong){color:var(--c-ink)!important}
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130q :is(.library-tools label,.library-tools .lib-search){color:var(--c-ink3)!important;font:600 12.5px/1.3 var(--c-sans)!important}
-
 
 /* ══ Journey: the model and its overlays ═══════════════════════════════════════ */
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body main.wrap>section.heading.bmf-on{border-radius:var(--c-r4)!important;border:1px solid var(--c-line)!important;box-shadow:none!important;background:var(--c-canvas)!important}
@@ -331,7 +326,6 @@ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bmf .bmf-rail butto
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bmf .bmf-rail button .v{grid-column:1/3!important}
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bmf .bmf-rail button::before{box-shadow:none!important;background:var(--c-cobalt)!important;opacity:1!important;width:2px!important}
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bmf .bmf-rail button .t{font-size:12.5px!important}
-
 
 /* ── 60 · modules: one primary button, flat heads, no decorative colour bars ─────────────────────────── */
 
@@ -440,7 +434,6 @@ html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .
 html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .pk-tablewrap{background:var(--c-plate)!important}
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .pk-table th{background:var(--c-plate3)!important;color:var(--c-ink3)!important}
 
-
 /* ── 70 · the Insights cost map: the steel plate, ink money, one hue for "how much", cobalt for "the one you picked" ── */
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bmm{--line:var(--c-line);--panel:var(--c-plate);--ink:var(--c-ink);--mute:var(--c-ink3);--cy:var(--c-cobalt);--amber:var(--c-ink);
  background:var(--c-plate)!important;background-image:none!important;border:1px solid var(--c-line)!important;box-shadow:var(--c-sh1)!important}
@@ -487,7 +480,6 @@ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bmm .bmm-routes{bac
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bmm .bmm-site:is(:hover,.on){background:var(--c-plate2)!important}
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bmm .bmm-site .t b{color:var(--c-ink)!important}
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .bmm .bmm-site :is(.i,.t small){color:var(--c-ink3)!important}
-
 
 /* ── 80 · the sign-in pages and the opening film ────────────────────────────────────────────── */
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body main#card.card button.btn:not(.secondary):not(:disabled){background:var(--c-cobaltFill)!important;background-image:none!important;border-color:var(--c-cobaltFill)!important;
@@ -648,7 +640,7 @@ html[data-theme="light"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.
 html[data-theme="light"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .bm-verdict.issue{background:var(--c-warnSoft)!important;border-color:transparent!important;color:var(--c-warn)!important}
 html[data-theme="light"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .bm-verdict.good{background:var(--c-goodSoft)!important;border-color:transparent!important;color:var(--c-good)!important}
 html[data-theme="light"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .vx-step:not(.vx-step-done) .vx-step-dot{background:var(--c-plate)!important}
-html[data-theme="light"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .bm-rv .bm-donut-core{background:var(--c-plate)!important}
+
 html[data-theme="light"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 :is(input[type=file],input[type=checkbox]){background-color:var(--c-plate)!important}
 /* 1D21: the word at the end of a fee's row can be read: the colour of the word on a light tint of itself (it was dark on dark) */
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .bm-dash-fee-status{border-color:transparent!important}

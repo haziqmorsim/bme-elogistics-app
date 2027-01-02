@@ -5,7 +5,7 @@ const source=fs.readFileSync(__dirname+'/../../web/invoice_verification.js','utf
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const elements={bmDetailSide:{innerHTML:'',hidden:true},bmDetailOverlay:{hidden:true}};
 let role='user';
-const context={state:{record:null,dashboardFilter:'all',showAllFees:false},E:id=>elements[id]||({}),esc,can:(...r)=>r.includes(role),canPrepare:()=>['user','admin'].includes(role),canApprove:()=>['manager','admin'].includes(role),   /* 1C91: as the page decides them with the role defaults */
+const context={state:{record:null,dashboardFilter:'all',showAllFees:false,folds:new Set()},E:id=>elements[id]||({}),esc,can:(...r)=>r.includes(role),canPrepare:()=>['user','admin'].includes(role),canApprove:()=>['manager','admin'].includes(role),   /* 1C91: as the page decides them with the role defaults */
  closeSide:()=>{},wizard:()=>{},render:()=>{},stageOf:()=>context.state.record?.workflowStage||'USER_REVIEW',console};
 vm.createContext(context);
 const a=source.indexOf('function feeDiagnosis(r,q,delta,split=false){'),b=source.indexOf('const CODES=window.BM_VERIFICATION_CODES||{};',a);
@@ -52,25 +52,25 @@ st=investigateFee(L('1','DOC',20.4,'q'),Q('q','Doc',20),null);assert.equal(st.si
 st=investigateFee(L('1','X',null,'q'),Q('q','X',100),null);assert.equal(st.diff,null);
 st=investigateFee(L('1','X',100,'q'),Q('q','X',null),null);assert(keys(st).includes('unpriced'));
 
-// Dashboard: stepper, cause graph, explain-next CTA, cause filter.
+// Dashboard: the numbers, the fees with one word each, the cause graph folded (1D81: no stepper, no second list of things to do).
 const rec={id:'r',invoiceRef:'INV-1',quotationNumber:'Q-1000000000',supplier:'CLS',workflowStage:'USER_REVIEW',events:[],pdfDocumentId:3,
  quoteFeeOptions:[Q('q1','Bill of Lading',400),Q('q2','Documentation',20),Q('q3','Transport 10T lorry',1800,1,'TRIP')],
  lines:[L('a','B/L FEE',500,'q1'),L('b','DOCUMENTATION',21.6,'q2'),L('c','TRANSPORT 20T LORRY',2400,'q3',{uom:'TRIP'}),L('d','<img src=x onerror=alert(1)>',50,null)]};
 context.state.record=rec;
 let causes=causeBreakdown(rec);assert.deepEqual(causes.map(c=>c.key).sort(),['equipment','new','tax','unitrate']);
 let html=dashboardHtml(rec);
-assert(html.includes('class="bm-stepper"'));assert(html.includes('4 reason(s) needed'));assert(html.includes('data-dash-explain-next="1"'));
+assert(!html.includes('bm-stepper'));assert.equal((html.match(/>Needs a reason</g)||[]).length,4);
 assert(html.includes('Why the invoice differs'));assert(html.includes('data-dash-filter="cause:tax"'));
-assert(!html.includes('<img src=x'));assert(html.includes('Q-1000000000'));
+assert(!html.includes('<img src=x'));assert(html.indexOf('bm-dash-fees')<html.indexOf('vx-more-fold')&&html.indexOf('vx-more-fold')<html.indexOf('bm-cause-graph'));
 context.state.dashboardFilter='cause:tax';html=dashboardHtml(rec);
 assert(html.includes('SST / tax in amount · 1 fee(s)'));assert(html.includes('data-dash-line="b"'));assert(!html.includes('class="bm-dash-fee" data-dash-line="a"'));
 context.state.dashboardFilter='all';
 
 // Drawer: comparison table, AI findings, keyboard reason form for User only.
 showSide('c');let side=elements.bmDetailSide.innerHTML;
-assert(side.includes('Invoice vs quotation'));assert(side.includes('Different equipment: invoice 20T vs quoted 10T'));
+assert(side.includes('class="bm-compare"'));assert(side.includes('Different equipment: invoice 20T vs quoted 10T'));
 assert(side.includes('data-explain-form="c"'));assert.equal((side.match(/data-reason-cat=/g)||[]).length,REASON_CATEGORIES.length);
-assert(side.includes('Original Invoice PDF'));assert(side.includes('User explanation'));assert(side.includes('data-side-go="'));
+assert(side.includes('The invoice page'));assert(side.includes('What the AI sees'));assert(side.includes('data-side-go="'));
 showSide('d');assert(!elements.bmDetailSide.innerHTML.includes('<img src=x'));
 role='coo';showSide('c');assert(!elements.bmDetailSide.innerHTML.includes('data-explain-form'));role='user';
 rec.workflowStage='MANAGER_REVIEW';showSide('c');assert(!elements.bmDetailSide.innerHTML.includes('data-explain-form'));rec.workflowStage='USER_REVIEW';

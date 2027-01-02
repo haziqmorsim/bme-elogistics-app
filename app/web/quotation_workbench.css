@@ -2336,3 +2336,5 @@ html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c
 html[data-theme="dark"]:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .fq button.lb-a{color:#9dbdff!important}
 .qt-pjq.fq.slim{padding:0;border:0;background:none;box-shadow:none}
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e):not(#c8f) body .lb .lb-a.lb-put{margin-left:8px!important}
+/* 1D81: on a locked job the words that tell how to fill something in are not shown */
+#quoteNumberInput:disabled+#quoteNumberHint,#quoteEditor.qx-final .review-handoff-notice{display:none}

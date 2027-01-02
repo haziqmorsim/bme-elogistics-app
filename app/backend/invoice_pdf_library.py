@@ -1,6 +1,7 @@
 """Private, local PDF evidence library. No automatic inference from invoice numbers."""
 import hashlib
 import json
+import os
 import re
 import uuid
 import time
@@ -165,14 +166,25 @@ def stage_scan(root, original_name, blob):
                 meta.unlink()
             except OSError:
                 pass
-    # Bound temporary storage: only recent scans are useful for approval.
-    pending = sorted(stage_dir.glob('*.json'), key=lambda x:x.stat().st_mtime)
-    for old in pending[:-15]:
-        (stage_dir / (old.stem + '.pdf')).unlink(missing_ok=True)
-        old.unlink(missing_ok=True)
+    # Bound temporary storage: only recent scans are useful for approval (1D81: one PDF can hold the invoices of a month, each kept by itself).
+    pending = sorted(stage_dir.glob('*.json'), key=lambda x:x.stat().st_mtime, reverse=True)
+    room = 400 * 1024 * 1024
+    for k, old in enumerate(pending):
+        pdf = stage_dir / (old.stem + '.pdf')
+        room -= pdf.stat().st_size if pdf.is_file() else 0
+        if k >= 120 or room < 0:
+            pdf.unlink(missing_ok=True)
+            old.unlink(missing_ok=True)
     token = uuid.uuid4().hex
     (stage_dir / (token + '.pdf')).write_bytes(blob)
     (stage_dir / (token + '.json')).write_text(json.dumps({'name': name,'hash':hashlib.sha256(blob).hexdigest()}),encoding='utf8')
+    if os.environ.get('BM_HOSTED') == '1':
+        # 1D81: on the cloud the next request may be answered by another copy of the server, which has no such file
+        try:
+            import scan_parts
+            scan_parts.keep_staged(token, name, blob)
+        except Exception as exc:  # noqa: BLE001 — the file on this copy is still there
+            print('Scan not kept for other copies:', type(exc).__name__, str(exc)[:120], flush=True)
     return token
 
 def finalize_scan(root, token, filename):
@@ -180,6 +192,14 @@ def finalize_scan(root, token, filename):
         raise ValueError('Invalid scan token')
     stage_dir = Path(root) / 'invoice_pdf_storage' / '_pending'
     meta_path, pdf_path = stage_dir / (token + '.json'), stage_dir / (token + '.pdf')
+    hosted = os.environ.get('BM_HOSTED') == '1'
+    if hosted and not (meta_path.is_file() and pdf_path.is_file()):
+        import scan_parts
+        kept = scan_parts.staged(token)
+        if kept:
+            stage_dir.mkdir(parents=True, exist_ok=True)
+            pdf_path.write_bytes(kept[0])
+            meta_path.write_text(json.dumps({'name': kept[1], 'hash': hashlib.sha256(kept[0]).hexdigest()}), encoding='utf8')
     if not meta_path.is_file() or not pdf_path.is_file():
         raise ValueError('Original scanned PDF unavailable; upload it in the Library manually')
     if time.time() - meta_path.stat().st_mtime > STAGE_SECONDS:
@@ -192,6 +212,9 @@ def finalize_scan(root, token, filename):
         raise ValueError('Scanned PDF changed; no PDF was linked')
     result = store(root, filename, blob)
     set_link(root, filename, result['id'])
+    if hosted:
+        import scan_parts
+        scan_parts.drop(token)
     return result
 
 def matching_documents(root, source_reference):

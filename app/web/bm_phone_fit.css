@@ -107,3 +107,8 @@
   html body.bm-v130 .vx-table-card .vx-table:not(#a):not(#b) th button{padding:10px 4px}
   html body .vx-table-card .vx-table:not(#a):not(#b) td:last-child button{width:32px;min-width:0;height:32px;padding:0}
 }
+/* 1D81: on a phone an invoice of the overview takes half the height: two facts side by side, how far it has got stands in the check */
+@media (max-width:640px){
+  html body .vx-table-card table.vx-table.bm-stack:not(#a):not(#b):not(#c) tbody>tr[data-ov-open]{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px}
+  html body .vx-table-card table.vx-table.bm-stack:not(#a):not(#b):not(#c) tbody>tr[data-ov-open]>td:nth-child(4){display:none!important}
+}

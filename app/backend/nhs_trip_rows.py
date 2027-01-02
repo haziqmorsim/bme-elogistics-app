@@ -18,6 +18,7 @@ RETURN = re.compile(r'\s*\(\s*return\s*\)\s*$', re.I)
 
 
 def _money(text):
+    text = re.sub(r'(?<=\d),(\d{2})(?![\d,.])', r'.\1', text)          # 1D81: "450,00" on a small scan is 450.00
     return [Decimal(match.group().replace(',', '')) for match in MONEY.finditer(text)]
 
 

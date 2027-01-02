@@ -20,7 +20,7 @@ check('… and stays as it was for one invoice', sb.ask(rec(8670, [])).rows.leng
 check('the card of the other invoices says it without a work order, too', /With this one: <b>RM 10,470\.00<\/b>, RM 1,800\.00 more than quoted for the job\./.test(sb.card(rec(1800, [4600, 4070]), { invoiceTotal: 1800 })), sb.card(rec(1800, [4600, 4070]), { invoiceTotal: 1800 }));
 sb.WO_STATE.list = [{ id: '1', status: 'Issued', source: { kind: 'quotation', id: 'q', supplierId: 'a' } }, { id: '2', status: 'Issued', source: { kind: 'quotation', id: 'q', supplierId: 'svc:BETAEXAMPLE' } }, { id: '3', status: 'Issued', source: { kind: 'quotation', id: 'q', supplierId: 'svc:OMEGA' } }];
 check('a supplier with a service beside the comparison has both of his work orders here', sb.wo({ quoteId: 'q', supplierId: 'a', serviceId: 'svc:BETAEXAMPLE' }).map(o => o.id).join() === '1,2' && sb.wo({ quoteId: 'q', supplierId: 'svc:OMEGA', serviceId: '' }).map(o => o.id).join() === '3');
-check('the list at the top says it to whoever prepares it and to the manager', (iv.match(/\$\{all\}/g) || []).length === 3 && /check\(!T\.over,`\$\{T\.name\} for this job:/.test(iv));
+check('too much for the job: the list at the top says it to whoever prepares it and to the manager', (iv.match(/T&&T\.over\?all:''/g) || []).length === 3 && /check\(!T\.over,`\$\{T\.name\} for this job:/.test(iv));
 // ── on paper ─────────────────────────────────────────────────────────
 const S = require(path.join(W, 'invoice_sheet.js')), r3 = rec(1800, [4600, 4070]), sheet = S.html({ ...r3, lines: [] }, { rows: [{ name: 'B/L fee', quoted: 'r', quote: 180, invoice: 180, diff: 0, reason: '', papers: [] }], left: [], orders: [], stage: 'Approved', together: T(r3) });
 check('the printed check says it, too', /Other invoices for this job: INV-1 RM 4,600\.00, INV-2 RM 4,070\.00\. All 3 invoices: <b>RM 10,470\.00<\/b>, RM 1,800\.00 more than quoted for the job\./.test(sheet), sheet.slice(-900));
@@ -33,20 +33,8 @@ const two = jb.f([{ supplier: 'Beta Example', n: 2, invoiced: 8670, agreed: 8670
 check('… for each supplier by name when there are several', /Beta Example: RM 8,670\.00 invoiced on 2 invoices/.test(two) && /The same as approved/.test(two) && /RM 100\.00 less than approved/.test(two) && !/Nova/.test(two), two);
 check('… and nothing before there is anything to compare', jb.f([]) === '' && jb.f(undefined) === '');
 check('every linked invoice says its amount', /RM \$\{MONEY\(r\.net\)\} before SST/.test(qw) && /\+invoicedAgainst\(result\.together\)/.test(qw));
-// ── a part now, the rest later ─────────────────────────────────────────────
-const pb = { esc: x => String(x ?? ''), dashboardData: r => ({ rows: r.lines.map(l => ({ id: l.id, needsExplanation: !l.reason, diagnostic: { key: l.kind } })) }) };
-vm.createContext(pb); vm.runInContext(cut(iv, 'function partWords(', '/** 1D75: the kind of reason a difference looks like') + ';this.w=partWords;this.h=partHtml;this.f=partFees;this.say=sayIt', pb);
-const PR = { quoteFeeOptions: [{ id: 'q1', qty: 2, uom: 'CONT' }, { id: 'q2', qty: 10, uom: 'TRIP' }], lines: [{ id: 'a', quoteRowId: 'q1', quantity: 1, kind: 'part' }, { id: 'b', quoteRowId: 'q2', quantity: 3, kind: 'part' }, { id: 'c', quoteRowId: 'q1', quantity: 2, kind: 'clear' }] };
-check('a part at the quoted rate: the sentence stands ready', pb.w(PR, PR.lines[0]) === '1 of 2 CONT on this invoice, at the quoted rate. The rest comes on another invoice.' && pb.w(PR, PR.lines[1]).startsWith('3 of 10 TRIP'), pb.w(PR, PR.lines[0]));
-const before = (b, now, quoted, over) => ({ ...PR.lines[0], billedBefore: { rows: [{ invoiceRef: 'INV-1' }, { invoiceRef: 'INV-1' }], before: b, now, quoted, over } });
-check('… the rest of what was on another invoice', pb.w(PR, before(2450, 2450, 4900)) === '1 of 2 CONT on this invoice, the rest was on INV-1. Together they are what was quoted.');
-check('… and another part, with more to come', pb.w(PR, before(1000, 2450, 4900)) === '1 of 2 CONT on this invoice, another part was on INV-1. The rest comes later.');
-check('charged twice, the whole quantity, or not in the job: nothing is offered', pb.w(PR, before(4900, 2450, 4900, true)) === '' && pb.w(PR, PR.lines[2]) === '' && pb.w(PR, { id: 'x', quantity: 1 }) === '' && pb.h(PR, PR.lines[0], 'price') === '');
-check('… nor when a reason is written already', pb.h(PR, { ...PR.lines[0], reason: 'Two lorries only' }, 'part') === '');
-check('the other parts of this invoice can take theirs with it, once the sentence is used', /Write it for the other fee that is a part, too/.test(pb.h(PR, PR.lines[0], 'part')) && /class="bm-say-all" disabled/.test(pb.h(PR, PR.lines[0], 'part')) && !/bm-say-all/.test(pb.h({ ...PR, lines: [PR.lines[0]] }, PR.lines[0], 'part')));
-{ const area = { value: '' }, all = { disabled: true, checked: false }, log = [], form = { querySelector: q => q === '.bm-explain-text' ? area : q === '.bm-say-all' ? all : { focus: () => log.push(q) } };
-  pb.say({ dataset: { say: 'A part' }, closest: () => form }); check('one click writes it; Save is next', area.value === 'A part' && all.checked && !all.disabled && log.join() === '.bm-explain-save', [area, all, log]); }
-check('each of them keeps its own sentence, and it is said for how many', /const w=partWords\(d\.record,d\.record\.lines\.find\(l=>l\.id===x\.id\)\);if\(!w\)continue;/.test(iv) && /Reason saved\$\{said>1\?` for \$\{said\} fees`:''\}\./.test(iv));
+// ── a part now, the rest later: since 1D81 the server writes the sentence by itself (test_v1d81.py), nobody has to press for it ─────────────
+check('nothing is left of the sentence to press', !/partWords|partHtml|sayIt|bm-say/.test(iv) && !/bm-say/.test(web('bm_verification_v132.css')));
 check('a fee that is charged again is asked for that, not for the lower amount', /diagnosis\.key==='again'\?`Why is \$\{feeName\} charged again\?`/.test(iv));
 // ── who can send an invoice ─────────────────────────────────────────────────
 check('the supplier of a service can be chosen for the invoice, with what he does', /quotation\/\$\{id\}\/suppliers`\)\)\.suppliers\)if\(x\.service&&!q\.suppliers\.some/.test(iv) && /s\.service\?' \u00b7 '\+esc\(s\.what\):''/.test(iv));
