@@ -38,18 +38,6 @@ def js_edits(name, t):
         t = swap(t, "function hidden(){try{", "function hidden(){return true;try{", name)
     if name == 'bm_big_upload.js':
         t = swap(t, r'/^\/api\/(?:invoice|invoice-verification)\/scan$/', r'/^\/@BASE@\/api\/(?:invoice|invoice-verification)\/scan$/', name)
-    if name == 'deliveries.js':
-        t = swap(t, "'/api/driver/$1/probe.css'", "'/~api/driver/$1/probe.css'", name)      # its own base is already in front
-        t = swap(t, r"<script>window.onload=()=>setTimeout(()=>print(),500)<\/script></body></html>`);", "</body></html>`);setTimeout(()=>{try{win.focus();win.print()}catch(_){}},900);", name)
-    if name == 'driver.js':
-        t = swap(t, "(location.pathname.split('/')[2]||'')", "(location.pathname.split('/')[3]||'')", name)
-        t = swap(t, 'onclick="location.reload()"', 'data-vm-do="reload"', name)
-        # the photo is opened without an address of its own (the driver is not signed in, so vm_policy.js cannot keep it)
-        t = swap(t, "const img=new Image(),u=URL.createObjectURL(file);img.onload=()=>{const k=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight));",
-                 "createImageBitmap(file).then(img=>{const k=Math.min(1,1600/Math.max(img.width,img.height));", name)
-        t = swap(t, "c.width=Math.round(img.naturalWidth*k);c.height=Math.round(img.naturalHeight*k);", "c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);", name)
-        t = swap(t, "c.toBlob(b=>{URL.revokeObjectURL(u);res(b&&(must||b.size<file.size)?b:file)},'image/jpeg',.84)};img.onerror=()=>{URL.revokeObjectURL(u);res(file)};img.src=u})}",
-                 "c.toBlob(b=>res(b&&(must||b.size<file.size)?b:file),'image/jpeg',.84)}).catch(()=>res(file))})}", name)
     if name == 'packing_page.js':
         t = swap(t, 'onclick="window.print()"', 'data-vm-print', name)
         t = swap(t, "w.document.open();w.document.write(html);w.document.close();try{w.focus()}catch(e){}return}",
@@ -145,8 +133,8 @@ def build(target, base='/elogistic'):
         "postMessage({ok:true,groups:R.lorries.map(P.groupOf)})}catch(err){postMessage({ok:false})}};\n", encoding='utf-8')
     names = {p.name for p in dst.iterdir()} | {'index.html', 'sw.js', 'excel_unified_records.js'}
     words = '|'.join(sorted((re.escape(n) for n in names), key=len, reverse=True))
-    # "/api/…", "/driver/…" and the files of the app, written after a quote, a bracket or href= / src=
-    address = re.compile(r'(?P<q>["\'`(])/(?=(?:api/|driver/|(?:%s)(?=["\'`)?#])))' % words)
+    # "/api/…" and the files of the app, written after a quote, a bracket or href= / src=
+    address = re.compile(r'(?P<q>["\'`(])/(?=(?:api/|(?:%s)(?=["\'`)?#])))' % words)
     root_link = re.compile(r'(\bhref=")/(")')
 
     def paths(t):

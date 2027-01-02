@@ -48,7 +48,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 /* V139B — labels for the collapsed side rail (the buttons clip their own overflow). */
 (()=>{
 'use strict';
-let tip=null,hideT=0;
+let tip=null,hideT=0,quiet=null;   // 1D88: where a button was pressed: no label until the mouse is moved away (it stood over the page that opened)
 function show(el){
   if(!document.body.classList.contains('bm-nav-minimized'))return;
   const text=(el.querySelector('.bm-nav-text,.bm-group-caption')?.textContent||el.getAttribute('aria-label')||el.getAttribute('title')||'').trim();if(!text)return;
@@ -66,11 +66,11 @@ function hide(){if(tip){hideT=setTimeout(()=>tip&&tip.classList.remove('on'),40)
 function bind(){
   const rail=document.getElementById('bmSideMenu');if(!rail||rail.dataset.bmqTips)return;rail.dataset.bmqTips='1';
   const controls='.viewtab,.bm-nav-group-head,#bmMenuToggle,#bm-account-controls a,#bm-account-controls button';
-  rail.addEventListener('mouseover',e=>{const el=e.target.closest(controls);if(el&&rail.contains(el))show(el);});
+  rail.addEventListener('mouseover',e=>{if(quiet&&Math.hypot(e.clientX-quiet.x,e.clientY-quiet.y)<8)return;quiet=null;const el=e.target.closest(controls);if(el&&rail.contains(el))show(el);});
   rail.addEventListener('mouseout',e=>{const el=e.target.closest(controls);if(el&&!el.contains(e.relatedTarget))hide();});
   // only keyboard focus shows a label: focus that lands on a button after a click or a closed dialog must not leave one hanging
   rail.addEventListener('focusin',e=>{const el=e.target.closest(controls);let kb=true;try{kb=el&&el.matches(':focus-visible');}catch(_){ }if(el&&kb)show(el);});
-  rail.addEventListener('focusout',hide);rail.addEventListener('click',hide);
+  rail.addEventListener('focusout',hide);rail.addEventListener('pointerdown',e=>{quiet={x:e.clientX,y:e.clientY};hide();},true);rail.addEventListener('click',hide);   // the click itself is stopped by some pages that open
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>setTimeout(bind,300));else setTimeout(bind,300);
 setTimeout(bind,2500);

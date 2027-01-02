@@ -75,7 +75,7 @@ check('no other script line has code hidden behind a comment', bad == ['invoice_
 
 # ── jobs: wording, the start dialog ──────────────────────────────────────────────────────────────────────────────
 tr = read('web/trip_requests.js')
-check('Request and Work Orders say "job" for our own document', 'Logistics answers it with a job; the approved job becomes a work' in tr
+check('Request and Work Orders say "job" for our own document', 'Logistics answers it with a job, and the approved job becomes a work' in tr
       and 'check the rates, then create the job' in tr and 'Made by itself when the job was approved' in wo)
 src = read('backend/workorders.py')
 check('the work order made from a job says so (for the office: jobNote, errors)', "'jobNote': 'Based on job %s%s.'" in src
@@ -116,25 +116,14 @@ quotes = [{'id': 'q%d' % i, 'quotationNumber': 'Q-%d' % i, 'status': 'Finalized'
 templates = [{'id': 'q1', 'totals': {'suppliers': [{'id': 's1', 'name': 'Example Haulage', 'net': 1000, 'complete': True}]}},
              {'id': 'q2', 'totals': {'suppliers': [{'id': 's1', 'name': 'Example Haulage', 'net': 1000, 'complete': True}]}},
              {'id': 'q8', 'totals': {'suppliers': [{'id': 's1', 'name': 'Example Haulage', 'net': 1200, 'complete': True}]}}]
-dls = [{'id': 'D4', 'no': 'DL-4', 'woNo': 'WO26-0004', 'status': 'On the way', 'date': '2026-12-09'},
-       {'id': 'D5', 'no': 'DL-5', 'woNo': 'wo26 0005', 'status': 'Delivered', 'date': '2026-11-25', 'pod': True},
-       {'id': 'D6', 'no': 'DL-6', 'woNo': 'WO26-0006', 'status': 'Delivered', 'date': '2026-11-01'},
-       {'id': 'DX', 'no': 'DL-X', 'woNo': 'WO26-0003', 'status': 'Cancelled', 'date': '2026-12-01'},
-       {'id': 'D9a', 'no': 'DL-9A', 'woNo': 'WO26-0009', 'status': 'Delivered', 'date': '2026-12-02'},
-       {'id': 'D9b', 'no': 'DL-9B', 'woNo': 'WO26-0009', 'status': 'Planned', 'date': '2026-12-06'}]
 orders.append({'id': 'i', 'woNo': 'WO26-0009', 'status': 'Issued', 'signed': True, 'subtotal': 400, 'currency': 'MYR'})
-P = workorders.progress(orders, quotes, templates, dls, today=today)
+P = workorders.progress(orders, quotes, templates, today=today)
 st = {k: v['stage'] for k, v in P.items()}
-check('stages: Draft · To sign · To deliver · On the road · Delivered · Cancelled',
-      st == {'a': 'Draft', 'b': 'To sign', 'c': 'To deliver', 'd': 'On the road', 'e': 'Delivered', 'f': 'Delivered', 'g': 'Cancelled', 'h': 'To sign', 'i': 'On the road'}, st)
-check('two lorries, one delivered: still on the road, days from the one still out', P['i']['stage'] == 'On the road' and P['i']['days'] == 4 and len(P['i']['deliveries']) == 2, P['i'])
-check('… and the page says "1 of 2 delivered" and ticks Delivered only when every lorry has',
-      "nd===dls.length" in wo and '${nd} of ${dls.length} delivered' in wo and 'dls.every(d=>DELIVERED.includes(d.status))' in wo)
-check('how long it has waited (days since made, issued, signed, the lorry)', P['a']['days'] == 2 and P['b']['days'] == 12 and P['c']['days'] == 1 and P['d']['days'] == 1 and P['e']['days'] is None, {k: v['days'] for k, v in P.items()})
+check('stages: Draft · To sign · Signed · Cancelled (1D88: no page for deliveries any more)',
+      st == {'a': 'Draft', 'b': 'To sign', 'c': 'Signed', 'd': 'Signed', 'e': 'To sign', 'f': 'Signed', 'g': 'Cancelled', 'h': 'To sign', 'i': 'Signed'}, st)
+check('how long it has waited (days since made, issued)', P['a']['days'] == 2 and P['b']['days'] == 12, {k: v['days'] for k, v in P.items()})
 check('the work order against its job: + / − before SST, MYR only (another currency: not told)',
       P['a']['job']['diff'] == 0 and P['b']['job']['diff'] == 200 and P['h']['job']['diff'] is None and P['c']['job']['diff'] is None and P['b']['job']['number'] == 'Q-2', P['b'])
-check('a cancelled delivery is not a lorry; the WO number is matched with or without spaces / dashes', P['c']['deliveries'] == [] and P['e']['deliveries'][0]['no'] == 'DL-5' and P['e']['deliveries'][0]['pod'] is True)
-check('on the road or delivered without a signed copy is told', P['e']['unsigned'] is True and P['b']['unsigned'] is False and P['c']['unsigned'] is False and P['f']['unsigned'] is False)
 check("the supplier's invoice stays off the work order (taken off on request in 1C66)",
       'invoices' not in P['f'] and 'data-wo-inv' not in wo and 'data-wo-chk' not in wo and 'invoices_brief' not in srv[srv.index('def _wo_progress'):][:900])
 
@@ -168,13 +157,11 @@ check('the list: a small overview (where they stand · issued per month · by su
       and "if(W.stage)t=t.filter(" in wo and '.wo-ov-grid{display:grid' in wocss)
 check('each row: issued · signed · delivered · invoice dots, the stage and how long it has waited; "≠ job" when it differs',
       'function stageLine(o)' in wo and 'function diffChip(o)' in wo and '${diffChip(o)}</span>${stageLine(o)}' in wo)
-check('the work order: one strip — job · work order (signed copy) · delivery — instead of four banners',
-      'function progressHtml(w)' in wo and '${progressHtml(w)}${reviewHtml(w)}' in wo and 'data-wo-dl=' in wo and 'class="wo-source' not in wo and 'class="wo-state' not in wo)
+check('the work order: one strip — job · work order · signed copy — instead of four banners',
+      'function progressHtml(w)' in wo and '${progressHtml(w)}${reviewHtml(w)}' in wo and "'Signed copy'" in wo and 'class="wo-source' not in wo and 'class="wo-state' not in wo)
 check('"What differs" against the job, live while typing; a draft can take the approved rates back',
       'function jobDiff(w,jc)' in wo and 'function diffDialog()' in wo and 'function useApproved()' in wo and 'data-fixrates' in wo
       and 'paintProgress();   // 1C70' in wo)
-check('the lorries come from the delivery index the server keeps until a delivery changes (Supabase egress), with status, date and proof of delivery',
-      "('deliveries',lambda:__import__('deliveries').ref_index())" in srv and "'status': d.get('status') or 'Planned', 'date': d.get('date') or ''," in read('backend/deliveries.py'))
 check('server: /progress for the list, the work order with its progress and its job check',
       "url=='/api/quotation-workorders/progress'" in srv and "out['jobCheck']=workorders.job_check(order," in srv and 'def _wo_progress(self,orders):' in srv)
 check('items: one row each with the Excel form\'s columns, the headings once', 'const ITEMS_HEAD=' in wo and '<div class="wo-items grid">${ITEMS_HEAD}' in wo

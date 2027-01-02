@@ -137,7 +137,7 @@ def _walk(obj, jobs, quotes, parent=''):
 
 
 TABLES = (('quotation_documents', 'payload'), ('bm_invoice_verifications', 'payload'), ('bm_work_orders', 'payload'),
-          ('bm_trip_requests', 'payload'), ('bm_deliveries', 'payload'))
+          ('bm_trip_requests', 'payload'))
 
 
 def run(database=None):

@@ -81,7 +81,7 @@ check('Lorry Quotes in the menu: Shipping › Work Orders, Packing List, Deliver
 check('… the page loads with the hub (lorry_view.js) and its files the first time it is opened',
       re.search(r'lorry_view\.js\?v=1C(7|8|9)', idx) and ("'lorry_quotes.js?v='+V" in lv or "'lorry_quotes.js'+Q('lorry_quotes.js')" in lv) and re.search(r"window\.BMLorryView=\{show,hide,go(,open)?[,}]", lv)
       and re.search(r'left_nav\.js\?v=1C(7|8)\d', idx) and re.search(r'bm_phone_bar\.js\?v=1C(7|8)\d', idx) and re.search(r'bm_find\.js\?v=1C(7[7-9]|8\d)', idx))
-check('… another page opened by code: this one steps aside', "/\\bbm-(quotation|packing|request|workorder|delivery)-active\\b/" in lv)
+check('… another page opened by code: this one steps aside', "/\\bbm-(quotation|packing|request|workorder)-active\\b/" in lv)
 check('Compare: a lorry (written any way: 10T lorry · 10 ton lorry · 10T 24ft), per trip and per day apart, the suppliers as bars',   # 1D20: on the page of the route
       "const k=o.rk+'#'+o.vk+'#'+o.per;" in lq and 'function rankHtml(g,L)' in lq and 'L.parse(raw)' in lq)
 check('… the lowest is a rate that can be used: still valid, the lorry not "not available"; an expired one never counts',

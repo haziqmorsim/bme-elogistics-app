@@ -11,13 +11,13 @@ from pathlib import Path
 # Module alias is needed: many functions use `db` as a database handle argument.
 _DB_INTEGRITY_ERROR = db.IntegrityError
 
-MODULES = ('quotation','quotedata','workorder','packing','delivery','verification','journey','supplier','insights','table','invoice','excel','assistant','manage','master','users','review','approve')
+MODULES = ('quotation','quotedata','workorder','packing','verification','journey','supplier','insights','table','invoice','excel','assistant','manage','master','users','review','approve')
 # 1C52: 'review' is not a page — 'edit' is the Review right (mark a quotation, invoice review, work order, request or
 # quote record as reviewed). An administrator sets it per account; COO accounts have it unless it was taken away.
-# 1C95: Quote Data, Work Orders, Packing List and Deliveries each have a right of their own (they all followed Jobs). An
+# 1C95: Quote Data, Work Orders and Packing List each have a right of their own (they all followed Jobs). An
 # account saved before has no level for them: it keeps the level it has for Jobs, so nobody gains or loses a page.
-FROM_JOBS = ('quotedata','workorder','packing','delivery')
-MODULE_NAME = {'quotation':'Jobs','quotedata':'Quote Data','workorder':'Work Orders','packing':'Packing List','delivery':'Deliveries',
+FROM_JOBS = ('quotedata','workorder','packing')
+MODULE_NAME = {'quotation':'Jobs','quotedata':'Quote Data','workorder':'Work Orders','packing':'Packing List',
                'verification':'AI Verification','journey':'Journey','supplier':'Supplier Quotes','insights':'Insights','table':'Data Table',
                'invoice':'Invoice Intelligence','excel':'Excel Import Center','assistant':'the AI assistant','manage':'Manage Fees',
                'master':'Master List','users':'User Management'}
@@ -37,8 +37,8 @@ PREVIOUS_ROLE_DEFAULTS = {
  'manager': {'quotation':'edit','verification':'edit','journey':'view','supplier':'edit','insights':'view','table':'view','invoice':'edit','excel':'view','assistant':'view','manage':'view','master':'view'},
 }
 ROLE_DEFAULTS = {
- 'user': {'quotation':'edit','quotedata':'edit','workorder':'edit','packing':'edit','delivery':'edit','verification':'edit','journey':'view','supplier':'edit','insights':'view','table':'view','invoice':'edit','excel':'edit','assistant':'edit','manage':'none','master':'view','users':'none','review':'none','approve':'none'},
- 'manager': {'quotation':'edit','quotedata':'edit','workorder':'edit','packing':'edit','delivery':'edit','verification':'edit','journey':'edit','supplier':'edit','insights':'edit','table':'edit','invoice':'edit','excel':'edit','assistant':'edit','manage':'edit','master':'edit','users':'none','review':'none','approve':'edit'},
+ 'user': {'quotation':'edit','quotedata':'edit','workorder':'edit','packing':'edit','verification':'edit','journey':'view','supplier':'edit','insights':'view','table':'view','invoice':'edit','excel':'edit','assistant':'edit','manage':'none','master':'view','users':'none','review':'none','approve':'none'},
+ 'manager': {'quotation':'edit','quotedata':'edit','workorder':'edit','packing':'edit','verification':'edit','journey':'edit','supplier':'edit','insights':'edit','table':'edit','invoice':'edit','excel':'edit','assistant':'edit','manage':'edit','master':'edit','users':'none','review':'none','approve':'edit'},
  # 1C91: the Approve right stays with the managers — the COO reviews (an administrator can give it to anyone)
  'coo': {**{key:'edit' for key in MODULES},'approve':'none'},
  'admin': {key:'edit' for key in MODULES},
@@ -199,18 +199,21 @@ def _my_now():
     return datetime.now(timezone(timedelta(hours=8))).strftime('%d %b %Y, %H:%M') + ' (Malaysia time)'
 
 
+RETIRED = ('delivery',)   # 1D88: the page is gone; the accounts saved before still name it
+
 def check_permissions(permissions):
     if not isinstance(permissions,dict):raise AccessError('Permissions must be an object',400)
+    permissions={k:v for k,v in permissions.items() if k not in RETIRED}
     if set(permissions)-set(MODULES):raise AccessError('Unknown permission module',400)
     if any(not isinstance(level,str) or level not in LEVELS for level in permissions.values()):raise AccessError('Invalid permission level',400)
     # 1C91: the Approve right is left out when not given — the account's role decides it then (managers approve)
-    # 1C95: so are the four pages that followed Jobs — left out, they go on following it (with_jobs)
+    # 1C95: so are the pages that followed Jobs — left out, they go on following it (with_jobs)
     return {k:permissions.get(k,('edit' if k=='verification' else 'none')) for k in MODULES if k in permissions or k not in ('approve',)+FROM_JOBS}
 
 def with_jobs(permissions):
-    """The saved levels with Quote Data, Work Orders, Packing List and Deliveries filled in from Jobs where none was saved."""
+    """The saved levels with Quote Data, Work Orders and Packing List filled in from Jobs where none was saved."""
     jobs=permissions.get('quotation','none')
-    return {**{k:jobs for k in FROM_JOBS},**permissions}
+    return {**{k:jobs for k in FROM_JOBS},**{k:v for k,v in permissions.items() if k not in RETIRED}}
 
 def safe_user(row):
     return {'id':row['id'],'username':row['username'],'email':row['email'] if 'email' in row.keys() else None,'displayName':row['display_name'],'role':row['role'],
@@ -431,20 +434,17 @@ def allowed(user,module,level='view'):
 def modules_for(url,method):
     """1C95: the pages an address of the Jobs / Shipping family belongs to — any one of them with the level asked opens it.
     The first is the page itself. Reading is also open to the pages that show the same records as part of their own work
-    (Jobs compares the quote rates and shows a job's work orders; a delivery picks its work order). None = not of this family."""
+    (Jobs compares the quote rates and shows a job's work orders). None = not of this family."""
     read=method in ('GET','HEAD')
-    if url.startswith('/api/quotation-workorders'):return ('workorder','quotation','delivery') if read else ('workorder',)
+    if url.startswith('/api/quotation-workorders'):return ('workorder','quotation') if read else ('workorder',)
     if url.startswith('/api/quote-records'):return ('quotedata','quotation') if read else ('quotedata',)
     if url=='/api/quote-data/export':return ('quotedata',)   # 1D19: the page's tables as an Excel file
     if url.startswith('/api/price-requests'):return ('quotedata',)   # 1D30: prices asked of suppliers with a link
     if url.startswith('/api/quotation-lorry-quotes'):return ('quotedata','quotation','packing') if read else ('quotedata',)
-    if url.startswith('/api/quotation-trips'):return ('quotation','quotedata','delivery') if read else ('quotation','quotedata')
+    if url.startswith('/api/quotation-trips'):return ('quotation','quotedata')
     if url.startswith('/api/quotation-board/packing-list') or url.startswith('/api/quotation-board/lorry-fleet'):
         return ('packing','quotation') if read and url.endswith('/totals') else ('packing',)
-    if url.startswith('/api/deliveries'):
-        # 1C59: AI Verification may read it to find the proof
-        return ('delivery','verification') if read and (url=='/api/deliveries/find' or '/photo/' in url) else ('delivery',)
-    if url.startswith('/api/places/'):return ('quotation','quotedata','workorder','delivery','packing')
+    if url.startswith('/api/places/'):return ('quotation','quotedata','workorder','packing')
     return None
 
 def allowed_any(user,modules,level='view'):

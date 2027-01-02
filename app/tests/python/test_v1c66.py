@@ -1,6 +1,6 @@
-"""1C66: AI Verification finds the quotation through our work order / the delivery printed on the invoice, never picks a
+"""1C66: AI Verification finds the quotation through our work order printed on the invoice, never picks a
 supplier that lost a finalized quotation, stops the same invoice being checked twice; the supplier's invoice joins the
-Request chain, the work order and the delivery. Synthetic data only; the database part runs only on the test database."""
+Request chain. Synthetic data only; the database part runs only on the test database."""
 import os
 import sys
 import json
@@ -28,7 +28,6 @@ def read(p):
 vx = read('web/invoice_verification.js')
 srv = read('server.py')
 wo_js = read('web/workorders.js')
-dl_js = read('web/deliveries.js')
 tr_js = read('web/trip_requests.js')
 nt_js = read('web/bm_notify.js')
 
@@ -41,15 +40,12 @@ check('the same invoice already being checked: shown after the scan, must be tic
 check('"Check the supplier\'s invoice" opens AI Verification with the quotation and supplier chosen (#check=)',
       'async function vxCheckFor(h)' in vx and "f.src=base+'#check='+quoteId+':'+supplierId" in nt_js)
 check('server: duplicates route', "url=='/api/invoice-verification/duplicates'" in srv)
-# the user did not want these three (1C66 review): no invoice box on the work order, no invoice bar on the delivery,
+# the user did not want these three (1C66 review): no invoice box on the work order,
 # no "Approved · no work order" figure on the quotation list
 check('work order: no supplier\'s invoice box', 'invHtml' not in wo_js and 'data-wo-inv' not in wo_js and "url=='/api/invoice-verification/for-quote'" not in srv)
-check('delivery: no "check the haulier\'s invoice" bar', 'invoiceBanner' not in dl_js and 'data-inv-check' not in dl_js)
 check('request chain: the supplier\'s invoice step', "'Invoice checked'" in tr_js and 'data-chkinv' in tr_js and 'data-openinv' in tr_js)
 
 qwb = read('web/quotation_workbench.js')
-check('delivery from a work order: the quotation\'s route, cargo, request and the delivery date; a new work order is read again',
-      'async function fillFromWo(b,woNo)' in dl_js and 'await loadLinks(true)' in dl_js)
 check('quotation list: rates ending or ended; no "Approved · no work order"', "status==='~ending'" in qwb and 'ending:ratesEnding(x)' in qwb and "['~ending','Validity ending ≤ 7 days',all.filter(r=>r.ending).length]" in read('web/job_dashboard.js')   # 1C69: the overview counts them
       and '~nowo' not in qwb and '~nowo' not in read('web/quotation_workbench.html'))
 check('the suggestion index is rebuilt for the new fields (finalized, winner)', "'quotation_suggest_index_1d85'" in read('backend/invoice_verification.py'))
@@ -68,18 +64,17 @@ check('company names: same company under its legal / short / misread name; two c
 import trip_requests as trq_
 q = {'id': 'q1', 'quotationNumber': 'Q-9', 'status': 'Finalized', 'tripId': 't1', 'selectedSupplierId': 's2'}
 trips = [{'id': 't1', 'tripNo': 'T-1', 'quotationId': 'q1'}]
-dl = [{'id': 'd1', 'no': 'DL2612-001', 'status': 'Delivered', 'tripId': 't1'}]
-c0 = trq_.chains(trips, [q], [], [], dl)['t1']
-check('no access to AI Verification: no invoices in the chain (None), stage still Delivered', c0['invoices'] is None and c0['checkable'] is None and c0['stage'] == 'Delivered', c0)
-c1 = trq_.chains(trips, [q], [], [], dl, [])['t1']
+c0 = trq_.chains(trips, [q], [], [])['t1']
+check('no access to AI Verification: no invoices in the chain (None), stage still Approved', c0['invoices'] is None and c0['checkable'] is None and c0['stage'] == 'Approved', c0)
+c1 = trq_.chains(trips, [q], [], [], [])['t1']
 check('allowed, nothing checked yet: an empty list and the approved supplier to check', c1['invoices'] == [] and c1['checkable'] == {'quoteId': 'q1', 'supplierId': 's2'}, c1)
 inv = [{'id': 'v1', 'quoteId': 'q1', 'supplierId': 's2', 'invoiceRef': 'INV-EX-0001', 'workflowStage': 'MANAGER_REVIEW', 'supplier': 'Sample Freight'}]
-c2 = trq_.chains(trips, [q], [], [], dl, inv)['t1']
-check('an invoice with the manager: listed, stage stays Delivered', c2['stage'] == 'Delivered' and c2['invoices'][0]['invoiceRef'] == 'INV-EX-0001', c2)
+c2 = trq_.chains(trips, [q], [], [], inv)['t1']
+check('an invoice with the manager: listed, stage stays Approved', c2['stage'] == 'Approved' and c2['invoices'][0]['invoiceRef'] == 'INV-EX-0001', c2)
 inv[0]['workflowStage'] = 'COO_APPROVED'
-c3 = trq_.chains(trips, [q], [], [], dl, inv)['t1']
+c3 = trq_.chains(trips, [q], [], [], inv)['t1']
 check('every invoice approved: Invoice checked', c3['stage'] == 'Invoice checked', c3)
-c4 = trq_.chains(trips, [q], [], [], dl, inv + [{'id': 'v9', 'quoteId': 'other', 'workflowStage': 'USER_REVIEW'}])['t1']
+c4 = trq_.chains(trips, [q], [], [], inv + [{'id': 'v9', 'quoteId': 'other', 'workflowStage': 'USER_REVIEW'}])['t1']
 check('another quotation\'s invoice is not counted', len(c4['invoices']) == 1 and c4['stage'] == 'Invoice checked', c4)
 
 # ── database (test database only) ───────────────────────────────────────────────────────────────────────
@@ -87,7 +82,6 @@ if os.environ.get('BM_V157A_DB_TESTS') == '1':
     os.environ['BM_SERVERLESS'] = '1'     # snapshot caches written at once, not by a background thread racing the next write
     import quotation_board as qb
     import workorders as wos
-    import deliveries as dls
     import invoice_verification as iv
     import db_backend as db
     import payload_cache  # noqa: F401
@@ -122,20 +116,6 @@ if os.environ.get('BM_V157A_DB_TESTS') == '1':
     spaced = iv.suggest_quotations({'supplier': 'S4MPLE FRE1GHT', 'fees': fees, 'printedRefs': ['P.O. ' + wono.replace('-', ' - ')]})
     check('… even when the supplier name is misread and the number spaced out', spaced['confident'] and spaced['candidates'][0]['quotationId'] == qbb['id'], spaced['candidates'][:2])
 
-    # a DO on a fee row of a delivery made for the work order
-    qc, c1s, c2s = quote('PB1236')
-    wo2 = wos.save({'woNo': wos.next_number(), 'autoNumber': True, 'header': {'supplier': 'Example Haulage', 'poDate': '2026-12-09'},
-                    'lines': [{'description': 'Transport', 'qty': '1', 'unitPrice': '1000'}],
-                    'source': {'kind': 'quotation', 'id': qc['id'], 'number': qc['quotationNumber'], 'supplierId': c1s}}, mgr)
-    wos.issue(wo2['id'], mgr)
-    d = dls.save({'date': '2026-12-09', 'from': 'EXAMPLE TOWN', 'to': 'EXAMPLE SITE', 'links': {'woId': wo2['id'], 'woNo': wo2['woNo'], 'doNo': 'DO-EX-77881'},
-                  'vehicle': {'plate': 'ABC 1234'}}, mgr)
-    by_do = iv.suggest_quotations({'supplier': 'EXAMPLE HAULAGE', 'fees': [dict(fees[0], netRM=1000, deliveryOrderRefs='DO-EX-77881')]})
-    t2 = by_do['candidates'][0] if by_do['candidates'] else {}
-    check('a DO on a fee row that is a delivery of the work order → its quotation', t2.get('quotationId') == qc['id'] and t2.get('supplierId') == c1s
-          and t2.get('workLink') and 'DO DO-EX-77881' in t2['reasons'][0], by_do['candidates'][:2])
-    by_plate = iv.work_links({'fees': [{'description': 'TRANSPORTATION 10T LORRY ABC 1234 EXAMPLE TOWN TO EXAMPLE SITE'}]})
-    check('the lorry plate on a fee row, spaced as printed → the work order\'s quotation', (qc['id'], c1s) in by_plate and 'lorry ABC 1234' in by_plate[(qc['id'], c1s)], by_plate)
     noisy = iv.work_links({'fees': [{'description': 'Transport 10T', 'deliveryOrderRefs': ''}], 'printedRefs': ['Thank you for your business']})
     check('no reference on the invoice: nothing linked', noisy == {}, noisy)
 
@@ -169,7 +149,7 @@ if os.environ.get('BM_V157A_DB_TESTS') == '1':
     sug = iv.suggest_quotations({'supplier': 'SAMPLE FREIGHT SDN BHD', 'invoiceRef': 'INV-EX-4401', 'fees': fees})
     check('the quotation pick also says the invoice is already being checked', [x['id'] for x in sug.get('duplicates') or []] == [r1], sug.get('duplicates'))
 
-    # the chain, the work order and the delivery see the invoice
+    # the chain sees the invoice
     put(qbb['id'], b2, 'Sample Freight', 'INV-EX-5501', 'COO_APPROVED')
     brief = [x for x in iv.invoices_brief() if x['quoteId'] == qbb['id']]
     check('invoices in short: quotation, supplier, number, stage, NET', len(brief) == 1 and brief[0]['supplierId'] == b2 and brief[0]['workflowStage'] == 'COO_APPROVED'

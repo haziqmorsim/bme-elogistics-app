@@ -175,7 +175,7 @@ check('logo script: any page printed gets the logo at the top unless the sheet h
 for page in ('index.html', 'quotation_workbench.html', 'quotation_packing_list.html', 'invoice_verification.html', 'admin.html', 'profile.html'):
     check('logo script loaded on ' + page, 'src="bm_brand.js?v=1C87"' in (W / page).read_text(encoding='utf-8'))
 for f, why in (('quotation_workbench.js', 'supplier comparison'), ('packing_combine.js', 'packing steps'), ('packing_loadplan.js', 'load sheet'),
-               ('packing_page.js', 'packing volume report'), ('deliveries.js', 'delivery report'), ('workorders.js', 'work order')):
+               ('packing_page.js', 'packing volume report'), ('workorders.js', 'work order')):
     t = (W / f).read_text(encoding='utf-8')
     check('printed ' + why + ' carries the logo', 'data-bm-own-logo' in t and 'window.BM_LOGO' in t)
 css = (W / 'bm_v136_design.css').read_text(encoding='utf-8')
@@ -216,8 +216,7 @@ out = xlsx_brand.add_logo(b.getvalue(), {1: (2, 0, 40)})
 wb2 = load_workbook(_io.BytesIO(out))
 check('add_logo: one picture on the sheet, the cells as they were', len(wb2.active._images) == 1 and wb2.active['A1'].value == 'EXAMPLE')
 check('add_logo: a sheet that already has a picture is left alone', xlsx_brand.add_logo(out, {1: (2, 0, 40)}) == out)
-dl = (W / 'deliveries.js').read_text(encoding='utf-8'); pr = (W / 'packing_page.js').read_text(encoding='utf-8'); ls = (W / 'packing_loadplan.js').read_text(encoding='utf-8')
-check('delivery report prints in black and white', '@media print{.pill{background:#fff!important' in dl)
+pr = (W / 'packing_page.js').read_text(encoding='utf-8'); ls = (W / 'packing_loadplan.js').read_text(encoding='utf-8')
 check('packing volume report prints in greys', 'i.cur{background:#3a3a3a!important}' in pr)
 check('load sheet prints without coloured blocks', "const col=()=>'#ffffff'" in ls and '.lp-st rect{fill:#fff!important' in ls)
 check('printed comparison: no job bar above the logo', 'html.bm-job-printing:not(#a#b#c) body>*:not(#bmPrintComparison){display:none!important}' in (W / 'quotation_workbench.js').read_text(encoding='utf-8'))
@@ -295,7 +294,7 @@ with tempfile.TemporaryDirectory() as _d:
     _m2 = json.loads(_re.search(r'window\.BM_AH=(\{.*?\});', _ns['hash_asset_refs']('<head></head><script src="request_view.js"></script>', _d)).group(1))
     check('a changed file gets a new name at once (no old screen after an update)', _m2['quote_records.js'] != _m['quote_records.js'] and _m2['bm_lorry.js'] == _m['bm_lorry.js'])
     check('a page with no screen loader is left as it was', 'BM_AH' not in _ns['hash_asset_refs']('<head></head><script src="other.js"></script>', _d))
-for _f in ('request_view.js', 'packing_view.js', 'delivery_view.js', 'workorder_view.js', 'lorry_view.js'):
+for _f in ('request_view.js', 'packing_view.js', 'workorder_view.js', 'lorry_view.js'):
     _t = (W / _f).read_text(encoding='utf-8')
     check('screen files loaded by their content: ' + _f, "window.BM_AH&&window.BM_AH[f]" in _t and _f in _srv[_srv.index('_DYN_LOADERS='):_srv.index('_DYN_NAMES=')]
           and not _re.search(r"'[\w.-]+\.(?:js|css)\?v='\+V", _t))

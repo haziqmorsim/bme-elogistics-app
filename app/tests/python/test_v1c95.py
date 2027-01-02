@@ -18,19 +18,16 @@ def user(perms, role='user'):
     return A.safe_user({'id': 1, 'username': 'a@example.test', 'email': '', 'display_name': 'A', 'role': role, 'permissions': json.dumps(perms), 'active': 1})
 def may(u, method, url, level=None):
     return A.allowed_any(u, A.modules_for(url, method), level or ('view' if method == 'GET' else 'edit'))
-WO, QR, LQ, PK, DL, TR = '/api/quotation-workorders', '/api/quote-records', '/api/quotation-lorry-quotes', '/api/quotation-board/packing-list/history', '/api/deliveries', '/api/quotation-trips'
+WO, QR, LQ, PK, TR = '/api/quotation-workorders', '/api/quote-records', '/api/quotation-lorry-quotes', '/api/quotation-board/packing-list/history', '/api/quotation-trips'
 for lv in ('none', 'view', 'edit'):
     old = user({'quotation': lv})
     check('an account saved before keeps the level of Jobs (%s)' % lv, all(old['permissions'][k] == lv for k in A.FROM_JOBS), old['permissions'])
-    for url in (WO, QR, LQ, PK, DL, TR):
+    for url in (WO, QR, LQ, PK, TR):
         check('… and opens exactly what it did (%s %s)' % (lv, url), may(old, 'GET', url) == (lv != 'none') and may(old, 'POST', url) == (lv == 'edit'))
-d = user({'quotation': 'none', 'delivery': 'edit'})
-check('only Deliveries: saves deliveries, reads the work order to pick, changes nothing else', may(d, 'POST', DL) and may(d, 'GET', WO) and not may(d, 'POST', WO) and not may(d, 'GET', QR) and not may(d, 'GET', PK))
-j = user({'quotation': 'edit', 'quotedata': 'none', 'workorder': 'view', 'packing': 'none', 'delivery': 'none'})
+j = user({'quotation': 'edit', 'quotedata': 'none', 'workorder': 'view', 'packing': 'none'})
 check('Jobs without the others: reads the rates it compares and its work orders, cannot change them', may(j, 'GET', QR) and may(j, 'GET', LQ) and may(j, 'GET', WO) and not may(j, 'POST', QR) and not may(j, 'POST', WO) and not may(j, 'POST', LQ))
-check('… and no packing lists or deliveries', not may(j, 'GET', PK) and not may(j, 'GET', DL) and not may(j, 'POST', PK))
-check('AI Verification still finds the proof of delivery', may(user({'quotation': 'none', 'verification': 'view'}), 'GET', '/api/deliveries/find') and not may(user({'quotation': 'none', 'verification': 'view'}), 'GET', DL))
-check('administrators open everything', all(may(user({}, 'admin'), m, u) for m in ('GET', 'POST') for u in (WO, QR, LQ, PK, DL, TR)))
+check('… and no packing lists', not may(j, 'GET', PK) and not may(j, 'POST', PK))
+check('administrators open everything', all(may(user({}, 'admin'), m, u) for m in ('GET', 'POST') for u in (WO, QR, LQ, PK, TR)))
 check('every role has a level for every page by default', all(set(A.MODULES) <= set(v) for v in A.ROLE_DEFAULTS.values()))
 check('levels not given for the four pages stay open to follow Jobs', not set(A.FROM_JOBS) & set(A.check_permissions({'quotation': 'view'})) and A.check_permissions({'quotation': 'view', 'packing': 'edit'})['packing'] == 'edit')
 try:

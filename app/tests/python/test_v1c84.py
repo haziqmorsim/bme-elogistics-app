@@ -84,9 +84,9 @@ check('no record yet: what a quote record is and how to add one', 'function onbo
 check('a phone: a card a row, nothing wider than the screen', '.ql[data-w="s"]' in read('web/quote_data_ui.css') and '.qr-app .qr-fees,.qr-app .qr-fsec,.qr-app .qr-fee{grid-template-columns:minmax(0,1fr)}' in qrcss)
 
 # ── Lorry Quotes in the place of Request ───────────────────────────────────────────────────────────────────────
-check('the menu: Procurement › Jobs, AI Verification, Lorry Quotes · Shipping › Work Orders, Packing List, Deliveries',
-      "navTree={quote:['quotation','verification','lorry','request'],wo:['workorder','packing','delivery']}" in nav and "views:['quotation','verification','lorry']" in pb
-      and "views:['workorder','packing','delivery']" in pb and '#bmSideMenu .viewtabs > .viewtab[data-view="lorry"]{order:14!important}' in read('web/left_nav.css'))
+check('the menu: Procurement › Jobs, AI Verification, Lorry Quotes · Shipping › Work Orders, Packing List',
+      "navTree={quote:['quotation','verification','lorry','request'],wo:['workorder','packing']}" in nav and "views:['quotation','verification','lorry']" in pb
+      and "views:['workorder','packing']" in pb and '#bmSideMenu .viewtabs > .viewtab[data-view="lorry"]{order:14!important}' in read('web/left_nav.css'))
 check('Request leaves the menu; its page is the Quote records tab', "btn.style.setProperty('display','none','important')" in rv and 'data-rq="compare"' in rv and 'data-lq-tab="records"' in lv
       and 'window.BMRequestView.records()' in lv and 'function records()' in rv)
 check('old links still work (a record from a job, a request from a link)', 'function openQuoteRecord(id)' in rv and 'function openRequest(id)' in rv)

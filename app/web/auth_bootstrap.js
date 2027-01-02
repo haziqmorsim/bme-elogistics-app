@@ -2,9 +2,9 @@
 (()=>{'use strict';
 if(location.protocol==='file:'){location.replace('http://127.0.0.1:18765/login.html');return;}
 const nativeFetch=window.fetch.bind(window);
-// 1C91: a link to one thing (an e-mail's #open=…, a work order, the delivery log) is kept through the sign-in — the
+// 1C91: a link to one thing (an e-mail's #open=…, a work order) is kept through the sign-in — the
 // same links login.html takes on; also when the session ended while the page was open
-const keepLink=()=>/^#open=((verification|quotation|quote):[a-f0-9-]{36}(&(fee|sup)=[A-Za-z0-9_-]{1,64}){0,2}|view:[a-z]+)$|^#(delivery|workorder)(\/[a-f0-9-]{36})?$|^#workorder-from=[a-f0-9-]{36}$/i.test(location.hash)?location.hash:'';
+const keepLink=()=>/^#open=((verification|quotation|quote):[a-f0-9-]{36}(&(fee|sup)=[A-Za-z0-9_-]{1,64}){0,2}|view:[a-z]+)$|^#workorder(\/[a-f0-9-]{36})?$|^#workorder-from=[a-f0-9-]{36}$/i.test(location.hash)?location.hash:'';
 const ready=nativeFetch('/api/auth/me',{credentials:'same-origin',cache:'no-store'}).then(async r=>{
  if(!r.ok){location.replace('/login.html'+keepLink());throw Error('Not authenticated');}
  const data=await r.json();window.BM_CURRENT_USER=data.user;window.BM_CAN_MANAGE_USERS=data.canManageUsers;window.BM_CSRF=data.csrf;window.BMCanEditFees=()=>{const manage=data.user.role==='admin'||data.user.permissions?.manage==='edit';const journey=data.user.role==='admin'||data.user.permissions?.journey==='edit';const onJourney=document.querySelector('.viewtab[data-view=journey].active')&&!document.querySelector('.viewtab[data-view=manage].active');return Boolean(manage&&(!onJourney||journey));};window.BMRefreshFeePermission=()=>document.documentElement.classList.toggle('bm-fee-read-only',!window.BMCanEditFees());window.BMRefreshFeePermission();document.addEventListener('click',()=>requestAnimationFrame(window.BMRefreshFeePermission),true);document.addEventListener('DOMContentLoaded',()=>{const tabs=document.querySelectorAll('.viewtab[data-view]');const observer=new MutationObserver(window.BMRefreshFeePermission);tabs.forEach(tab=>observer.observe(tab,{attributes:true,attributeFilter:['class']}));window.BMRefreshFeePermission();},{once:true});return data.user;
@@ -46,7 +46,7 @@ ready.then(user=>{
    if(!access(user,key)) {el.hidden=true;el.style.display='none';el.disabled=true;} 
   }
   const active=document.querySelector('.viewtab.active[data-view]');
-  // 1C92: only the pages listed above are judged here — a page outside the list (Work Orders, Deliveries, Lorry Quotes,
+  // 1C92: only the pages listed above are judged here — a page outside the list (Work Orders, Lorry Quotes,
   // Requests, AI Verification) is the side menu's to check: opened by a link before this ran, it was closed again (Journey)
   if(active&&tabs[active.dataset.view]&&!access(user,tabs[active.dataset.view])){
    const first=Array.from(document.querySelectorAll('.viewtab[data-view]')).find(e=>!e.hidden&&!e.disabled);

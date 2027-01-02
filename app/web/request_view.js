@@ -35,11 +35,11 @@ function load(){
  });
  return loading;
 }
-const OTHERS=['deliveryView','workOrderView','packingView','timelineShell','insightsView','tableView','invoiceView','manageView','aiView','masterListView','supplierWorkflowView','quotationView','verificationView','stagePills','emptyAll','controlbar'];
+const OTHERS=['workOrderView','packingView','timelineShell','insightsView','tableView','invoiceView','manageView','aiView','masterListView','supplierWorkflowView','quotationView','verificationView','stagePills','emptyAll','controlbar'];
 let mounted=false;
 function show(){
  if(typeof ACTIVE_VIEW!=='undefined')ACTIVE_VIEW='request';
- document.body.classList.remove('bm-quotation-active','bm-verification-active','bm-packing-active','bm-workorder-active','bm-delivery-active');document.body.classList.add('bm-request-active');
+ document.body.classList.remove('bm-quotation-active','bm-verification-active','bm-packing-active','bm-workorder-active');document.body.classList.add('bm-request-active');
  nav.querySelectorAll('.viewtab').forEach(b=>{const on=b.dataset.view==='lorry';b.classList.toggle('active',on);b.setAttribute('aria-selected',String(on));});   // 1C84: shown as Lorry Quotes › Quote records
  for(const id of OTHERS)$(id)?.classList.add('hide');
  try{if(window.BMLandView)window.BMLandView.hide();else{document.body.classList.remove('land-active');document.querySelector('.workspace.land-active')?.classList.remove('land-active');$('landDashboard')?.classList.remove('visible')}}catch(_){}
@@ -75,8 +75,8 @@ function compare(){if(closed())return;try{localStorage.setItem('bm.qd.tab','reco
 function local(q){if(closed())return;try{localStorage.setItem('bm.qd.tab','records')}catch(_){}tab('records');inside(()=>window.BMQuoteRecords.local(q))}
 function lorries(q){if(closed())return;tab('records');inside(()=>window.BMQuoteRecords.lorries(q))}
 window.BMRequestView={show,hide,newQuoteRecord,openRequest,openQuoteRecord,records,compare,local,lorries};
-// 1C92: on load the link waits for the hub to finish starting and for the page rights (up to 20 s), as the Deliveries
-// link does — it gave up after 0.4 s, so on a slow start (the cloud server waking up) the link opened Journey instead.
+// 1C92: on load the link waits for the hub to finish starting and for the page rights (up to 20 s), as the other
+// links do — it gave up after 0.4 s, so on a slow start (the cloud server waking up) the link opened Journey instead.
 // A page picked meanwhile wins.
 function linkOnLoad(fn){let moved=false,done=false;
  document.addEventListener('click',e=>{if(e.isTrusted&&e.target.closest?.('.viewtab[data-view]'))moved=true},true);

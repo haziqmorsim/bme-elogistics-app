@@ -29,11 +29,11 @@ function load(){
  });
  return loading;
 }
-const OTHERS=['deliveryView','requestView','packingView','timelineShell','insightsView','tableView','invoiceView','manageView','aiView','masterListView','supplierWorkflowView','quotationView','verificationView','stagePills','emptyAll','controlbar'];
+const OTHERS=['requestView','packingView','timelineShell','insightsView','tableView','invoiceView','manageView','aiView','masterListView','supplierWorkflowView','quotationView','verificationView','stagePills','emptyAll','controlbar'];
 let mounted=false;
 function show(){
  if(typeof ACTIVE_VIEW!=='undefined')ACTIVE_VIEW='workorder';
- document.body.classList.remove('bm-quotation-active','bm-verification-active','bm-packing-active','bm-request-active','bm-delivery-active');document.body.classList.add('bm-workorder-active');
+ document.body.classList.remove('bm-quotation-active','bm-verification-active','bm-packing-active','bm-request-active');document.body.classList.add('bm-workorder-active');
  nav.querySelectorAll('.viewtab').forEach(b=>{const on=b.dataset.view==='workorder';b.classList.toggle('active',on);b.setAttribute('aria-selected',String(on));});
  for(const id of OTHERS)$(id)?.classList.add('hide');
  try{if(window.BMLandView)window.BMLandView.hide();else{document.body.classList.remove('land-active');document.querySelector('.workspace.land-active')?.classList.remove('land-active');$('landDashboard')?.classList.remove('visible')}}catch(_){}
@@ -64,7 +64,7 @@ window.addEventListener('hashchange',()=>{const m=oneHash(location.hash);if(m){g
 window.BMWorkOrderView={show,hide,go};
 const fromHash=/^#workorder-from=([a-f0-9-]{36})$/i.exec(location.hash||''),openOne=oneHash(location.hash);
 // 1C92: on load a link waits for the hub to finish starting (it opens Journey first, which closed the work order again)
-// and for the sign-in and the page rights (up to 20 s) — as the Deliveries and Lorry Quotes links do. It gave up after
+// and for the sign-in and the page rights (up to 20 s) — as the other links do. It gave up after
 // 0.65 s, so a link opened Journey instead of the work order. A page picked meanwhile wins.
 let moved=false,done=false;
 function whenReady(fn,tries=0){if(moved||done)return;

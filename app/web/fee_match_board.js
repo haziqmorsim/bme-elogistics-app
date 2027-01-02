@@ -38,7 +38,7 @@
   function chip(r, o) {
     const f = o.figs.get(r.id) || {}, [word, look] = o.pill(f), says = f.split ? '' : o.says(f), q = o.quoteOf(r), can = o.move && o.can(r), name = r.description || 'Unknown fee', same = q && r.matchBasis === 'amount' && !f.approved && !o.same(q.description, name);
     const line = [times(r.quantity, r.uom, r.netRM, num(r.exRate) === null ? r.unitPrice : null), says, same ? 'another name, the same amount' : '', q && r.matchBasis === 'manual' && r.matchedBy ? 'placed by ' + r.matchedBy : ''].filter(Boolean).join(' \u00b7 ');
-    return `<div class="fb-c${o.pick === r.id ? ' on' : ''}" data-fb-line="${esc(r.id)}">${can ? `<button type="button" class="fb-grip" data-fb-pick="${esc(r.id)}" aria-pressed="${o.pick === r.id}" aria-label="Move ${esc(name)} to another fee of the job" title="Move it to another fee of the job">${GRIP}</button>` : ''}
+    return `<div class="fb-c${o.pick === r.id ? ' on' : ''}${look === 'variance' || look === 'evidence' ? ' fb-todo' : ''}" data-fb-line="${esc(r.id)}">${can ? `<button type="button" class="fb-grip" data-fb-pick="${esc(r.id)}" aria-pressed="${o.pick === r.id}" aria-label="Move ${esc(name)} to another fee of the job" title="Move it to another fee of the job">${GRIP}</button>` : ''}
       <button type="button" class="fb-open" data-dash-line="${esc(r.id)}"><span class="n"><b>${esc(name)}</b>${line ? `<small>${esc(line)}</small>` : ''}${f.reason && f.className !== 'matched' && !(f.part && r.reasonAuto) ? `<small class="why">Reason: ${esc(f.reason.slice(0, 140))}</small>` : ''}</span><span class="rm">${num(r.netRM) === null ? 'no amount' : 'RM ' + money(r.netRM)}</span><span class="bm-dash-fee-status bm-dash-${look}">${esc(word)}</span><i aria-hidden="true">\u203a</i></button></div>`;
   }
   /** the one fee of the job it may be: another name for the same work, or another size. The person is asked, nothing is done by itself */
@@ -59,8 +59,7 @@
     const none = M.none.filter(show), noneSum = none.length ? sumOf(none) : null, canMove = o.move && (rec.lines || []).some(o.can);
     const loose = none.length || canMove ? `<div class="fb-r fb-none${none.length ? '' : ' fb-away'}" data-fb-row=""${o.pick ? ' tabindex="0" role="button"' : ''}><div class="fb-q"><span class="n"><b>Not in the job</b>${none.length && canMove ? '<small>Is it one of the fees below? Drag it there.</small>' : none.length ? '' : '<small>Put it here when the job has no such fee.</small>'}</span></div><div class="fb-i">${none.map(r => chip(r, P) + ask(r, o)).join('')}</div><div class="fb-d">${noneSum ? `<b class="up">${noneSum > 0 ? '+' : '\u2212'}RM ${money(Math.abs(noneSum) / 100)}</b><small>not quoted</small>` : ''}</div></div>` : '';
     const body = M.rows.map(jobRow).join('');
-    return `<section class="fb${canMove ? ' fb-can' : ''}${o.pick ? ' fb-picking' : ''}" aria-label="The fees of the job beside the fees of the invoice">${o.say || ''}
-      <div class="fb-h" aria-hidden="true"><span>Job ${esc(rec.quotationNumber || '')}</span><span>Invoice ${esc(rec.invoiceRef || '')}</span><span>Difference</span></div>
+    return `<section class="fb${canMove ? ' fb-can' : ''}${o.pick ? ' fb-picking' : ''}" aria-label="The fees of the job beside the fees of the invoice">${o.head || ''}${o.say || ''}
       ${none.length ? loose : ''}${body}${none.length ? '' : loose}${!only && empty.length > 4 && !M.none.length ? `<p class="fb-more"><button type="button" class="vx-linkbtn" data-fb-all="${o.all ? '' : '1'}">${o.all ? 'Hide the fees of the job that are not on this invoice' : `${many(empty.length, 'fee')} of the job ${empty.length === 1 ? 'is' : 'are'} not on this invoice. Show them`}</button></p>` : ''}</section>`;
   }
 

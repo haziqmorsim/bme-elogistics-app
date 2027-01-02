@@ -40,13 +40,12 @@ ses, srv = read('web/bm_session.js'), read('server.py')
 check('every save carries the number of the page', "h.set('X-BM-Tab',S.tab)" in ses and "['_tab']=str(self.headers.get('X-BM-Tab') or '')[:60]" in srv)
 check('… it is not sent back to the browser as part of the account', "{k:v for k,v in user.items() if not k.startswith('_')}" in srv)
 check('a hosting page instead of an answer is said in words', 'The server did not answer in time.' in ses and 'Nothing on this page is lost' in ses)
-for f, w in (('workorders.js', 'newId:w.id?undefined:w.newId'), ('deliveries.js', 'newId:d.id?undefined:d.newId'), ('quote_records.js', 'newId: f.newId'), ('lorry_quotes.js', 'newId:E.newId'),
+for f, w in (('workorders.js', 'newId:w.id?undefined:w.newId'), ('quote_records.js', 'newId: f.newId'), ('lorry_quotes.js', 'newId:E.newId'),
              ('trip_requests.js', 'newId:S.trip?undefined:'), ('job_budget.js', 'newId:mode.key||undefined')):
     check('a new form has a number of its own: ' + f, w in read('web/' + f))
 
 if os.environ.get('BM_V157A_DB_TESTS') == '1':
     os.environ['BM_SERVERLESS'] = '1'
-    import deliveries as dl
     import job_budget as jb
     import lorry_quotes as lq
     import quote_records as qr
@@ -88,19 +87,6 @@ if os.environ.get('BM_V157A_DB_TESTS') == '1':
     late = refused(wo.save, dict(base, id=w['id'], updatedAt=w3[1]['updatedAt'], notes='third'), A)
     check('work order: … somebody else\'s change is not written over, also in the same second', 'Someone else saved' in str(late), late)
     wo.delete(w['id'], B) if hasattr(wo, 'delete') else None
-
-    # delivery
-    base = {'date': '2026-12-27', 'from': 'Once Factory ' + n, 'to': 'Example Mill'}
-    mine = lambda: sum(1 for x in dl.list_deliveries() if x.get('from') == base['from'])   # noqa: E731
-    d = twice('delivery', dl.save, base, lambda x: dict(x, cargo='Two crates'), mine, lambda x: x.get('cargo') == 'Two crates')
-    stamp = d['updatedAt']
-    dl.save({'id': d['id'], 'updatedAt': stamp, 'cargo': 'Three crates'}, A)
-    again = refused(dl.save, {'id': d['id'], 'updatedAt': stamp, 'cargo': 'Four crates'}, A)
-    check('delivery: a change whose answer was lost goes on', again[0] == 'done' and again[1]['cargo'] == 'Four crates', again)
-    now = again[1]['updatedAt']
-    dl._change(d['id'], {'id': 9, 'displayName': 'Dan Driver'}, lambda dd, at, who: dd.update(times=dict(dd.get('times') or {}, arrived='2026-12-27T10:05')), 'Time from the driver')
-    check('delivery: … a time the driver sent in between is not wiped', 'Someone else changed' in str(refused(dl.save, {'id': d['id'], 'updatedAt': now, 'times': {'arrived': ''}}, A)))
-    dl.delete(d['id'], B) if hasattr(dl, 'delete') else None
 
     # Quote Data
     base = {'supplier': 'Once Lorries ' + n, 'validUntil': '2027-06-30', 'lines': [{'vehicle': '10T', 'rate': 500, 'per': 'Trip'}]}

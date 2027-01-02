@@ -46,8 +46,6 @@ REVIEWS = [{'id': 'r1', 'supplier': 'Example Haulage Sdn Bhd', 'invoiceRef': 'IV
 WOS = [{'id': 'w1', 'woNo': 'WO26-0001', 'status': 'Issued', 'supplier': 'Example Haulage Sdn Bhd', 'projects': ['PB1234'], 'poDate': iso(NOW), 'subtotal': 450, 'sst': 27, 'total': 477, 'currency': 'MYR', 'source': {'number': 'Q-1'}},
        {'id': 'w2', 'woNo': 'WO26-0002', 'status': 'Issued', 'supplier': 'Sample Freight Sdn Bhd', 'projects': ['PB1235'], 'poDate': iso(last_month), 'subtotal': 500, 'sst': 30, 'total': 530, 'currency': 'MYR', 'signed': True}, {'id': 'w3', 'woNo': 'WO26-0003', 'status': 'Draft', 'supplier': 'Sample Freight Sdn Bhd', 'projects': [], 'poDate': iso(last_month), 'total': 100, 'currency': 'MYR'}]
 PACK = [{'id': 'p1', 'label': 'PB1234 drum and tubes', 'savedAt': AT, 'totals': {'packages': 12, 'kg': 8400, 'cbm': 42.5}, 'packages': [{'id': 'C1', 'desc': 'Steam drum', 'kg': 5000, 'cbm': 9, 'L': 6, 'W': 1.2, 'H': 1.25}, {'id': 'C2', 'desc': 'Valves', 'kg': 200, 'cbm': 1}]}, {'id': 'p2', 'label': 'PB1235 spares', 'savedAt': iso(last_month) + 'T00:00:00', 'totals': {'packages': 3, 'kg': 300, 'cbm': 2}}]
-DELS = [{'id': 'd1', 'no': 'DL-0001', 'status': 'On the way', 'date': iso(NOW), 'from': 'Port Klang', 'to': 'Kuching', 'plate': 'ABC1234', 'checklist': {'done': 1, 'total': 3, 'missing': ['Loaded lorry', 'Signed delivery order']}, 'chargeableHours': 2.5, 'mismatch': None},
-        {'id': 'd2', 'no': 'DL-0002', 'status': 'Delivered', 'date': iso(last_month), 'from': 'Port Klang', 'to': 'Ipoh', 'plate': 'XYZ9', 'checklist': {'done': 3, 'total': 3, 'missing': []}, 'chargeableHours': 0, 'mismatch': 'smaller lorry'}]
 class Ctx:
     def __init__(self, no=()): self.no = set(no)
     def can(self, m): return m not in self.no
@@ -57,7 +55,6 @@ class Ctx:
     def work_orders(self): return WOS
     def work_order(self, i): return {'header': {}, 'lines': [{'description': 'Haulage', 'qty': 1, 'uom': 'TRIP', 'unitPrice': 450, 'amount': 450}]}
     def trips(self): return [{'id': 't1', 'tripNo': 'T-0011', 'status': 'Quoted', 'customer': 'EXAMPLE CO', 'origin': 'Port Klang', 'destination': 'Ipoh', 'distanceKm': 210, 'lorries': []}]
-    def deliveries(self): return DELS
     def fee_records(self): return FEES
     def history_entries(self): return HIST
     def stage_guide(self): return {'01': {'tagline': 'Packed for the road'}}
@@ -95,13 +92,10 @@ says('not signed yet', 'work orders not signed yet', 'WO26-0001', no=('WO26-0002
 says('drafts', 'which work orders are still drafts', 'WO26-0003', no=('WO26-0001',))
 says('one work order', 'WO26-0001', 'RM 477.00', 'Haulage', 'job J-1', '[wo:w1]')
 says('issued this month', 'how much did we issue this month', 'WO26-0001', 'RM 477.00')
-# ── packing lists, deliveries, requests ──
+# ── packing lists, requests ──
 says('packing lists', 'what packing lists do we have', '**2 packing lists**', '42.50', 'PB1235 spares')
 says('one packing list: totals and the heaviest', 'total weight of the packing list', '8,400 kg', '42.50 CBM', 'Steam drum', '600 × 120 × 125')
 says('a packing list by project', 'show the packing list of PB1235', 'PB1235 spares', '300 kg')
-says('deliveries this week', 'how many deliveries this week', 'DL-0001', no=('DL-0002',)) if last_month < NOW - datetime.timedelta(days=NOW.weekday()) else None
-says('photos missing', 'which deliveries are still missing photos', 'DL-0001', 'Signed delivery order', no=('DL-0002',))
-says('not as ordered', 'which lorries were not as ordered', 'DL-0002', no=('DL-0001',))
 says('a transport request', 'T-0011', 'EXAMPLE CO', '210 km')
 r, a = ask('what is waiting for approval'); check('approvals: jobs and invoices together', 'J-2' in a and 'SF-10' in a, a)
 tool = ai_tools.get_packing_list(ctx, {'id_or_label': 'p1'})
@@ -149,9 +143,9 @@ says('Chinese: a term', 'THC\u662f\u4ec0\u4e48\u610f\u601d', 'Terminal Handling'
 says('Malay', 'berapa kos PB1234', 'RM 1,650.00')
 check('the answers are in English', not re.search(r'[\u4e00-\u9fff]', ' '.join(ask(q)[1] for q in ('\u8fd9\u4e2a\u6708\u82b1\u4e86\u591a\u5c11\u94b1', 'THC\u662f\u4ec0\u4e48\u610f\u601d'))))
 # ── rights ──
-shut = Ctx(('quotation', 'verification', 'workorder', 'packing', 'delivery', 'journey', 'quotedata'))
-leaks = [q for q in ('show me the latest job', 'J-1', 'which invoices are open', 'why is my invoice rejected', 'WO26-0001', 'list work orders', 'what packing lists do we have', 'deliveries this week', 'T-0011', 'total cost of PB1234', 'price of THC 40HC', 'which project cost the most', 'what is waiting for approval', 'jobs')
-         if re.search(r'PB12|RM \d|Ben Tan|DL-0|Example Haulage|WO26-0001\*\* ', ask(q, c=shut)[1])]
+shut = Ctx(('quotation', 'verification', 'workorder', 'packing', 'journey', 'quotedata'))
+leaks = [q for q in ('show me the latest job', 'J-1', 'which invoices are open', 'why is my invoice rejected', 'WO26-0001', 'list work orders', 'what packing lists do we have', 'T-0011', 'total cost of PB1234', 'price of THC 40HC', 'which project cost the most', 'what is waiting for approval', 'jobs')
+         if re.search(r'PB12|RM \d|Ben Tan|Example Haulage|WO26-0001\*\* ', ask(q, c=shut)[1])]
 check('an account without a page\'s right gets nothing of it', not leaks, leaks)
 nf = L.nothing_found(shut, 'PB1234 drum', {}); check('… also when nothing else matches', 'PB1234 drum and tubes' not in nf['answer'], nf['answer'])
 # ── nothing found ──

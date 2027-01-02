@@ -538,7 +538,7 @@ function supplementMp0815Header(d){
  if(/^\d{2}[\/.-]\d{2}[\/.-]\d{4}$/.test(String(d.meta.date||''))){d.meta.date=toInputDate(d.meta.date);updated=true;}
  return updated;
 }
-// ── 1C64: one lorry, several jobs — and several drops (bm_jobs.js, the same as Request and Deliveries). Each supplier's
+// ── 1C64: one lorry, several jobs — and several drops (bm_jobs.js, the same as Request). Each supplier's
 // total is shown shared between the jobs (projects), by weight, volume, weight × distance or the % typed.
 let qxJobsEd=null,qxStopsEd=null,qxRouteTurn=0;
 const qxNamed=()=>((doc&&doc.meta.stops)||[]).filter(x=>String(x.name||'').trim());

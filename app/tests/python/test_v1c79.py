@@ -378,11 +378,6 @@ check('New quote record: "Valid from – to" has a row of its own (it ran past t
       '.qr-app .qr-grid>.qr-validity{grid-column:1/-1;min-width:0}' in qrcss and qr.index('name="sstPercent"') < qr.index('class="qr-f qr-validity"')
       and re.search(r"const V='1C(79|[89]\d)',B=''", read('web/request_view.js')))   # 1C83: or later
 
-dj = read('web/deliveries.js')
-check('Deliveries: under the DL no. the project no. (every project of a shared lorry), the date in its tooltip; "No project no." when there is none',
-      '<small class="c-proj" title="Project ${esc(pj.join(\', \'))}' in dj and 'No project no.' in dj and "J?J.jobs.map(j=>j.project):[x.projectNo]" in dj
-      and re.search(r"const V='1C(79|[89]\d)',B=''", read('web/delivery_view.js')) and re.search(r'delivery_view\.js\?v=1C(79|[89]\d)', read('web/index.html')))   # 1C83: or later
-
 check('Combine: "Print for the packer" — one sheet: the steps in the plan and those to confirm, item line by item line, fill and weight after, boxes to tick, the containers',
       'data-pkc-print' in cb and 'function printSheet()' in cb and '&#9744; Done' in cb and '&#9744; Not possible — why:' in cb and "'to confirm'" in cb and 'Containers (estimate,' in cb)
 check('Lorry Quotes › Compare: beside a rate, how it moved since the same supplier\'s earlier quotation of the same lorry ("▲10% since Jun")',

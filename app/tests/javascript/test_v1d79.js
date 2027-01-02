@@ -5,7 +5,7 @@ let P = 0, F = 0; const check = (n, ok, i) => { if (ok) P++; else { F++; console
 const iv = web('invoice_verification.js'), qw = web('quotation_workbench.js'), cut = (s, a, b) => { const i = s.indexOf(a), j = s.indexOf(b, i + 1); return i < 0 || j < 0 ? '' : s.slice(i, j); };
 const money = n => Number(n).toLocaleString('en-MY', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 // ── the sums ─────────────────────────────────────────────────────────
-const sb = { fmtMoney: money, esc: x => String(x ?? ''), WO_STATE: { list: [] }, VX_DUP_STAGE: {}, dashboardData: r => ({ invoiceTotal: r.net, quoteComparable: r.quoted, comparableScopes: 1 }) };
+const sb = { fmtMoney: money, esc: x => String(x ?? ''), WO_STATE: { list: [] }, VX_DUP_STAGE: {}, dashboardData: r => ({ invoiceTotal: r.net, quoteComparable: r.quoted, sameQuote: r.quoted, comparableScopes: 1 }) };
 sb.stageOf = () => 'WITH_COO'; vm.createContext(sb); vm.runInContext(cut(iv, 'function woFor(', 'function woCardHtml(') + cut(iv, 'function otherInvoicesHtml(', 'function loadWorkOrders(') + cut(iv, 'function approveAsk(', 'async function vxWorkflowAction(') + ';this.T=vxTogether;this.ask=approveAsk;this.card=otherInvoicesHtml;this.wo=woFor', sb);
 const rec = (net, others, jobNet = 8670, more = {}) => ({ invoiceRef: 'INV-3', supplier: 'Beta Example', quotationNumber: 'J2701-01', quoteId: 'q', supplierId: 'a', net, quoted: net, jobNet, otherInvoices: others.map((n, i) => ({ id: 'o' + i, invoiceRef: 'INV-' + (i + 1), net: n, stage: 'USER_REVIEW' })), ...more });
 const T = r => sb.T(r, sb.dashboardData(r));

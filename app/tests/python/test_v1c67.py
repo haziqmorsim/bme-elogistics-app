@@ -106,48 +106,5 @@ check('price change: its last invoice and its last quotation both shown', 'funct
 check('one-line check: invoices and quotations, same route or any route', "quotation_price_history.quote_rows(cost_history_entries(),val('docId')[:80]" in srv
       and 'id="historyRoute"' in read('web/quotation_workbench.html') and "history-kind ${r.kind==='quote'?'q':'i'}" in q)
 
-# ── database (test database only): the delivery references are read again only when a delivery changes
-if os.environ.get('BM_V157A_DB_TESTS') == '1':
-    os.environ['BM_SERVERLESS'] = '1'
-    import deliveries as dls
-    mgr = {'id': 1, 'displayName': 'Manager QA', 'role': 'manager', 'username': 'mgr@example.test'}
-    d = dls.save({'date': '2026-12-10', 'from': 'EXAMPLE TOWN', 'to': 'EXAMPLE SITE', 'links': {'doNo': 'DO-EX-31415', 'woNo': 'WO26-0900'},
-                  'vehicle': {'plate': 'JKL 2718'}}, mgr)
-    idx = dls.ref_index()
-    me = [r for r in idx if r['id'] == d['id']]
-    check('reference index: number, DO, plate, work order', me and me[0]['doNos'] == ['DO-EX-31415'] and me[0]['plate'] == 'JKL 2718' and me[0]['woNo'] == 'WO26-0900', me)
-    calls = []
-    real = dls._conn
-
-    class Spy:
-        def __init__(self):
-            self.c = real()
-
-        def __enter__(self):
-            self.cx = self.c.__enter__()
-            outer = self
-
-            class W:
-                def execute(self, sql, *a):
-                    calls.append(sql)
-                    return outer.cx.execute(sql, *a)
-            return W()
-
-        def __exit__(self, *a):
-            return self.c.__exit__(*a)
-    dls._conn = Spy
-    try:
-        dls.ref_index()
-        again = [c for c in calls if 'SELECT payload' in c]
-        check('nothing changed: the deliveries are not read again (one small stamp query)', not again, calls)
-        calls.clear()
-    finally:
-        dls._conn = real
-    dls.save(dict(dls.get(d['id']), links={'doNo': 'DO-EX-27182', 'woNo': 'WO26-0900'}), mgr)
-    me2 = [r for r in dls.ref_index() if r['id'] == d['id']]
-    check('a delivery changed: read again', me2 and me2[0]['doNos'] == ['DO-EX-27182'], me2)
-    found = dls.find_for_refs('TRANSPORT DO-EX-27182 EXAMPLE SITE')
-    check('find_for_refs still finds the delivery by its DO, with its photos list', [x['id'] for x in found] == [d['id']] and 'podPhotos' in found[0], found)
-
 print('V1C67 TESTS: %d passed, %d failed' % (P, F))
 sys.exit(1 if F else 0)

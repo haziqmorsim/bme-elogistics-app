@@ -105,14 +105,10 @@ except FileNotFoundError:
     check('Node.js present for the page check (skipped)', True)
 
 # ── the pages ────────────────────────────────────────────────────────────────────────────────────────────────────────
-bj, dj, tr, qw, wo, dv = (read('web/' + f) for f in ('bm_jobs.js', 'deliveries.js', 'trip_requests.js', 'quotation_workbench.js', 'workorders.js', 'driver.js'))
-check('one editor for jobs and drops, used by Request, Quotation, Work Orders and Deliveries',
+bj, tr, qw, wo = (read('web/' + f) for f in ('bm_jobs.js', 'trip_requests.js', 'quotation_workbench.js', 'workorders.js'))
+check('one editor for jobs and drops, used by Request, Quotation and Work Orders',
       all(x in bj for x in ('function editor(', 'function stopsEditor(', 'async function routeThrough(')) and 'BMJobs.editor' not in bj
-      and all('J.editor(' in x for x in (dj, tr, wo)) and 'J.editor(jb' in qw)
-check('the road goes through the drops, leg by leg (each drop knows its km from the start)', 'BMJobs.routeThrough(P,d.fromGeo' in dj and 'BMJobs.routeThrough(P(),a,S.form.stops' in tr)
-check('Deliveries: times and a signed DO / POD for every drop on the way (office and driver)', 'function timeline(d)' in dj and 'data-now-stop' in dj and "stopKey=id=>'sp_'" in dj
-      and "'stop:'+x.id+':'+kind" in dv)
-check('Deliveries list and report show the jobs and their share', "class=\"dl-mini jobs\"" in dj and 'Jobs on this lorry · shared' in dj)
+      and all('J.editor(' in x for x in (tr, wo)) and 'J.editor(jb' in qw)
 check('Quotation: every supplier\'s total shared between the jobs', 'function qxSplitHtml(gross)' in qw and 'qxSplitHtml(v.gross)' in qw)
 check('Quotation: Price change vs earlier invoices replaces "Ask for a better price" (strict history only, no other quotation as a basis)',
       'function qxPriceChange()' in qw and "'/api/quotation-history/batch'" in qw and 'Another quotation for the same scope' not in qw
@@ -121,7 +117,7 @@ check('Quotation: the jobs editor asks tonnes, deck length, pieces, biggest piec
       all(x in bj for x in ("fld('weightT','Weight (t)'", "fld('lengthFt','Deck length (ft)'", "fld('pieces','Pieces'", "fld('dims','Biggest piece", "fld('customer','Customer / consignee'")))
 check('Quotation dark: the jobs / drops panel uses a brighter teal', 'html:not([data-theme="light"]) .qx-jobs-panel .bmj-add' in read('web/quotation_workbench.css'))
 check('Work Orders: the jobs print with their share of the amount before SST', 'JOBS ON THIS LORRY — the amount before SST shared' in wo)
-check('the loaders bring bm_jobs', "bm_jobs.js" in read('web/delivery_view.js') and "bm_jobs.js" in read('web/request_view.js')
+check('the loaders bring bm_jobs', "bm_jobs.js" in read('web/request_view.js')
       and "bm_jobs.js" in read('web/workorder_view.js') and re.search(r'bm_jobs\.js\?v=1C(6[4-9]|[7-9]\d)', read('web/quotation_workbench.html')))   # 1C69: newer stamp
 iv, ivj = read('backend/invoice_verification.py'), read('web/invoice_verification.js')
 check('AI Verification: an invoice of a shared lorry shows each job\'s part of the NET; Journey keeps the invoice whole, the shares go with each fee',
@@ -269,52 +265,13 @@ bp = read('web/bm_places.js')
 check('maps: a stored lorry route between far places is worked out again; offline, far places show no lorry estimate',
       "((!r.mode||r.mode==='road')&&Number(r.straightKm)>FAR_KM)" in bp and 'if(line>OFFLINE_KM)return {km:null,noRoad:true,offline:true' in bp
       and 'r.noRoad&&r.offline' in bp)
-check('Deliveries: no lorry arrival time for a trip that goes by sea', "(r.mode&&r.mode!=='road'))return null;" in read('web/deliveries.js'))
 if os.environ.get('BM_ROUTE_LIVE') == '1':
     ab = places.route((3.048, 101.581), (5.30, -4.02))
     check('Subang → Abidjan: by sea via Port Klang, never a lorry', ab.get('mode') in ('sea', 'road+sea') and any(l['mode'] == 'sea' for l in ab.get('legs') or []), ab.get('mode'))
 
 # ── the database part ────────────────────────────────────────────────────────────────────────────────────────────────
 if os.environ.get('BM_V157A_DB_TESTS') == '1':
-    import deliveries as dl
     m_ = {'id': 3, 'displayName': 'Manager QA', 'role': 'manager'}
-    d_ = dl.save({'from': 'EXAMPLE TOWN', 'to': 'EXAMPLE SITE', 'links': {'projectNo': 'PB1234', 'doNo': 'DO-EX-0001'}, 'route': {'km': 260}}, m_)
-    d_ = dl.save({'id': d_['id'], 'updatedAt': d_['updatedAt'], 'stops': [{'id': 'dropone001', 'name': 'EXAMPLE DROP', 'km': 120}], 'split': 'auto',
-                  'jobs': [{'project': 'PB1234', 'doNo': 'DO-EX-0001', 'weightKg': 6000, 'drop': 'dropone001'}, {'project': 'PB5678', 'doNo': 'DO-EX-0002', 'weightKg': 2000}]}, m_)
-    check('delivery: two jobs, both projects, the first job where one project is shown', d_['projects'] == ['PB1234', 'PB5678'] and d_['links']['projectNo'] == 'PB1234'
-          and d_['jobSummary']['basis'] == 'tkm' and d_['jobSummary']['jobs'][0]['share'] == 58.1, d_.get('jobSummary'))
-    check('delivery: a signed DO / POD to take at the drop (needed)', any(s['key'] == 'sp_dropone001' and s['required'] for s in dl.steps_of(d_)) and d_['checklist']['total'] == 9)
-    check('delivery: the list says 2 jobs, 2 drops', next(x for x in dl.list_deliveries() if x['id'] == d_['id'])['jobs']['count'] == 2
-          and next(x for x in dl.list_deliveries() if x['id'] == d_['id'])['drops'] == 2)
-    check('delivery: the DO of the second job finds it (invoice checking)', any(x['id'] == d_['id'] for x in dl.find_for_refs('DO-EX-0002')))
-    d2 = dl.save({'id': d_['id'], 'updatedAt': d_['updatedAt'], 'stopTimes': {'dropone001': {'arrived': '2026-12-08T10:00', 'delivered': '2026-12-08T11:30'}, 'nope00000': {'arrived': '2026-12-08T10:00'}}}, m_)
-    check('delivery: the times at the drop, with who; an unknown drop is ignored', d2['stopTimes'] == {'dropone001': {'arrived': '2026-12-08T10:00', 'delivered': '2026-12-08T11:30'}}
-          and d2['stopTimesBy']['dropone001']['delivered']['by'] == 'Manager QA')
-    import io as _io
-    from PIL import Image as _Im
-    b_ = _io.BytesIO(); _Im.new('RGB', (300, 200), 'blue').save(b_, 'JPEG')
-    d3 = dl.add_photo(d_['id'], b_.getvalue(), 'sp_dropone001', 'pod.jpg', '', '', m_)['delivery']
-    d4 = dl.save({'id': d3['id'], 'updatedAt': d3['updatedAt'], 'stops': []}, m_)
-    check('delivery: the drop taken off — its POD photo is kept (moved to Other), its job goes to the last drop, nothing is lost',
-          any(p['step'] == 'other' and p.get('fromStep') == 'sp_dropone001' for p in d4['photos']) and all(j['drop'] == '' for j in d4['jobs']) and not d4['stopTimes'])
-    d5 = dl.save({'id': d4['id'], 'updatedAt': d4['updatedAt'], 'jobs': [{'project': 'PB7777', 'wo': 'WO26-0009', 'doNo': 'DO-EX-0009', 'cargo': 'EXAMPLE CARGO'}]}, m_)
-    check('delivery: back to one job — it becomes the delivery\'s own project / WO / DO / cargo', d5['jobs'] == [] and d5['links']['projectNo'] == 'PB7777'
-          and d5['links']['woNo'] == 'WO26-0009' and d5['cargo'] == 'EXAMPLE CARGO' and 'projects' not in d5)
-    # the driver
-    d6 = dl.save({'id': d5['id'], 'updatedAt': d5['updatedAt'], 'stops': [{'id': 'droptwo002', 'name': 'EXAMPLE DROP TWO', 'km': 80}]}, m_)
-    tok = dl.driver_link_make(d6['id'], m_, 'Driver QA', 30, True, '012-345 6789')['token']
-    dev = 'k' * 43
-    v_ = dl.driver_sign_in(tok, 'Driver QA', '0123456789', dev, 'Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile')
-    check('driver: the drop on the way with its times, and its POD on the list', v_['stops'][0]['name'] == 'EXAMPLE DROP TWO' and any(s['key'] == 'sp_droptwo002' for s in v_['steps']))
-    v2 = dl.driver_time(tok, 'stop:droptwo002:arrived', '2026-12-08T13:00', {'lat': 2.0, 'lon': 103.3, 'acc': 9}, '', dev, 'Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile')
-    check('driver: Arrived at the drop is kept, marked as the driver\'s, with the place', v2['stops'][0]['times']['arrived'] == '2026-12-08T13:00'
-          and v2['stops'][0]['by']['arrived'] == {'mine': True, 'place': True})
-    try:
-        dl.driver_time(tok, 'stop:notthere01:arrived', '2026-12-08T13:00', None, '', dev, '')
-        check('driver: a drop that is not on the delivery is refused', False)
-    except ValueError:
-        check('driver: a drop that is not on the delivery is refused', True)
-    check('driver: the office hears "arrived at drop 1 (…)"', dl._stop_word(dl.get(d6['id']), 'stop:droptwo002:arrived') == 'arrived at drop 1 (EXAMPLE DROP TWO)')
     # a request
     t_ = trq.save({'customer': 'EXAMPLE CO', 'origin': 'EXAMPLE TOWN', 'destination': 'EXAMPLE SITE', 'project': 'PB1234', 'lorries': [{'type': '20T 40ft trailer', 'qty': 1}],
                    'stops': [{'id': 'dropone001', 'name': 'EXAMPLE DROP', 'km': 120}],
@@ -344,33 +301,6 @@ if os.environ.get('BM_V157A_DB_TESTS') == '1':
     finally:
         qb.current_status = _cs
         wos.quote_supplier_lines = _ql
-
-    # notes from the driver
-    dn_ = dl.save({'from': 'EXAMPLE TOWN', 'to': 'EXAMPLE SITE', 'notes': 'OFFICE ONLY QA', 'vehicle': {'driver': 'Driver QA', 'phone': '012-000 0000'}}, m_)
-    tk_ = dl.driver_link_make(dn_['id'], m_, 'Driver QA', 7, True)['token']
-    DV = 'n' * 43
-    dl.driver_sign_in(tk_, 'Kobe', '+60 12-000 0000', DV)
-    v1 = dl.driver_note(tk_, '  Road closed at EXAMPLE TOWN,\n\n\n\ntaking the long way  ', 'abc123def', '', DV)
-    check('driver note: kept, tidied, shown to the driver', len(v1['notes']) == 1 and v1['notes'][0]['text'] == 'Road closed at EXAMPLE TOWN,\n\ntaking the long way')
-    v2 = dl.driver_note(tk_, 'Road closed at EXAMPLE TOWN', 'abc123def', '', DV)
-    check('driver note: sent again after no signal (same id) is kept once', len(v2['notes']) == 1)
-    for bad_ in ('', '   ', 'x' * 1001):
-        try:
-            dl.driver_note(tk_, bad_, '', '', DV); check('driver note refused: %r' % bad_[:5], False)
-        except ValueError:
-            check('driver note refused: empty or too long (%d)' % len(bad_), True)
-    off_ = dl.get(dn_['id'])
-    check('the office has the note, with who and when; the driver does not see office notes',
-          bool(off_) and off_['driverNotes'][0]['by'] and off_['driverNotes'][0]['at'] and 'OFFICE ONLY QA' not in json.dumps(v2))
-    try:
-        dl.driver_note_remove(tk_, 'ffffffffffff', DV); check('driver note: a note not from this link cannot be removed', False)
-    except PermissionError:
-        check('driver note: a note not from this link cannot be removed', True)
-    v3 = dl.driver_note_remove(tk_, v2['notes'][0]['id'], DV)
-    check('driver note: the driver can take a note back', v3['notes'] == [])
-    srv_ = read('server.py')
-    check('driver note routes on the link (no office sign-in), the office hears it', "rest=='/note'" in srv_ and "/note/([a-f0-9]{12})/delete" in srv_
-          and "'note:' + n['id']" in read('backend/deliveries.py'))
 
 # ── 1C64c (own-only): what is on record is the supplier's own; duty / tax / insurance are not rates; quotation boxes ──
 own_ = hist + [_r(7, "THC-20'GP", 'Surabaya', 640, cont='20GP', sup='Other Co'), _r(8, 'OCEAN FREIGHT -40\'OPEN TOP', 'Port of Abidjan', 19000, cont='40OT', sup='Other Co')]

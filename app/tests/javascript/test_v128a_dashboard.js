@@ -13,10 +13,10 @@ const review=(lines,quoteFeeOptions)=>({invoiceRef:'IV/TEST/001',quotationNumber
 let r=review([line('Documentation',20,'q1'),line('Handling',116.88,'q2',{reason:'Supplier has not confirmed adjustment'}),line('Unquoted VGM',48.7,null,{evidencePending:true})],[q('q1',20),q('q2',144)]);
 let d=dashboardData(r),h=dashboardHtml(r);
 assert.equal(d.exceptions,2);assert.equal(d.variance,-27.12);assert.equal(d.unmatched,1);
-assert(!/bm-donut|bm-gap-row|bm-dash-brief/.test(h));assert(h.includes('data-dash-line="Handling"'));assert(h.includes('RM 185.58'));assert(h.includes('−RM 27.12'));assert(h.includes('<strong>2 / 3</strong>'));
-assert((h.match(/class="fb-c"/g)||[]).length===3,'every fee is in the list');
+assert(!/bm-donut|bm-gap-row|bm-dash-brief/.test(h));assert(h.includes('data-dash-line="Handling"'));assert(h.includes('RM 185.58'));assert(h.includes('−RM 27.12'));
+assert((h.match(/class="fb-c[ "]/g)||[]).length===3,'every fee is in the list');
 r=review([line('Split A',60,'q1'),line('Split B',40,'q1')],[q('q1',100)]);d=dashboardData(r);assert.equal(d.variance,0);assert.equal(d.exceptions,2);
-r=review([line('Missing',null,'q1'),line('Extra',40,null)],[q('q1',100)]);d=dashboardData(r);assert.equal(d.comparableScopes,0);assert(d.partial);assert(dashboardHtml(r).includes('incomplete'));assert(!dashboardHtml(r).includes('Price difference'));
+r=review([line('Missing',null,'q1'),line('Extra',40,null)],[q('q1',100)]);d=dashboardData(r);assert.equal(d.comparableScopes,0);assert(d.partial);assert(dashboardHtml(r).includes('2 fees, 1 without an amount yet'));assert(dashboardHtml(r).includes('no price for these fees'));
 r=review([line('<script>',55,'q1')],[q('q1',40)]);assert(!dashboardHtml(r).includes('<script>'));
 assert(js.includes('bm-scan-fee-disclosure'));assert(js.includes('processedRows'));assert(js.includes('state.previewEdits=Object.fromEntries(queued.slice(processedRows))'));
 const quoteJs=fs.readFileSync(__dirname+'/../../web/quotation_workbench.js','utf8');assert(quoteJs.includes("input.focus();"));

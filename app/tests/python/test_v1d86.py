@@ -24,8 +24,6 @@ D = WO._day_said
 check('a day as the other dates of a work order', D('2027-01-10') == '10-Jan-2027' and D('2026-12-28T00:00:00') == '28-Dec-2026', (D('2027-01-10'), D('2026-12-28T00:00:00')))
 check('words stay as they are, and a day that is none', D('2 weeks') == '2 weeks' and D('') == '' and D(None) == '' and D('2027-02-31') == '2027-02-31' and D('10 Jan') == '10 Jan')
 web = ROOT / 'web'
-js = (web / 'deliveries.js').read_text(encoding='utf-8')
-check('… and the delivery that is planned from it still knows the day', "'janfebmaraprmayjunjulaugsepoctnovdec'" in js)
 guide = (ROOT / 'backend' / 'assistant_guide.py').read_text(encoding='utf-8')
 check('the helper says where the folded tools are', all(t in guide for t in ('More tools → Last Price', 'More tools → ✉ Ask suppliers for rates', 'More tools → Arrange fees')))
 page = (web / 'quotation_workbench.html').read_text(encoding='utf-8')

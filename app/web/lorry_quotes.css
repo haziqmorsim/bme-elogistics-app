@@ -1,4 +1,4 @@
-/* BoilerMech 1C77 — Shipping › Lorry Quotes (lorry_quotes.js). The same family as Deliveries: white cards on a soft page,
+/* BoilerMech 1C77 — Shipping › Lorry Quotes (lorry_quotes.js). The same family as Work Orders: white cards on a soft page,
    one accent, colour only for what it means (green the lowest, amber ending soon, red expired). Scoped to .lq-app. */
 .lq-app{--panel:#ffffff;--panel2:#f5f7fa;--panel3:#edf1f5;--ink:#0d1726;--ink2:#2a3a52;--muted:#5b6b84;--faint:#8c9ab0;
  --line:rgba(13,23,38,.08);--line2:rgba(13,23,38,.14);--accent:#588aef;--accent2:#2a5cc9;--accentSoft:rgba(88,138,239,.1);--onAccent:#fff;
@@ -147,7 +147,7 @@ html[data-theme="dark"] .lq-app .lq-toast{background:#f0f1f5;color:#0d1726}
 }
 .lq-app>.lq-view{display:contents}
 
-/* ── the head as on Deliveries: a card with the page's colour, the actions on the right ── */
+/* ── the head as on Work Orders: a card with the page's colour, the actions on the right ── */
 .lq-app{--c-teal:#588aef;--c-blue:#2f6fed;--c-amber:#d98a0b;--c-rose:#e0456b;--c-slate:#64748b}
 html[data-theme="dark"] .lq-app{--c-teal:#b7cefa;--c-blue:#6c9bff;--c-amber:#f5b84b;--c-rose:#ff7d9c;--c-slate:#9aa7bd}
 

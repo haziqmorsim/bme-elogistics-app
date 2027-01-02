@@ -1,4 +1,4 @@
-/* BoilerMech 1C69 — smart search for the lists (Jobs, Requests, Quote records, Work orders, Deliveries · 1C70: Journey).
+/* BoilerMech 1C69 — smart search for the lists (Jobs, Requests, Quote records, Work orders · 1C70: Journey).
 
    Type the way you would say it:
      "from subang to sibu"          → jobs whose Origin is Subang and Destination is Sibu
@@ -18,7 +18,7 @@
    "work orders" on Work Orders …); the Search box (Ctrl K) takes it as which list to look in.
 
    BMSmartSearch.parse(text, {today:'YYYY-MM-DD', own, places}) → {route, period, status, kinds, terms, parts}
-     own   the list it is for — 'quotation' (default), 'workorder', 'delivery', 'request', 'quote', 'fees' or 'all'
+     own   the list it is for — 'quotation' (default), 'workorder', 'request', 'quote', 'fees' or 'all'
            (Search: every list's name is read as which list)
    BMSmartSearch.relax(P, records) → P without the words no record has (P.ignored), or null when every word is found
    BMSmartSearch.test(record, query, {bothWays}) → true / false
@@ -100,7 +100,7 @@ const WORD_STOP=new Set(('from to in on at the a an of for and or but with by in
 /* phrases around it: "can you", "I want to see", "show me", "is there", "may I" … */
 const FILLER_RX=/\b(?:can|could|would|will)\s+(?:you|u)\b|\bmay\s+(?:i|we)\b|\b(?:i|we)\s*(?:'m|am|are|'d)?\s*(?:want|need|would\s+like|wanna|like|looking\s+for|trying\s+to\s+find)\b(?:\s+to\s+(?:see|find|know|check|look\s+at|get))?|\b(?:show|find|get|give|list|bring|pull)\s+(?:up\s+)?(?:me|us)\b|\b(?:search|look(?:ing)?)\s+(?:for|up|at)\b|\b(?:what|which)\s+(?:are|is|were|was)\b|\bhow\s+(?:much|many)\b|\b(?:is|are)\s+there\b|\bdo\s+we\s+have\b|\bthank\s+you\b/gi;
 /* the names of the lists: on its own list a filler word; in Search (own 'all') which list to look in */
-const KINDS={quotation:/\b(?:jobs?|quotations?)\b/gi,workorder:/\bwork\s*-?\s*orders?\b|\bwos?\b/gi,delivery:/\bdeliveries\b|\bdelivery\b(?!\s*(?:order|charges?|fees?|note))/gi,
+const KINDS={quotation:/\b(?:jobs?|quotations?)\b/gi,workorder:/\bwork\s*-?\s*orders?\b|\bwos?\b/gi,
   request:/\b(?:trip\s+)?requests?\b/gi,quote:/\bquote\s+(?:records?|data)\b|\bsupplier\s+quotes?\b/gi,lorry:/\blorry\s+quotes?\b/gi,packing:/\bpacking\s*-?\s*lists?\b/gi,verification:/\binvoice\s+(?:reviews?|checks?|verifications?)\b|\bai\s+verifications?\b/gi,fees:/\b(?:fee|cost)\s+records?\b|\bfee\s+lines?\b|\binvoices?\b/gi};
 /* a little Chinese: the route, the dates, the names of the lists, and the words around them */
 const ZH=[[/工单/g,' work order '],[/报价单?/g,' job '],[/送货|交货|运送/g,' delivery '],[/发票/g,' invoice '],[/请求|申请/g,' request '],
@@ -121,6 +121,11 @@ function prep(text,opt){let t=' '+String(text||'')+' ';
   const kinds=[];const own=opt&&opt.own||'quotation';
   for(const [k,rx] of Object.entries(KINDS)){rx.lastIndex=0;if(own!=='all'&&k!==own)continue;if(rx.test(t)){kinds.push(k);rx.lastIndex=0;t=t.replace(rx,' ')}}
   return {text:normSizes(t).replace(/[?!¿¡]+/g,' ').replace(/\s+/g,' ').trim(),kinds}}
+/* 1D88: where a work order stands, typed in words: "unsigned", "not signed yet", "to sign", "signed", "to issue". Each becomes one word that
+   only such a work order has (WO_WORDS): "signed" found the unsigned ones, and "to sign" was read as a place */
+const WO_WORDS={Draft:'draft stagedraft','To sign':'issued stagetosign',Signed:'issued stagesigned',Cancelled:'cancelled'};
+const WO_SAID={stagedraft:'to issue',stagetosign:'not signed',stagesigned:'signed'},saidOf=t=>String(t||'').replace(/\bstage(?:draft|tosign|signed)\b/g,w=>WO_SAID[w]);   // … shown in words again
+const woSaid=q=>String(q||'').replace(/\b(?:not(?:\s+yet)?\s+|un-?)signed(?:\s+yet)?\b|\bto\s+(?:be\s+)?sign(?:ed)?\b/gi,' stagetosign ').replace(/\b(?:not(?:\s+yet)?\s+|un-?)issued(?:\s+yet)?\b|\bto\s+(?:be\s+)?issued?\b/gi,' stagedraft ').replace(/\bsigned\b/gi,' stagesigned ').replace(/\s+/g,' ').trim();
 /* one word against a record's text: as typed, without separators, or one ↔ many (trucks = truck, deliveries = delivery) */
 const SAME=[['lorry','lorries','truck','trucks','lori'],['container','containers','cntr','ctnr'],['forklift','fork-lift'],['crane','cranes','kren']];
 function wordForms(w){const lw=w.toLowerCase(),out=[lw];const g=SAME.find(x=>x.includes(lw));if(g)out.push(...g.filter(x=>x!==lw));
@@ -320,7 +325,7 @@ function relax(P,recs){if(!P)return null;const H=(recs||[]).map(hayOf);
   // the word — read again with the month as a word
   if(P.period&&P.period.word&&P.opt&&H.some(h=>hasWord(h,P.period.word))){const Q=parse(P.raw,{...P.opt,bareMonth:false});return relax(Q,recs)||Q}
   if(!P.terms||!P.terms.length)return null;
-  const known=P.terms.filter(w=>H.some(h=>hasWord(h,w)));if(known.length===P.terms.length)return null;
+  const known=P.terms.filter(w=>WO_SAID[w]||H.some(h=>hasWord(h,w)));if(known.length===P.terms.length)return null;
   // only unknown words (with at most the name of a list): nothing found — not everything ("invoices from <a supplier with no
   // invoice>" is not every invoice)
   if(!known.length&&!P.route&&!P.period&&!(P.status&&P.status.length))return null;
@@ -369,14 +374,14 @@ function otherYear(P,n){const mv=p=>p&&p.guess?{...p,from:+p.from.slice(0,4)+n+p
   if(!(P.periods||[P.period]).some(p=>p&&p.guess))return null;const periods=(P.periods||[]).map(mv),period=mv(P.period);
   return {...P,period,periods,parts:P.parts.map(x=>x.kind==='period'?{...x,label:(periods.concat(period).find(p=>p&&p.label===x.label.replace(/\b20\d\d\b/g,y=>+y+n))||x).label}:x)}}
 
-/* 1C69 · the same reading on the other lists (Request, Quote records, Work orders, Deliveries): `map` turns a row into
+/* 1C69 · the same reading on the other lists (Request, Quote records, Work orders): `map` turns a row into
    {origin, destination, date, text:[…]}; status words stay ordinary words there (each list has its own status buttons). */
 function filter(rows,text,map,opt){opt=opt||{};rows=Array.isArray(rows)?rows:[];
   const recs=rows.map(x=>map(x)||{});
   let P=parse(text,{today:opt.today,status:false,own:opt.own,places:[...new Set(recs.flatMap(r=>[r.origin,r.destination].filter(Boolean)))]});
   if(!P.route&&!P.period&&!P.terms.length)return {rows:rows.slice(),P,back:0};
   const find=P=>rows.filter((x,i)=>test(recs[i],P,{ignoreStatus:true,bothWays:!!opt.bothWays}));
-  // 1D21: a month without a year, and nothing in the year it was taken for: the year beside it ("jan" typed in December for the deliveries planned next month)
+  // 1D21: a month without a year, and nothing in the year it was taken for: the year beside it ("jan" typed in December for the jobs planned next month)
   const beside=()=>{for(const n of [1,-1]){const Q=otherYear(P,n),L=Q?find(Q):[];if(L.length){P=Q;return L}}return []};
   let out=find(P);if(!out.length)out=beside();
   if(!out.length){const R=relax(P,recs);if(R){P=R;out=find(P);if(!out.length)out=beside()}}   // 1C71: a word no record has
@@ -389,7 +394,7 @@ const mendedWords=P=>P&&P.mended&&P.mended.length?`Read as <b>${P.mended.map(x=>
 function chips(P,back){if(!P||(!P.route&&!P.period&&!(P.ignored&&P.ignored.length)&&!(P.mended&&P.mended.length)&&!(P.segs>1&&P.parts.length>1)))return '';ensureCss();   // 1C89: a search in parts shows each part
   const k={route:'Route',period:'Dates',words:'Words'};
   const ord={route:0,period:1,words:2};   // 1C70: the route, the dates, then the words — the way it is said
-  return `<div class="bmss-line" role="status"><span>Searching</span>${[...P.parts].sort((a,b)=>(ord[a.kind]??3)-(ord[b.kind]??3)).map(x=>`<span class="bmss-chip"><b>${k[x.kind]||x.kind}</b>${escH(x.label)}</span>`).join('')}${back?`<span class="bmss-back">${back} more the other way (${escH((P.parts.find(x=>x.kind==='route')||{label:''}).label.split(' → ').reverse().join(' → '))})</span>`:''}${P.ignored&&P.ignored.length?`<span class="bmss-ign" title="No record has these words, so they were left out">Left out: <b>${escH(P.ignored.join(', '))}</b></span>`:''}${mendedWords(P)?`<span class="bmss-ign" title="No record has the word as it was typed">${mendedWords(P)}</span>`:''}</div>`}
+  return `<div class="bmss-line" role="status"><span>Searching</span>${[...P.parts].sort((a,b)=>(ord[a.kind]??3)-(ord[b.kind]??3)).map(x=>`<span class="bmss-chip"><b>${k[x.kind]||x.kind}</b>${escH(saidOf(x.label))}</span>`).join('')}${back?`<span class="bmss-back">${back} more the other way (${escH((P.parts.find(x=>x.kind==='route')||{label:''}).label.split(' → ').reverse().join(' → '))})</span>`:''}${P.ignored&&P.ignored.length?`<span class="bmss-ign" title="No record has these words, so they were left out">Left out: <b>${escH(P.ignored.join(', '))}</b></span>`:''}${mendedWords(P)?`<span class="bmss-ign" title="No record has the word as it was typed">${mendedWords(P)}</span>`:''}</div>`}
 function ensureCss(){if(typeof document==='undefined'||document.getElementById('bmssCss'))return;const st=document.createElement('style');st.id='bmssCss';
   // 1C89: the system's cobalt (bm_cobalt.css tokens, with the same colours when a page has none)
   st.textContent='.bmss-line{display:flex;flex-wrap:wrap;gap:5px 6px;align-items:center;margin:6px 0 4px;font-size:11.5px;line-height:1.3;color:var(--c-ink3,#93a0ba)}'
@@ -400,6 +405,6 @@ function ensureCss(){if(typeof document==='undefined'||document.getElementById('
    +'html[data-theme="light"] .bmss-line{color:var(--c-ink3,#5a6478)}html[data-theme="light"] .bmss-chip{background:var(--c-cobaltSoft,#e8eefb);color:var(--c-cobalt2,#183f94);box-shadow:inset 0 0 0 1px var(--c-cobaltLine,#b9c9ee)}';
   document.head.append(st)}
 
-const api={parse,test,reverse,placeMatch,countriesOf,countryNames:COUNTRY.map(c=>c.name),normPlace,without,fmtDay,filter,chips,relax,mend,mendedWords,nearWord,prep,normSizes,segments,textMatch,partWords,hasWord:(text,w)=>hasWord(hayOf({text:[].concat(text)}),normSizes(w))};
+const api={woSaid,WO_WORDS,saidOf,parse,test,reverse,placeMatch,countriesOf,countryNames:COUNTRY.map(c=>c.name),normPlace,without,fmtDay,filter,chips,relax,mend,mendedWords,nearWord,prep,normSizes,segments,textMatch,partWords,hasWord:(text,w)=>hasWord(hayOf({text:[].concat(text)}),normSizes(w))};
 if(typeof module==='object'&&module.exports)module.exports=api;else root.BMSmartSearch=api;
 })(typeof self!=='undefined'?self:this);

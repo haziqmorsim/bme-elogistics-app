@@ -1,7 +1,7 @@
 'use strict';
 const byId = id => document.getElementById(id);
 const roles = {user: 'User', manager: 'Manager', coo: 'COO', admin: 'Administrator'};
-/* 1C95: the same names, order and headings as the menu on the left. Quote Data, Work Orders, Packing List and Deliveries
+/* 1C95: the same names, order and headings as the menu on the left. Quote Data, Work Orders and Packing List
    have a right of their own (they followed Jobs; an account saved before keeps the level it had for Jobs). */
 const groups = [
   ['Procurement', {
@@ -11,8 +11,7 @@ const groups = [
   }],
   ['Shipping', {
     workorder: ['Work Orders', 'Subcontract work orders (Jobs still shows the status of its own)'],
-    packing: ['Packing List', 'Packing lists, 3D packing and lorry loading'],
-    delivery: ['Deliveries', 'The lorry, its times and photos']
+    packing: ['Packing List', 'Packing lists, 3D packing and lorry loading']
   }],
   ['Journey, data and analysis', {
     journey: ['Journey', 'The route stage by stage, with its fee records'],

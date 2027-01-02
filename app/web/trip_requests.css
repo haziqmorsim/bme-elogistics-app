@@ -519,9 +519,6 @@ html[data-theme="dark"] .tr-link{color:var(--accent)}
 .tr-link:hover{text-decoration:underline}
 @media (max-width:1100px){.tr-chain ol{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:640px){.tr-chain ol{grid-template-columns:1fr}}
-/* 1C66 · five steps with the supplier's invoice: one row on a wide screen (the "also made for it" line keeps its own row) */
-@media (min-width:1101px){.tr-chain ol.tr-five{grid-template-columns:repeat(5,minmax(0,1fr))}}
-.tr-chain ol.tr-five li>div{min-width:0}.tr-chain ol.tr-five .tr-btn{max-width:100%;padding-left:9px;padding-right:9px;gap:5px}.tr-chain ol.tr-five .tr-btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 /* 1C69 · validity is a range: from … to */
 .tr-app .tr-validity small{font-weight:500;color:var(--muted);margin-left:4px}
 .tr-app .tr-vrange{display:flex!important;align-items:center;gap:8px;font-size:12px;color:var(--muted)}

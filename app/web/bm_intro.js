@@ -25,7 +25,7 @@ const CH=[
  {id:'route',label:'Route',kick:'Trips and routes',title:'Every leg, priced',line:'Distances and charges checked against the quotation, leg by leg.',key:17,show:[14.7,19.4],pos:'side',tone:['ink','paper'],top:['auto','paper'],rail:['auto','paper']},
  {id:'sea',label:'Sea',kick:'Freight and port charges',title:'Checked line by line',line:'Each invoice is read and matched to its quotation before it is paid.',key:25.8,show:[22.7,27.2],pos:'side',tone:['paper','paper'],top:['auto','paper'],rail:['auto','paper']},
  {id:'twin',label:'Twin',kick:'One system',title:'The whole journey, in one place',line:'Quotes, trips, packing lists and invoices, connected.',key:30.2,show:[29.7,33.7],pos:'side',tone:['ink','paper'],top:['ink','paper'],rail:['ink','paper']},
- {id:'site',label:'Site',kick:'Deliveries',title:'Arrived on site',line:'The lorry, its times and its photos, kept with every delivery.',key:41.4,show:[37.8,42.1],pos:'top',tone:['ink','paper'],top:['ink','paper'],rail:['ink','paper']},
+ {id:'site',label:'Site',kick:'Journey',title:'Arrived on site',line:'What every step cost, kept under its project.',key:41.4,show:[37.8,42.1],pos:'top',tone:['ink','paper'],top:['ink','paper'],rail:['ink','paper']},
  {id:'handover',label:'Handover',kick:'Work orders and invoices',title:'In place, signed, settled',line:'The work order signed, the invoice checked, the job closed.',key:46.2,show:[42.8,46.7],pos:'top',tone:['ink','paper'],top:['ink','paper'],rail:['ink','paper']},
  {id:'glance',label:'At a glance',final:true}];
 const FILM=CH.filter(c=>!c.final);

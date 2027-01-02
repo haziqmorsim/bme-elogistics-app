@@ -1619,8 +1619,7 @@ def import_items(blob, name=''):
 # ── 1C70 · where each work order has got to ─────────────────────────────────────────────────────────────────────────
 # (The supplier's invoice is not part of it: it was taken off the work order on request in 1C66 — AI Verification and
 # the Request's "Where this request is" show it.)
-DELIVERED = ('Delivered', 'Closed')
-STAGES = ('Draft', 'To sign', 'To deliver', 'On the road', 'Delivered', 'Cancelled')
+STAGES = ('Draft', 'To sign', 'Signed', 'Cancelled')   # 1D88: no page for deliveries any more
 
 
 def _day(v):
@@ -1638,24 +1637,16 @@ def _since(v, today):
     return max(0, (today - d).days) if d else None
 
 
-def progress(orders, quotes=None, templates=None, deliveries=None, today=None):
+def progress(orders, quotes=None, templates=None, today=None):
     """Where each work order has got to — for the list, its overview and the work order itself: {woId: {...}}.
       job         the approved job it was made from: number, status, and that supplier's approved amount before SST
                   (the job's own totals, as on the worksheet) — diff = the work order's amount before SST minus it
                   (MYR only; None when it cannot be told)
-      deliveries  the lorries planned or sent for it (Delivery log, by its WO number)
-      stage       Draft · To sign · To deliver · On the road · Delivered · Cancelled; days = since the step it waits on began
-                  (Delivered = every lorry planned for it has delivered)
-      unsigned    on the road or delivered while the signed copy is not kept yet
+      stage       Draft · To sign · Signed · Cancelled; days = since the step it waits on began
     Read only; built from the summaries the pages already read (no job is opened)."""
     today = today or _today()
     qby = {q.get('id'): q for q in quotes or [] if isinstance(q, dict)}
     tby = {t.get('id'): t for t in templates or [] if isinstance(t, dict)}
-    dby = {}
-    for d in deliveries or []:
-        k = _wo_key(d.get('woNo'))
-        if k and d.get('status') != 'Cancelled':
-            dby.setdefault(k, []).append(d)
     out = {}
     for o in orders or []:
         src = o.get('source') or {}
@@ -1671,24 +1662,16 @@ def progress(orders, quotes=None, templates=None, deliveries=None, today=None):
                    'status': (q or {}).get('status') or '', 'gone': q is None and t is None,
                    'supplier': (sp or {}).get('name') or '', 'net': net,
                    'diff': _cents(sub - net) if net is not None and cur == 'MYR' else None}
-        dls = sorted(dby.get(_wo_key(o.get('woNo')), []), key=lambda d: str(d.get('date') or ''))
-        dl = [{'id': d.get('id'), 'no': d.get('no') or '', 'status': d.get('status') or 'Planned', 'date': d.get('date') or '',
-               'plate': d.get('plate') or '', 'pod': bool(d.get('pod')), 'photos': d.get('photos') or 0} for d in dls]
         status = o.get('status')
         if status == 'Cancelled':
             stage, since = 'Cancelled', None
         elif status == 'Draft':
             stage, since = 'Draft', _since(o.get('createdAt') or o.get('updatedAt'), today)
-        elif dl and all(d['status'] in DELIVERED for d in dl):
-            stage, since = 'Delivered', None
-        elif dl:   # one lorry still out is "on the road", even when another has delivered; days = the earliest still out
-            stage, since = 'On the road', _since(next(d['date'] for d in dl if d['status'] not in DELIVERED), today)
         elif o.get('signed'):
-            stage, since = 'To deliver', _since(o.get('signedAt'), today)
+            stage, since = 'Signed', None
         else:
             stage, since = 'To sign', _since(o.get('issuedAt'), today)
-        out[o.get('id')] = {'stage': stage, 'days': since, 'job': job, 'deliveries': dl, 'signed': bool(o.get('signed')),
-                            'unsigned': status == 'Issued' and not o.get('signed') and stage in ('On the road', 'Delivered')}
+        out[o.get('id')] = {'stage': stage, 'days': since, 'job': job, 'signed': bool(o.get('signed'))}
     return out
 
 

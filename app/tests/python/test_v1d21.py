@@ -210,11 +210,6 @@ for bad, what in ((b'just a text file ' * 40, 'a text file'), (b'', 'an empty fi
         check('%s is not taken as a photo' % what, False)
     except Exception as e:
         check('%s is said to be no photo, not to be too big' % what, 'This file is not a photo.' in str(e), repr(e))
-check('… nor for a delivery', 'This file is not a photo or a PDF' in read('backend/deliveries.py') and "if isinstance(blob, (bytes, bytearray)) and len(blob) > MAX_FILE" in read('backend/deliveries.py'))
-
-import deliveries as dl           # noqa: E402
-
-check('the history of a delivery keeps the time and the one it replaced', dl._was('2026-12-27T14:00', '2026-12-27T14:30') == ' 27 Dec 2026, 14:30 (was 27 Dec 2026, 14:00)' and dl._was('', '2026-12-27T14:30') == ' 27 Dec 2026, 14:30', dl._was('2026-12-27T14:00', '2026-12-27T14:30'))
 
 # ── the words of the messages ────────────────────────────────────────────────────────────────────────────────
 import workflow_notify as wn      # noqa: E402

@@ -115,7 +115,7 @@ function workspace(state) {
     check('one name for one step: Send to the Manager', !v.includes('Complete User Review') && !v.includes('Submit to Manager') && v.includes('data-wf="user_complete">Send to the Manager')); }
 
   /* ── a slow line: what is typed while a form is being saved ── */
-  { const wo = read('workorders.js'), dl = read('deliveries.js'), pk = read('packing_board.js'), iv = read('invoice_verification.js');
+  { const wo = read('workorders.js'), pk = read('packing_board.js'), iv = read('invoice_verification.js');
     const src = between(wo, 'const TYPED=', '/** the form cannot be typed in'), W = {}, c = { W, fromServer: o => ({ ...o }) }; vm.runInNewContext(src + ';this.takeIn=takeIn', c);
     const w = { id: '1', woNo: 'WO26-0001', header: { supplier: 'A' }, lines: [{ description: 'typed since' }], notes: 'n' }, o = { id: '1', woNo: 'WO26-0001', updatedAt: 't2', header: { supplier: 'A' }, lines: [{ description: 'sent' }], notes: '' };
     W.cur = w; W.dirty = true; c.takeIn(o, w, true, 'WO26-0001'); check('work order: words typed since Save was pressed stay, and are not saved yet', W.cur.updatedAt === 't2' && W.cur.lines[0].description === 'typed since' && W.cur.notes === 'n' && W.dirty === true, W.cur);
@@ -123,11 +123,9 @@ function workspace(state) {
     const other = { id: '2' }; W.cur = other; check('… an order that was left meanwhile does not come back', c.takeIn(o, w, false) === false && W.cur === other && c.takeIn(o, null, false) === false);
     W.cur = null; check('… nor when the list is shown', c.takeIn(o, null, false) === false && W.cur === null);
     check('work order: somebody else saved it meanwhile: both versions are shown, the person chooses', wo.includes('was changed meanwhile') && wo.includes('data-pick="mine"') && wo.includes('data-pick="theirs"'));
-    check('delivery: … the same, also when the page saves by itself (Now, the road distance)', dl.includes('function takeSaved(nd,d,sent,after)') && dl.includes('What you typed since is not saved yet: press Save again') && dl.includes("if(saving)await saving.catch(()=>{})"));
     for (const [f, k] of [['lorry_quotes.js', "${S.saving?' inert':''}"], ['quote_records.js', "${S.busy === 'save' ? ' inert' : ''}"], ['trip_requests.js', "${S.busy==='save'?' inert':''}"], ['packing_loadplan.js', "${saving?' inert':''}"], ['admin_accounts.js', 'editor.inert = true']]) check('a form that closes when it is saved cannot be typed in meanwhile: ' + f, read(f).includes(k));
     check('packing plan: a change made while it is being saved is still to be saved', pk.includes('const more=JSON.stringify(at.plan)!==mark;at.dirty=more;'));
     check('AI Verification: the answer about one fee does not take the panel away from the next one', iv.includes('function takeAnswer(rec,lineId)') && !/state\.record=d\.record;render\(\);showSide\(lineId\)/.test(iv));
-    const dr = read('driver.js'); check('driver: a note goes into the list at once and is sent from there; a busy server throws nothing away', dr.includes('noteWait.push({cid,text,at:new Date().toISOString()});noteDraft=\'\';saveN();const going=sendNotes(true);') && (dr.match(/if\(later\(e(?:rr)?\)\)/g) || []).length === 3);
     check('jobs: the own save whose answer was lost is not "Someone else changed this job"', read('quotation_workbench.js').includes('SV.tries.includes(svContent(latest))')); }
 
   /* ── words, windows, colours ── */
@@ -144,7 +142,7 @@ function workspace(state) {
   {
     const tz = process.env.TZ; process.env.TZ = 'Asia/Kuala_Lumpur'; const early = '2026-12-31T23:20:00.123+00:00';   // 1 January 2027, 07:20 in Malaysia
     const RD = Date; class Clock extends RD { constructor(...a) { if (a.length) super(...a); else super(early); } static now() { return RD.parse(early); } }
-    for (const f of ['deliveries.js', 'lorry_quotes.js', 'quote_records.js', 'trip_requests.js', 'workorders.js', 'quotation_workbench.js']) {
+    for (const f of ['lorry_quotes.js', 'quote_records.js', 'trip_requests.js', 'workorders.js', 'quotation_workbench.js']) {
       const d = /const localDay ?= ?v ?=> ?\{.*?\};(?=\s)/.exec(read(f)); const day = d && vm.runInNewContext(d[0] + 'localDay', { Date });
       check(f + ': a time kept at 07:20 is of today, a plain date stays', !!day && day(early) === '2027-01-01' && day('2026-12-31') === '2026-12-31' && day('2026-12-31T23:20') === '2026-12-31' && day('') === '' && day(null) === '', day && day(early));
     }

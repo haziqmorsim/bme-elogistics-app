@@ -100,7 +100,7 @@ check('page: list, form, import, print, revise, cancel, duplicate', all(x in js 
 check('print: header on every page, Page n of N, totals and signatures under the last items (1D01: the terms after them)', 'Page ${k} of ${n}' in js and "${k===last?close:''}" in js and 'Authorized Signature' in js and 'REVISED' in js)
 check('everything in English', not any('一' <= ch <= '鿿' for f in ('workorders.js', 'workorder_view.js', 'workorders.css') for ch in (ROOT / 'web' / f).read_text(encoding='utf-8')))
 nav = (ROOT / 'web' / 'left_nav.js').read_text(encoding='utf-8')
-check('Work Orders in WORKSPACE with a right of its own (1C95)', ("'supplier','workorder','delivery','packing'" in nav or "'supplier','workorder','delivery','lorry','packing'" in nav)   # 1C77: Lorry Quotes after Deliveries
+check('Work Orders in WORKSPACE with a right of its own (1C95)', "'supplier','workorder','packing'" in nav   # 1D88: no page for deliveries
       and "workorder:'workorder'" in nav)
 src = (ROOT / 'server.py').read_text(encoding='utf-8')
 check('editing needs Work Orders Edit', "Work Orders Edit access is required" in src and "access.allowed(user,'workorder','edit')" in src)

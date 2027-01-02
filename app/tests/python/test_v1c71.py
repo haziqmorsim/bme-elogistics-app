@@ -141,7 +141,7 @@ check('a word no record has is left out — and said so (Left out: …); only un
 check('a little Chinese (从 … 到 …, 上个月, 3月, 工单) — read, never shown', 'const ZH=[' in ss and 'if(/[\\u3400-\\u9fff]/.test(t))for(const [rx,to] of ZH)' in ss)
 check('"waiting for invoice" stays a status (not the invoices list)', "' waitingforinvoice '" in ss and 'waitingforinvoice)\\b/i' in ss)
 check('"last week" and "yesterday" are dates', "label:'Last week'" in ss and "label:'Yesterday'" in ss)
-for page, src, own in (('Work orders', read('web/workorders.js'), "{own:'workorder'}"), ('Deliveries', read('web/deliveries.js'), "{own:'delivery'}"),
+for page, src, own in (('Work orders', read('web/workorders.js'), "{own:'workorder'}"),
                        ('Request', read('web/trip_requests.js'), "{own:'request'}"), ('Quote records', read('web/quote_records.js'), "{ own: 'quote' }")):
     check(page + ': its list says which list it is (its name is a filler word there)', own in src)
 check('Jobs: an unknown word is left out and said so; a sentence finds the jobs',
@@ -159,13 +159,12 @@ check('"from Sample Freight" alone, no place of that name: a supplier (words), n
 check('a month inside a name ("MEI HUA TRANSPORT"): read again as a word when the dates find nothing (lists, Ctrl K, Journey)',
       "if(P.period&&P.period.word&&P.opt&&H.some(h=>hasWord(h,P.period.word))){const Q=parse(P.raw,{...P.opt,bareMonth:false});return relax(Q,recs)||Q}" in ss
       and "if(!R.some(r=>fits(r,P,rest))&&R.some(r=>has(r,P.period.word)))" in jsrch)
-check('a work order\'s stage is searchable: "unsigned", "on the road", "to issue", "delivered" (the list and Ctrl K)',
-      "const STAGE_WORDS={Draft:'to issue draft not issued','To sign':'to sign unsigned not signed'" in read('web/workorders.js')
-      and "x.status==='Issued'&&!x.signed?'to sign unsigned not signed'" in find)
+check('a work order\'s stage is searchable: "unsigned", "to issue", "signed" (the list and Ctrl K read it the same way, 1D88)',
+      "window.BMSmartSearch.woSaid(W.q)" in read('web/workorders.js') and 'SS.parse(SS.woSaid(q)' in find and 'WO_WORDS' in find and 'const woSaid=' in ss)
 
 # ── Ctrl K: one search for the whole workspace ───────────────────────────────────────────────────────────────────
 check('Ctrl K reads the query the way the lists do: which list, route, dates, status, words; the line says what it understood',
-      'function understood(q){' in find and "SS.parse(q,{today:todayIso(),own:'all',places:[...places]})" in find and '<div class="bmf-understood" role="status">' in find
+      'function understood(q){' in find and "SS.parse(SS.woSaid(q),{today:todayIso(),own:'all',places:[...places]})" in find and '<div class="bmf-understood" role="status">' in find
       and "ignoreStatus:s.k!=='quotation'" in find)
 check('… "Show all N in <list>" opens the list itself with the same search', 'function openList(k,q){' in find and 'title:`Show all ${h.length} in ${s.label}`' in find
       and 'list:async q=>{if(!$(\'#quoteEditor\').hidden)await saveThenLeave();' in qwb)
@@ -184,6 +183,6 @@ check('"+ incl." is a small round + in the corner — it covered the first digit
 # ── fresh files ───────────────────────────────────────────────────────────────────────────────────────────────────
 check('the changed files load fresh (1C71 or later)', all(re.search(re.escape(x) + r'\?v=1C(7[1-9]|[89]\d)', qhtml) for x in ('job_analysis.js', 'job_analysis.css', 'quotation_workbench.js', 'jobs_1c69.css', 'bm_smart_search.js'))
       and all(re.search(re.escape(x) + r'\?v=1C(7[1-9]|[89]\d)', idx) for x in ('bm_smart_search.js', 'bm_journey_search.js', 'bm_filters_1c51.js', 'bm_find.js', 'bm_find.css')) and re.search(r'quotation_workbench\.html\?v=1C(7[1-9]|[89]\d)', idx)
-      and all(re.search(r"const V='1C(7[1-9]|[89]\d)'", read('web/' + f)) for f in ('workorder_view.js', 'request_view.js', 'delivery_view.js')))
+      and all(re.search(r"const V='1C(7[1-9]|[89]\d)'", read('web/' + f)) for f in ('workorder_view.js', 'request_view.js')))
 
 print('%d checks passed' % passed)

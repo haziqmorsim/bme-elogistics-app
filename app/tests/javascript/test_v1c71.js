@@ -25,10 +25,10 @@ ok(q.route&&q.route.from==='subang'&&q.route.to==='sibu'&&q.kinds.includes('quot
 q=P('上个月 sample freight 的发票',{own:'all'});
 ok(q.period&&q.period.from==='2026-11-01'&&q.kinds.includes('fees')&&q.terms.join(' ')==='sample freight','Chinese: 上个月 (last month), 发票 (invoices)');
 q=P('jobs last week');ok(q.period&&q.period.from==='2026-11-30'&&q.period.to==='2026-12-06','"last week" (Monday to Sunday)');
-q=P('deliveries to kuching yesterday',{own:'all'});ok(q.period&&q.period.from==='2026-12-10'&&q.period.to==='2026-12-10'&&q.kinds.includes('delivery'),'"yesterday"');
+q=P('jobs to kuching yesterday',{own:'all'});ok(q.period&&q.period.from==='2026-12-10'&&q.period.to==='2026-12-10'&&q.kinds.includes('quotation'),'"yesterday"');
 
 q=P('cari kerja ke sibu bulan lepas');ok(q.route&&q.route.to==='sibu'&&!q.route.from&&q.period&&q.period.from==='2026-11-01'&&!q.terms.length,'Malay: cari kerja ke … bulan lepas (last month)');
-q=P('penghantaran ke kuching minggu lepas',{own:'all'});ok(q.kinds.includes('delivery')&&q.route.to==='kuching'&&q.period.label==='Last week','Malay: penghantaran (deliveries), minggu lepas (last week)');
+q=P('penghantaran ke kuching minggu lepas',{own:'all',places:['Subang','Kuching']});ok(!q.kinds.length&&q.route.to==='kuching'&&q.period.label==='Last week'&&q.terms.join(' ')==='delivery','Malay: penghantaran (delivery: a word, no list of its own since 1D88), minggu lepas (last week)');
 q=P('senarai invois bulan Mac',{own:'all'});ok(q.kinds.includes('fees')&&q.period.from==='2026-03-01'&&!q.period.word&&!q.terms.length,'Malay: invois (invoices), bulan Mac (March)');
 q=P('arahan kerja untuk sample freight',{own:'all'});ok(q.kinds.includes('workorder')&&q.terms.join(' ')==='sample freight','Malay: arahan kerja (work orders)');
 q=P('which jobs are waiting for approval',{own:'all'});ok(q.status&&q.status.includes('Manager Review')&&!q.terms.length,'"waiting for approval" — all of it the status');

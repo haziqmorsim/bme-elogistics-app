@@ -460,11 +460,11 @@ def link_quotation(trip_id, quotation_id, quotation_number, how, actor):
     return trip
 
 
-def chains(trips, quotes, templates, orders, deliveries, invoices=None):
+def chains(trips, quotes, templates, orders, invoices=None):
     """1C65: where each request has got to — its quotation (status, chosen or lowest supplier and total), other
-    quotations made for it (revisions), the work orders made from them and the deliveries on the road for it.
-    quotes: quotation_board.list_docs(); templates: quotation_templates index (totals); orders: workorders.list_orders();
-    deliveries: deliveries.list_deliveries(). Returns {tripId: chain}."""
+    quotations made for it (revisions) and the work orders made from them.
+    quotes: quotation_board.list_docs(); templates: quotation_templates index (totals); orders: workorders.list_orders().
+    Returns {tripId: chain}."""
     qby = {q.get('id'): q for q in quotes or []}
     info = {t.get('id'): t for t in templates or []}
     for_trip = {}
@@ -489,18 +489,12 @@ def chains(trips, quotes, templates, orders, deliveries, invoices=None):
             main = mine[0]
         qids = {q.get('id') for q in mine}
         wos = [o for o in orders or [] if ((o.get('source') or {}).get('id') in qids) and o.get('status') != 'Cancelled']
-        wonos = {o.get('woNo') for o in wos if o.get('woNo')}
-        dls = [d for d in deliveries or [] if d.get('status') != 'Cancelled' and (d.get('tripId') == tid or (d.get('woNo') and d.get('woNo') in wonos))]
         chosen, low = price(main) if main else (None, None)
         st = (main or {}).get('status') or ''
         # 1C66: the supplier's invoice checked in AI Verification against these quotations (invoices=None: not allowed to see them)
         invs = [r for r in invoices or [] if r.get('quoteId') in qids]
         if invs and all(r.get('workflowStage') == 'COO_APPROVED' for r in invs):
             stage = 'Invoice checked'
-        elif any(d.get('status') in ('Delivered', 'Closed') for d in dls):
-            stage = 'Delivered'
-        elif dls:
-            stage = 'On the road'
         elif wos:
             stage = 'Work order'
         elif st == 'Finalized':
@@ -517,8 +511,6 @@ def chains(trips, quotes, templates, orders, deliveries, invoices=None):
             'revisions': [{'id': q.get('id'), 'number': q.get('quotationNumber') or '', 'status': q.get('status') or ''} for q in mine if q is not main][:6],
             'workOrders': [{'id': o.get('id'), 'woNo': o.get('woNo') or '', 'status': o.get('status') or '', 'signed': bool(o.get('signed')),
                             'supplier': o.get('supplier') or '', 'total': o.get('total')} for o in wos][:6],
-            'deliveries': [{'id': d.get('id'), 'no': d.get('no') or '', 'status': d.get('status') or '', 'date': d.get('date') or '',
-                            'woNo': d.get('woNo') or '', 'pod': bool(d.get('pod'))} for d in dls][:8],
             'invoices': None if invoices is None else [{'id': r.get('id'), 'invoiceRef': r.get('invoiceRef') or '', 'stage': r.get('workflowStage') or '',
                                                         'supplier': r.get('supplier') or '', 'quoteId': r.get('quoteId') or ''} for r in invs][:6],
             'checkable': None if invoices is None or not main or st != 'Finalized' or not main.get('selectedSupplierId') else

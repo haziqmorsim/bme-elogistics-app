@@ -56,11 +56,10 @@ check('the overview: jobs per month, where the jobs stand (click filters), busie
       and "class=\"jd-card narrow\"" in jd and "opt.onStatus(b.dataset.jdStatus)" in jd and 'opt.onSearch(`from ${r.from} to ${r.to}`)' in jd)
 
 # ── search by route and dates on every list ─────────────────────────────────────────────────────────────────
-for page, src, fn in (('Request', tr, 'BMSmartSearch.filter(t,S.q,tripRec'), ('Work orders', wo, 'BMSmartSearch.filter(t,W.q,woRec'),
-                      ('Deliveries', read('web/deliveries.js'), 'BMSmartSearch.filter(base,state.filter,dlRec'),
+for page, src, fn in (('Request', tr, 'BMSmartSearch.filter(t,S.q,tripRec'), ('Work orders', wo, 'BMSmartSearch.filter(t,window.BMSmartSearch.woSaid(W.q),woRec'),
                       ('Quote records', read('web/quote_records.js'), 'BMSmartSearch.filter(list, S.q, recOf')):   # 1C71: + which list it is
     check(page + ': the search reads "from A to B" and dates, and says what it understood', fn in src and 'BMSmartSearch.chips(' in src)
-check('the pages load the search reader', all("bm_smart_search.js" in read('web/' + f) for f in ('request_view.js', 'workorder_view.js', 'delivery_view.js'))
+check('the pages load the search reader', all("bm_smart_search.js" in read('web/' + f) for f in ('request_view.js', 'workorder_view.js'))
       and bool(re.search(r'bm_smart_search\.js\?v=1C(69|[7-9]\d)', qh)))   # 1C70: newer stamp
 import workorders as wos
 check('a work order row carries its route (from its job, else the ship-to address)',

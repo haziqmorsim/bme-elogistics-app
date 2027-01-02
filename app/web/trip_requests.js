@@ -171,14 +171,14 @@ function listHtml(){
 }
 function statusChip(x){
   const c=chainOf(x);
-  if(c&&c.stage&&c.stage!=='Requested'){const tone={Quotation:'quote',Approved:'done','Work order':'done','On the road':'road',Delivered:'done','Invoice checked':'done'}[c.stage]||'done';
+  if(c&&c.stage&&c.stage!=='Requested'){const tone={Quotation:'quote',Approved:'done','Work order':'done','Invoice checked':'done'}[c.stage]||'done';
     const what=c.stage==='Quotation'?`${c.quotation.number} · ${qStatus(c.quotation.status)}`:c.stage==='Approved'?`${c.quotation.number} · Approved`:c.stage==='Work order'?(c.workOrders[0].woNo||'Work order'):c.stage;
     return `<span class="tr-status ${tone}" title="Where this request is: ${esc(c.stage==='Quotation'?'Job':c.stage)}">${c.stage==='Quotation'?'':I.check}${esc(what)}</span>`}
   if(x.quotationId)return `<span class="tr-status done">${I.check}${esc(x.quotationNumber||'Job')}</span>`;
   return '<span class="tr-status new">Open</span>';
 }
-/* 1C65 · where a request has got to: Request → Quotation → Approved → Work order → Delivered (server: /chains) */
-const CHAIN=['Requested','Quotation','Approved','Work order','Delivered','Invoice checked'];
+/* 1C65 · where a request has got to: Request → Quotation → Approved → Work order → Invoice checked (server: /chains) */
+const CHAIN=['Requested','Quotation','Approved','Work order','Invoice checked'];
 const stageName=s=>s==='Quotation'?'Job':s;   // 1C69: the stage key stays (it comes from the server); people read "Job"   // 1C66: the supplier's invoice checked in AI Verification
 const qStatus=s=>({Preparing:'Preparing','Manager Review':'With the manager','COO Review':'With the manager','Manager Approved':'Approved · waiting for the invoice',Finalized:'Approved'})[s]||s||'Preparing';
 function chainOf(x){return S.chains&&x&&S.chains[x.id]||null}
@@ -186,11 +186,11 @@ async function loadChains(){try{const d=await api('/api/quotation-trips/chains')
   // never redraw a form being typed in (or the search box): only the trip cards, and only when nothing there has focus
   const ae=document.activeElement,inList=ae&&ae.closest&&ae.closest('.tr-list'),busy=ae&&ae.closest&&ae.closest('.tr-detail')&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName);
   if(S.editing||S.step===1||busy){const l=host.querySelector('.tr-list');if(l&&!inList)l.innerHTML=listHtml()}else if(!inList)render()}catch(_){S.chains=S.chains||null}}
-function chainDots(x){const c=chainOf(x);if(!c)return '';const at=c.stage==='On the road'?3.5:CHAIN.indexOf(c.stage);
-  return `<div class="tr-chain-mini" title="${esc(CHAIN.map(stageName).join(' → '))} · now: ${esc(stageName(c.stage))}">${CHAIN.map((s,i)=>`<i class="${i<=at?'on':''} ${Math.ceil(at)===i||(at===3.5&&i===4)?'now':''}"></i>`).join('')}<span>${esc(c.stage==='Requested'?'Waiting for a job':stageName(c.stage))}</span></div>`}
+function chainDots(x){const c=chainOf(x);if(!c)return '';const at=CHAIN.indexOf(c.stage);
+  return `<div class="tr-chain-mini" title="${esc(CHAIN.map(stageName).join(' → '))} · now: ${esc(stageName(c.stage))}">${CHAIN.map((s,i)=>`<i class="${i<=at?'on':''} ${at===i?'now':''}"></i>`).join('')}<span>${esc(c.stage==='Requested'?'Waiting for a job':stageName(c.stage))}</span></div>`}
 const rmx=v=>v==null?'':'RM '+Number(v).toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2});
 function chainHtml(t){const c=chainOf(t);if(!c)return '';
-  const q=c.quotation,wos=c.workOrders||[],dls=c.deliveries||[];
+  const q=c.quotation,wos=c.workOrders||[];
   const node=(state,label,main,sub,btn)=>`<li class="${state}"><i>${state==='done'?I.check:''}</i><div><small>${label}</small><b>${main}</b>${sub?`<span>${sub}</span>`:''}${btn||''}</div></li>`;
   const qSub=q?(q.chosen?`Approved with ${esc(q.chosen.name)} · ${rmx(q.chosen.gross)}`:q.lowest?`Lowest so far: ${esc(q.lowest.name)} · ${rmx(q.lowest.gross)}`:'Supplier rates not complete yet'):'';
   let h=`<section class="tr-chain" aria-label="Where this request is"><header><b>Where this request is</b></header><ol>`;
@@ -201,16 +201,12 @@ function chainHtml(t){const c=chainOf(t);if(!c)return '';
   const qDone=q&&q.status==='Finalized';
   h+=node(wos.length?'done':qDone?'now':'',`Work order`,wos.length?wos.map(o=>esc(o.woNo)).join(', '):'Not made yet',wos.length?wos.map(o=>`${esc(o.status)}${o.signed?' · signed':''}${o.total!=null?' · '+rmx(o.total):''}`).join(' / '):qDone?'Made from the approved job':'After the job is approved',
     wos.length?`<button type="button" class="tr-btn sm ghost" data-openwo="${esc(wos[0].id)}">${I.open}<span>Open</span></button>`:(qDone&&canEdit()?`<button type="button" class="tr-btn sm" data-makewo="${esc(q.id)}">${I.plus}<span>Make work order</span></button>`:''));
-  const done=dls.find(d=>d.status==='Delivered'||d.status==='Closed');
-  h+=node(done?'done':dls.length?'now':'','Delivery',dls.length?dls.map(d=>esc(d.no||'Delivery')+' · '+esc(d.status)).join(', '):'Not planned yet',dls.length?(done&&done.pod?'Proof of delivery photo in':''):'The lorry on the road, with the driver’s photos',
-    `<button type="button" class="tr-btn sm ${dls.length?'ghost':''}" data-opendl="${esc(dls.length?dls[0].id:'')}" data-dltrip="${esc(t.id)}">${dls.length?I.open+'<span>Open</span>':I.plus+'<span>Plan delivery</span>'}</button>`);
   // 1C66: the supplier's invoice, checked in AI Verification (only for those who may see AI Verification)
   if(c.invoices){const iv=c.invoices,ok=iv.length&&iv.every(r=>r.stage==='COO_APPROVED'),ck=c.checkable;
     const W={USER_REVIEW:'being checked',RETURNED_USER:'returned for changes',MANAGER_REVIEW:'with the manager',RETURNED_MANAGER:'returned to the manager',COO_REVIEW:'with the manager',WITH_COO:'with the COO',COO_APPROVED:'approved'};
-    h+=node(ok?'done':iv.length||done?'now':'','Supplier\'s invoice',iv.length?iv.map(r=>`<button type="button" class="tr-link" data-openinv="${esc(r.id)}">${esc(r.invoiceRef)}</button>`).join(', '):'Not checked yet',
+    h+=node(ok?'done':iv.length||wos.length?'now':'','Supplier\'s invoice',iv.length?iv.map(r=>`<button type="button" class="tr-link" data-openinv="${esc(r.id)}">${esc(r.invoiceRef)}</button>`).join(', '):'Not checked yet',
       iv.length?iv.map(r=>`${esc(r.supplier)} · ${esc(W[r.stage]||r.stage)}`).join(' / '):ck?'Checked in AI Verification against the approved job':'After the job is approved',
       ck?`<button type="button" class="tr-btn sm ${iv.length?'ghost':''}" data-chkinv="${esc(ck.quoteId)}:${esc(ck.supplierId)}" title="${iv.length?'Check another invoice of this supplier':'Check the supplier\'s invoice in AI Verification'}">${iv.length?I.plus+'<span>Another</span>':I.check+'<span>Check it</span>'}</button>`:'')}
-  if(c.invoices)h=h.replace('<ol>','<ol class="tr-five">');
   return h+'</ol></section>';
 }
 /* ───────── detail: stepper ───────── */
@@ -257,7 +253,7 @@ function presetsHtml(){
 function canDelete(t){const u=me();return canEdit()&&(!t.createdByUserId||t.createdByUserId===u.id||['manager','admin','coo'].includes(u.role))}
 function emptyDetail(){
   return `<div class="tr-blank"><div class="tr-blank-art">${I.truck}</div><h2>Pick a trip, or request a new one</h2>
-  <p>A request is where someone asks Logistics for transport — the customer, from where to where, by when and which lorries. Logistics answers it with a job; the approved job becomes a work order, and the work order a delivery. Every request shows how far it has got, and the next request on the same route finds the earlier ones and their prices.</p>
+  <p>A request is where someone asks Logistics for transport — the customer, from where to where, by when and which lorries. Logistics answers it with a job, and the approved job becomes a work order. Every request shows how far it has got, and the next request on the same route finds the earlier ones and their prices.</p>
   <button type="button" class="tr-btn primary" data-act="new" ${canEdit()?'':'disabled'}>${I.plus}<span>New trip</span></button>
   <div class="tr-blank-tiles">
     <div class="tr-blank-tile"><i>${I.copy}</i><b>Reuse what was quoted</b><span>Earlier trips and jobs of the same customer or route (either direction) come first.</span></div>
@@ -328,7 +324,7 @@ function reuseHtml(){
   const sameText=(a,b)=>String(a||'').trim().toLowerCase().replace(/\s+/g,' ')===String(b||'').trim().toLowerCase().replace(/\s+/g,' ');
   const moved=own&&own.destination&&(!sameText(own.destination,t.destination)||(own.origin&&!sameText(own.origin,t.origin)));
   // 1C42: the whole chain — trip → quotation → work order(s)
-  // 1C67: the quotation, work orders and deliveries are in "Where this request is" above — only a changed route is said here
+  // 1C67: the quotation and the work orders are in "Where this request is" above — only a changed route is said here
   if(t.quotationId&&moved)h+=`<div class="tr-banner warn">${I.check}<div><b>The route was changed in ${esc(t.quotationNumber||'the job')}</b><span>Now ${own.origin?esc(own.origin)+' → ':''}${esc(own.destination)} (this trip: ${esc(t.origin)} → ${esc(t.destination)}).</span></div></div>`;
   // 1C65: its own quotation (and the quotations made for it) are in the banner / the chain, not "seen before"
   const mineQ=new Set([t.quotationId,...((chainOf(t)||{}).revisions||[]).map(r=>r.id)].filter(Boolean));
@@ -519,7 +515,7 @@ function docText(d){const out=[String(d.body||'')];const add=pages=>{for(const p
 /* ───────── 1C38 · From / To like a map app + road distance ───────── */
 const GEO={origin:'originGeo',destination:'destinationGeo'};
 function tripPlaces(){const m=new Map();for(const t of S.trips)for(const g of [t.originGeo,t.destinationGeo])if(g&&g.name&&!m.has(g.name))m.set(g.name,{...g,area:g.area||''});return [...m.values()].slice(0,8)}
-// 1C64: drops on the way and several jobs on one lorry (bm_jobs.js — the same as Deliveries)
+// 1C64: drops on the way and several jobs on one lorry (bm_jobs.js)
 let stopsEd=null,jobsEd=null;
 function attachJobs(){
   stopsEd=jobsEd=null;const J=window.BMJobs;if(!J||!host)return;const sb=host.querySelector('[data-trstops]'),jb=host.querySelector('[data-trjobs]');if(!sb&&!jb)return;
@@ -724,7 +720,7 @@ function wire(){/* 1C37: every handler is delegated once from the page (see bind
 // one set of listeners for the whole page: a re-render never adds a second handler to anything
 function bind(){
   host.addEventListener('click',e=>{
-    const t=e.target.closest('[data-ptab],[data-act],[data-trip],[data-filter],[data-step],[data-preset],[data-rmlorry],[data-qty],[data-trips],[data-recent],[data-openq],[data-openwo],[data-makewo],[data-opendl],[data-chkinv],[data-openinv],[data-reuse],[data-rmq],[data-htab],[data-sort]');
+    const t=e.target.closest('[data-ptab],[data-act],[data-trip],[data-filter],[data-step],[data-preset],[data-rmlorry],[data-qty],[data-trips],[data-recent],[data-openq],[data-openwo],[data-makewo],[data-chkinv],[data-openinv],[data-reuse],[data-rmq],[data-htab],[data-sort]');
     if(!t||!host.contains(t)||t.disabled)return;
     const d=t.dataset;
     if(d.ptab!==undefined){readForm();S.presetTab=d.ptab;render();return}
@@ -766,7 +762,6 @@ function bind(){
     else if(d.makewo!==undefined){e.preventDefault();try{window.BMWorkOrderView&&window.BMWorkOrderView.go({fromQuote:d.makewo})}catch(_){}}   // 1C65
     else if(d.chkinv!==undefined){e.preventDefault();const [q,sp]=d.chkinv.split(':');if(!(window.BMNotify&&window.BMNotify.check(q,sp,(S.trip&&S.trip.tripNo)||'')))toast('Open AI Verification to check the invoice','bad')}   // 1C66
     else if(d.openinv!==undefined){e.preventDefault();window.BMNotify&&window.BMNotify.go('verification',d.openinv)}
-    else if(d.opendl!==undefined){e.preventDefault();try{window.BMDeliveryView&&window.BMDeliveryView.go(d.opendl?{id:d.opendl}:{tripId:d.dltrip})}catch(_){}}
     else if(d.reuse!==undefined)reuse(d.reuse);
     else if(d.rmq!==undefined){S.quotes.splice(+d.rmq,1);render()}
     else if(d.htab!==undefined){S.histTab=+d.htab;render()}

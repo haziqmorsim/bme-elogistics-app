@@ -6,7 +6,7 @@ from pathlib import Path
 
 NO_HASH = {'excel_unified_records.js', 'bm_company_data.js'}
 REF = re.compile(r'''(\b(?:src|href)=["'])(/?)([\w.-]+\.(?:js|css))(?:\?v=([\w.-]*)(?:&(?:amp;)?[\w.-]+=[\w.-]*)*)?(["'])''')
-LOADERS = ('request_view.js', 'packing_view.js', 'delivery_view.js', 'workorder_view.js', 'lorry_view.js')
+LOADERS = ('request_view.js', 'packing_view.js', 'workorder_view.js', 'lorry_view.js')
 NAME = re.compile(r'''['"]([\w.-]+\.(?:js|css))(?:\?v=[\w.-]*)?['"]''')
 
 

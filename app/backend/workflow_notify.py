@@ -462,13 +462,13 @@ def list_for(user_id, limit=30, database=None, known=''):
     initialize(database)
     with _open(database) as conn:
         fp = conn.execute("SELECT COUNT(*) || ':' || COALESCE(MAX(id),0) || ':' || COUNT(read_at) || ':' || COALESCE(MAX(read_at),'') || ':' || "
-                          "COALESCE(MAX(email_status),'') FROM bm_notifications WHERE user_id=?", (user_id,)).fetchone()[0]
+                          "COALESCE(MAX(email_status),'') FROM bm_notifications WHERE user_id=? AND kind<>'delivery'", (user_id,)).fetchone()[0]
         fp = str(fp)
         if known and known == fp:
             return {'same': True, 'v': fp}
         rows = conn.execute('''SELECT id,kind,ref_id,stage,title,body,actor_name,created_at,read_at,email_status FROM bm_notifications
-            WHERE user_id=? ORDER BY id DESC LIMIT ?''', (user_id, int(limit))).fetchall()
-        unread = conn.execute('SELECT COUNT(*) FROM bm_notifications WHERE user_id=? AND read_at IS NULL', (user_id,)).fetchone()[0]
+            WHERE user_id=? AND kind<>'delivery' ORDER BY id DESC LIMIT ?''', (user_id, int(limit))).fetchall()
+        unread = conn.execute("SELECT COUNT(*) FROM bm_notifications WHERE user_id=? AND read_at IS NULL AND kind<>'delivery'", (user_id,)).fetchone()[0]
         try:
             me = conn.execute('SELECT role,permissions FROM bm_users WHERE id=?', (user_id,)).fetchone()
         except Exception:   # noqa: BLE001 — no account table: every to-do stays open
@@ -534,57 +534,6 @@ def mark_read(user_id, ids=None, database=None):
             pass
         conn.commit()
     return list_for(user_id, database=database)
-
-
-# ── 1C63: what a driver sends through a delivery's driver link ────────────────────────────────────────────────────
-def delivery_event(ref_id, user_ids, title, body, base_url='', database=None, stage='driver'):
-    """Tell the people of a delivery (who made the driver link, who made the delivery) what the driver did: the bell in
-    BoilerMech and an e-mail with a button that opens the delivery. Never raises."""
-    try:
-        initialize(database)
-        link = ((base_url or '').rstrip('/') + '/index.html#delivery/' + str(ref_id)) if base_url else ''
-        mail = email_delivery.configured()
-        with _open(database) as conn:
-            _ensure(conn)
-            rows = conn.execute('SELECT id,username,display_name,email,role,permissions,active FROM bm_users').fetchall()
-            want = {str(x) for x in user_ids if x not in (None, '')}
-            people = [r for r in rows if int(r['active'] or 0) == 1 and str(r['id']) in want]
-            jobs = []
-            for r in people:
-                email = (r['email'] or '').strip()
-                status = ('queued' if mail else 'off') if email else 'no e-mail'
-                cur = conn.execute('INSERT INTO bm_notifications(user_id,kind,ref_id,stage,title,body,actor_name,created_at,email_status) '
-                                   'VALUES(?,?,?,?,?,?,?,?,?) RETURNING id', (r['id'], 'delivery', str(ref_id), stage, title[:300], body[:3000], 'Driver', now(), status))
-                row = cur.fetchone()
-                if mail and email:
-                    jobs.append((row[0] if row else None, {'name': r['display_name'] or r['username'], 'email': email}))
-            conn.commit()
-        if jobs:
-            def run():
-                for nid, p in jobs:
-                    status = 'sent'
-                    try:
-                        try:
-                            designed = email_templates.notice(p['name'], title, body, link, todo='', act=False, button_text='Open the delivery')
-                        except Exception:   # noqa: BLE001
-                            designed = None
-                        email_delivery.send_notice(p['email'], 'BoilerMech · ' + title, f"Hello {p['name']},\n\n{body}\n\n" + (f'Open the delivery: {link}\n\n' if link else '')
-                                                   + 'You get this e-mail because you made this delivery or its driver link.', designed, kind='delivery · driver link')
-                    except Exception:   # noqa: BLE001 — an e-mail must never break the driver's page
-                        status = 'failed'
-                    try:
-                        with _open(database) as conn:
-                            conn.execute('UPDATE bm_notifications SET email_status=? WHERE id=?', (status, nid))
-                            conn.commit()
-                    except Exception:   # noqa: BLE001
-                        pass
-            if SYNC or os.environ.get('BM_TEST_SQLITE'):     # the test database (SQLite) takes one writer at a time
-                run()
-            else:
-                threading.Thread(target=run, daemon=True, name='bm-delivery-mail').start()
-        return len(people)
-    except Exception:   # noqa: BLE001
-        return 0
 
 
 # ── 1D30: a supplier sent its prices through a link, and what became of them ──────────────────────────────────────

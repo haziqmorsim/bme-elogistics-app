@@ -474,8 +474,6 @@ html body .wo-app .wo-hero.wo-hero70 .wo-hero-btns{border-top:0!important;paddin
 .wo-ov-row.sup{grid-template-columns:minmax(0,1.2fr) minmax(36px,1fr) auto}
 .wo-ov-row.sup span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wo-ov-row.sup em{font-weight:650;font-size:12px}.wo-ov-row.sup em small{margin-left:6px;color:var(--muted);font-weight:600;font-size:11px}
-.wo-ov-warn{display:flex;align-items:center;gap:6px;border:1px dashed color-mix(in srgb,var(--warn) 55%,transparent);background:var(--warnSoft);color:var(--warn);border-radius:10px;padding:5px 9px;font-size:12px;font-weight:650;cursor:pointer;text-align:left}
-.wo-ov-warn.on{border-style:solid}
 .wo-ov-none{margin:0;color:var(--muted);font-size:12.5px}
 .wo-ov-card .wo-trend{max-width:none;width:100%;padding:0;border:0;background:transparent;box-shadow:none}
 .wo-ov-card .wo-trend-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
@@ -491,7 +489,6 @@ html body .wo-app .wo-hero.wo-hero70 .wo-hero-btns{border-top:0!important;paddin
 .wo-dots{display:inline-flex;gap:3px;flex:none}
 .wo-dots i{width:7px;height:7px;border-radius:50%;background:var(--panel3);box-shadow:inset 0 0 0 1px var(--line2)}
 .wo-dots i.on{background:var(--c-green);box-shadow:none}
-.wo-dots i.half{background:linear-gradient(90deg,var(--c-green) 50%,var(--panel3) 50%);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c-green) 60%,transparent)}
 .wo-prog.late{color:var(--warn)}
 .wo-prog.st-invoice-checked{color:var(--good)}
 html body .wo-app .wo-card-tags>.wo-diffchip{background:var(--warnSoft);color:var(--warn);font-weight:750;font-variant-numeric:tabular-nums}

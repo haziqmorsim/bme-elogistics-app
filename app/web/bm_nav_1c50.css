@@ -20,7 +20,7 @@ html body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab[data-view="journ
 html body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab[data-view="quotation"]{--nav:#a0bef8}
 html body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab[data-view="request"]{--nav:#8db1f8}
 html body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab[data-view="workorder"]{--nav:#818cf8}
-html body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab[data-view="delivery"]{--nav:#a3e635}
+
 html body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab[data-view="verification"]{--nav:#a78bfa}
 html body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab[data-view="supplier"]{--nav:#fbbf24}
 html body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab[data-view="packing"]{--nav:#fb923c}
@@ -144,7 +144,7 @@ html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu #bm-acco
    top marker in the same hue (darker on the light theme so it reads on white) */
 @media (max-width:760px){
   html:not(#m1):not(#m2):not(#m3):not(#m4) #bmSideMenu .viewtab[data-view="journey"]{--nav:#10b981}html:not(#m1):not(#m2):not(#m3):not(#m4) #bmSideMenu .viewtab[data-view="quotation"]{--nav:#4d80eb}
-  html:not(#m1):not(#m2):not(#m3):not(#m4) #bmSideMenu .viewtab[data-view="request"]{--nav:#4579e6}html:not(#m1):not(#m2):not(#m3):not(#m4) #bmSideMenu .viewtab[data-view="workorder"]{--nav:#6366f1}html:not(#m1):not(#m2):not(#m3):not(#m4) #bmSideMenu .viewtab[data-view="delivery"]{--nav:#65a30d}
+  html:not(#m1):not(#m2):not(#m3):not(#m4) #bmSideMenu .viewtab[data-view="request"]{--nav:#4579e6}html:not(#m1):not(#m2):not(#m3):not(#m4) #bmSideMenu .viewtab[data-view="workorder"]{--nav:#6366f1}
   html:not(#m1):not(#m2):not(#m3):not(#m4) #bmSideMenu .viewtab[data-view="verification"]{--nav:#8b5cf6}html:not(#m1):not(#m2):not(#m3):not(#m4) #bmSideMenu .viewtab[data-view="supplier"]{--nav:#d97706}
   html:not(#m1):not(#m2):not(#m3):not(#m4) #bmSideMenu .viewtab[data-view="packing"]{--nav:#ea580c}html:not(#m1):not(#m2):not(#m3):not(#m4) #bmSideMenu .viewtab[data-view="insights"]{--nav:#4e81ec}
   html:not(#m1):not(#m2):not(#m3):not(#m4) #bmSideMenu .viewtab[data-view="table"]{--nav:#2563eb}html:not(#m1):not(#m2):not(#m3):not(#m4) #bmSideMenu .viewtab[data-view="invoice"]{--nav:#db2777}
@@ -265,7 +265,7 @@ html[data-theme="light"] body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .view
 html[data-theme="light"] body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab[data-view="quotation"]{--nav:#4d80eb}
 html[data-theme="light"] body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab[data-view="request"]{--nav:#4579e6}
 html[data-theme="light"] body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab[data-view="workorder"]{--nav:#4f46e5}
-html[data-theme="light"] body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab[data-view="delivery"]{--nav:#65a30d}
+
 html[data-theme="light"] body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab[data-view="verification"]{--nav:#7c3aed}
 html[data-theme="light"] body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab[data-view="supplier"]{--nav:#d97706}
 html[data-theme="light"] body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab[data-view="packing"]{--nav:#ea580c}
@@ -311,7 +311,7 @@ html body #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head::after
 
 /* 1C59 · two families of pages under a heading of their own, drawn as a small tree (open menu on a computer only;
    the narrow rail and the phone bar show every page as before):
-   Procurement › Quotation, AI Verification, Request   ·   Shipping › Work Orders, Packing List, Deliveries */
+   Procurement › Quotation, AI Verification, Request   ·   Shipping › Work Orders, Packing List */
 #bmSideMenu .viewtabs .bm-nav-sub-head{display:none}
 @media (min-width:821px){
 html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtabs .bm-nav-sub-head:not([hidden]):not(.bm-group-hidden){display:flex!important;align-items:center;gap:11px;width:auto;margin:6px 10px 1px;padding:4px 10px 4px 6px;min-height:40px;
@@ -365,8 +365,8 @@ html body.bm-nav-minimized #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .viewtab
 html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head .bm-group-chevron{font-size:14px!important;width:18px;height:18px;display:grid;place-items:center;border-radius:6px}
 html body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head:hover .bm-group-chevron{background:rgba(255,255,255,.08);color:var(--sb-ink)!important}
 html[data-theme="light"] body:not(.bm-nav-minimized) #bmSideMenu#bmSideMenu#bmSideMenu#bmSideMenu .bm-nav-group-head:hover .bm-group-chevron{background:rgba(15,23,42,.06)}
-/* 1C61: the note about cost figures belongs to the analysis pages, not to the forms of Deliveries, Request and Work Orders */
-html body:is(.bm-delivery-active,.bm-request-active,.bm-workorder-active) details.bm-scope-details{display:none!important}
+/* 1C61: the note about cost figures belongs to the analysis pages, not to the forms of Request and Work Orders */
+html body:is(.bm-request-active,.bm-workorder-active) details.bm-scope-details{display:none!important}
 /* 1D21: a note about Insights totals — not under a packing list, a job or an invoice check either */
 html body:is(.bm-packing-active,.bm-quotation-active,.bm-verification-active) details.bm-scope-details{display:none!important}
 

@@ -28,7 +28,7 @@ def read(p):
 
 
 for f in ('backend/access_control.py', 'backend/workflow_notify.py', 'backend/invoice_verification.py', 'backend/quotation_board.py',
-          'backend/workorders.py', 'backend/deliveries.py', 'backend/lorry_quotes.py', 'web/admin_accounts.js', 'web/invoice_verification.js',
+          'backend/workorders.py', 'backend/lorry_quotes.py', 'web/admin_accounts.js', 'web/invoice_verification.js',
           'web/job_analysis.js', 'web/quotation_workbench.html', 'web/bm_notify_sent.js'):
     check('English only: ' + f, not CJK.search(read(f)))
 
@@ -114,14 +114,13 @@ import time as _time   # noqa: E402
 import datetime as _dt   # noqa: E402
 import workorders as _wo   # noqa: E402
 import lorry_quotes as _lq   # noqa: E402
-import deliveries as _dl   # noqa: E402
 _tz = os.environ.get('TZ')
 os.environ['TZ'] = 'UTC'
 _time.tzset()
 try:
     my_today = (_dt.datetime.now(_dt.timezone.utc) + _dt.timedelta(hours=8)).date()
-    check('on a UTC server the work order\u2019s PO date, a lorry quote\u2019s date and a delivery number use Malaysia\u2019s day',
-          _wo._today() == my_today and _lq._today() == my_today.isoformat() and _dl._resolve('DL{YYYY}{MM}') == 'DL' + my_today.strftime('%Y%m'),
+    check('on a UTC server the work order\u2019s PO date, and a lorry quote\u2019s date use Malaysia\u2019s day',
+          _wo._today() == my_today and _lq._today() == my_today.isoformat(),
           (_wo._today(), _lq._today(), my_today))
     check('the approval date in a work order\u2019s note is the day in Malaysia (00:33 on the 21st there, not the 20th)',
           _wo._my_day('2026-12-20T16:33:36+00:00') == '2026-12-21' and _wo._my_day('2026-12-20T07:00:00.5+00:00') == '2026-12-20'
@@ -159,9 +158,9 @@ check('phone: unrolling a wide table stops at a drawer or pop-up — it keeps it
 # ── a link to one thing is kept through the sign-in, also when the session ended on an open page ────────────────
 ab = read('web/auth_bootstrap.js')
 lg = read('web/login.html')
-check('the sign-in keeps a link to a work order, the delivery log or an e-mail\u2019s #open=… — also after the session ended on an '
+check('the sign-in keeps a link to a work order or an e-mail\u2019s #open=… — also after the session ended on an '
       'open page (the 401 answer of a request)', ab.count("location.replace('/login.html'+keepLink())") == 3 and "/^#open=" not in ab.replace('const keepLink=()=>/^#open=', ''))
-pat = "(verification|quotation|quote):[a-f0-9-]{36}(&(fee|sup)=[A-Za-z0-9_-]{1,64}){0,2}|view:[a-z]+)$|^#(delivery|workorder)(\\/[a-f0-9-]{36})?$|^#workorder-from=[a-f0-9-]{36}$"
+pat = "(verification|quotation|quote):[a-f0-9-]{36}(&(fee|sup)=[A-Za-z0-9_-]{1,64}){0,2}|view:[a-z]+)$|^#workorder(\\/[a-f0-9-]{36})?$|^#workorder-from=[a-f0-9-]{36}$"
 check('… and login.html takes on the same links after signing in (a job opened at one fee too)', pat in ab and lg.count(pat) == 2, lg.count(pat))
 check('English only: auth_bootstrap.js, login.html, bm_phone_fit.js', not CJK.search(ab) and not CJK.search(lg) and not CJK.search(pf))
 

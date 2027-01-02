@@ -1,5 +1,5 @@
 /* BoilerMech 1C64 · one lorry, several jobs — and several drops (bm_jobs.js).
-   Used by Deliveries, Requests, Quotation and Work Orders. The cost-sharing rules are the same as backend/trip_jobs.py
+   Used by Requests, Quotation and Work Orders. The cost-sharing rules are the same as backend/trip_jobs.py
    (tests keep them equal):
      auto   — one drop for all jobs: by weight (m³ when weights are missing, equal when both are);
               different drops: by weight × road km to the job's drop (t·km); km only when weights are missing

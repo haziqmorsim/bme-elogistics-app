@@ -111,7 +111,7 @@
 .pkb .pkb-c2 b,.pk-app .pkb-c2 b{white-space:nowrap}
 .pkb .pkb-c2,.pk-app .pkb-c2{display:flex;flex-wrap:wrap;align-items:center;column-gap:6px;row-gap:2px}
 
-/* ── 1C77 · Packing List opens like the other Shipping pages (Work Orders, Deliveries, Lorry Quotes): a card with the
+/* ── 1C77 · Packing List opens like the other Shipping pages (Work Orders, Lorry Quotes): a card with the
    page's name, what it is for and the upload button; then the figures, then the page tabs ── */
 html body.bm-packing-active .workspace-heading,html body[data-bm-view="packing"] .workspace-heading{display:none!important}
 html[data-bm-skin]:not(#v1c):not(#v1c):not(#p77) body #packingView .pk-app>.pk-top2{grid-row:1;grid-column:1/-1;justify-content:space-between;align-items:center;gap:14px 24px;

@@ -33,10 +33,10 @@ function load(){
  });
  return loading;
 }
-const OTHERS=['deliveryView','requestView','workOrderView','timelineShell','insightsView','tableView','invoiceView','manageView','aiView','masterListView','supplierWorkflowView','quotationView','verificationView','stagePills','emptyAll','controlbar'];
+const OTHERS=['requestView','workOrderView','timelineShell','insightsView','tableView','invoiceView','manageView','aiView','masterListView','supplierWorkflowView','quotationView','verificationView','stagePills','emptyAll','controlbar'];
 function show(){
  if(typeof ACTIVE_VIEW!=='undefined')ACTIVE_VIEW='packing';
- document.body.classList.remove('bm-quotation-active','bm-verification-active','bm-workorder-active','bm-request-active','bm-delivery-active');document.body.classList.add('bm-packing-active');
+ document.body.classList.remove('bm-quotation-active','bm-verification-active','bm-workorder-active','bm-request-active');document.body.classList.add('bm-packing-active');
  nav.querySelectorAll('.viewtab').forEach(b=>{const on=b.dataset.view==='packing';b.classList.toggle('active',on);b.setAttribute('aria-selected',String(on));});
  for(const id of OTHERS)$(id)?.classList.add('hide');
  // V1C·16: the Excel Import Center is shown by a class, not hidden by .hide — close it, or it stays on top
@@ -52,8 +52,8 @@ document.addEventListener('click',e=>{const b=e.target.closest?.('.viewtab[data-
  if(b.dataset.view==='packing'){e.preventDefault();e.stopImmediatePropagation();show();}else hide();},true);
 if(typeof chooseView==='function'){const prior=chooseView;chooseView=function(x){if(x==='packing'){show();return;}hide();return prior.apply(this,arguments);};}
 window.BMPackingView={show,hide};
-// 1C92: on load the link waits for the hub to finish starting and for the page rights (up to 20 s), as the Deliveries
-// link does — it gave up after 0.4 s, so on a slow start (the cloud server waking up) the link opened Journey instead.
+// 1C92: on load the link waits for the hub to finish starting and for the page rights (up to 20 s), as the other
+// links do — it gave up after 0.4 s, so on a slow start (the cloud server waking up) the link opened Journey instead.
 // A page picked meanwhile wins.
 function linkOnLoad(fn){let moved=false,done=false;
  document.addEventListener('click',e=>{if(e.isTrusted&&e.target.closest?.('.viewtab[data-view]'))moved=true},true);

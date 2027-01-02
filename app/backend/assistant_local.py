@@ -120,7 +120,7 @@ _ABOUT = re.compile(r'(?:help|what (?:can|do) you (?:do|know|help)\b.*|what can 
 
 def _small_talk(ctx, t, page):
     if _HELLO.fullmatch(t):
-        return _out('Hello', 'Hello! Ask me about a job, an invoice, a work order, a packing list, a delivery or what we paid for something — or how to do something here.', followups=_ideas(ctx, page), intent='hello')
+        return _out('Hello', 'Hello! Ask me about a job, an invoice, a work order, a packing list or what we paid for something — or how to do something here.', followups=_ideas(ctx, page), intent='hello')
     if _THANKS.fullmatch(t):
         return _out('You are welcome', 'You are welcome. Anything else?', intent='thanks')
     if re.search(r'\bwhat\b.{0,16}\b(?:can|do|does|is)\b.{0,16}\b(?:this page|on this page|here)\b[?. ]*$|\b(?:explain|about) this page\b', t) and not re.search(r'\b(supplier|fee|cost|cheapest|total|status)\b', t):
@@ -140,8 +140,6 @@ def _abilities(ctx):
         lines.append('**Work orders** — drafts, issued, not signed yet, one work order by its number')
     if ctx.can('packing'):
         lines.append('**Packing lists** — packages, weight, CBM, the heaviest pieces')
-    if ctx.can('delivery'):
-        lines.append('**Deliveries** — this week, on the way, photos missing, waiting time')
     if ctx.can('journey'):
         lines.append('**Costs** — a project, a month, a supplier, a fee and its price history')
     lines.append('**How to** do something in the system, **what a charge or a term means**, container sizes, sums and unit conversions')
@@ -272,7 +270,7 @@ def _terms(ctx, t):
 
 def _boxes(ctx, t):
     if re.search(r'\b(?:which|what)\b.{0,12}\b(?:vehicle|lorry|truck)\b.{0,40}\b(?:right|need|use|suitable|best|should|cargo|load)\b|\b(?:lorry|lorries|truck|vehicle)\b.{0,10}\b(?:sizes?|types?|capacity)\b', t) and not re.search(r'\b(?:cost|price|rates?|ordered|job|delivery)\b', t):
-        return _out('Which lorry', table(['Lorry', 'Deck', 'Carries about', 'Good for'], guide.LORRIES) + '\n\nThe longest piece decides the deck, then the total weight, then the height (deck + cargo stays under the road limit). With a packing list, **Packing List → Load plan** works it out piece by piece; without one, use **Deliveries → Load planner**. The plate of the real lorry decides.',
+        return _out('Which lorry', table(['Lorry', 'Deck', 'Carries about', 'Good for'], guide.LORRIES) + '\n\nThe longest piece decides the deck, then the total weight, then the height (deck + cargo stays under the road limit). With a packing list, **Packing List → Load plan** works it out piece by piece; without one, the table above is the guide. The plate of the real lorry decides.',
                     followups=['What is a low loader?', 'How do I plan the lorries for a packing list?'], intent='box')
     keys = guide.box_keys(t)
     if not re.search(r'\b(size|sizes|dimensions?|measurements?|how (?:big|long|wide|high|tall|many|much)|inside|internal|capacity|payload|cbm|volume|weight|pallets?|fit|fits|hold|holds|load|door|types?|list|difference|vs)\b', t):
@@ -830,54 +828,11 @@ def _q_packing(ctx, t, page, history):
 
 
 def _q_deliveries(ctx, t, page, history):
-    m = _DL_NO.search(t)
-    if not m and not re.search(_DEL_WORD, t):
+    """1D88: there is no page for deliveries: where the two things people ask about stand."""
+    if not re.search(_DEL_WORD, t) or re.search(r'\bdelivery order\b|\b(cost|spend|spent|paid|fees?|charges?|price|rates?)\b', t):
         return None
-    if re.search(r'\bdelivery order\b|\b(cost|spend|spent|paid|fees?|charges?|price|rates?)\b', t):
-        return None
-    if not ctx.can('delivery'):
-        return _out('Deliveries', NO_ACCESS % 'Deliveries', intent='access')
-    rows = ctx.deliveries()
-    if not rows:
-        return _out('Deliveries', 'No delivery is recorded yet. **Deliveries → New delivery** starts the first one.', followups=['How do I record a delivery?'], intent='deliveries')
-    if m:
-        k = ai_tools._key(m.group(1))
-        pick = [r for r in rows if ai_tools._key(r.get('no')) == k]
-        if not pick:
-            return _out('Delivery not found', 'There is no delivery **%s**.' % cell(m.group(1).upper()), followups=['Which deliveries are on the way?'], intent='deliveries')
-        name = ''
-    else:
-        pick, name = rows, ''
-        span = _span(t)
-        if re.search(r'\b(missing|without|no)\b.{0,16}\bphotos?\b|\bphotos?\b.{0,16}\bmissing\b', t):
-            pick, name = [r for r in pick if (r.get('checklist') or {}).get('missing') and r.get('status') != 'Cancelled'], 'with photos still missing'
-        elif re.search(r'\bon the (?:way|road)\b|\bin transit\b|\bnot (?:yet )?(?:delivered|arrived)\b', t):
-            pick, name = [r for r in pick if r.get('status') in ('On the way', 'Loaded', 'At factory', 'At site')], 'on the way'
-        elif re.search(r'\bnot as ordered\b|\bwrong lorry\b|\bmismatch\b', t):
-            pick, name = [r for r in pick if r.get('mismatch')], 'where the lorry was not as ordered'
-        elif re.search(r'\bwait(?:ed|ing)?\b', t):
-            pick, name = sorted((r for r in pick if r.get('chargeableHours')), key=lambda r: -(_num(r.get('chargeableHours')) or 0)), 'that waited longer than the free hours'
-        elif re.search(r'\bdelivered\b', t):
-            pick, name = [r for r in pick if r.get('status') in ('Delivered', 'Closed')], 'delivered'
-        left = _leftover(re.sub(r'\b(ordered|mismatch|wrong|transit|road|arrived|delivered|waited|longest)\b', ' ', t))
-        if left:
-            pick = [r for r in pick if all(w in _norm(' '.join(str(r.get(k) or '') for k in ('no', 'projectNo', 'doNo', 'woNo', 'from', 'to', 'plate', 'type', 'haulier', 'tripLabel'))) for w in map(_norm, left))]
-            name += ' with “%s”' % cell(' '.join(left))
-        if span:
-            pick = [r for r in pick if ai_tools._in_range(_date(r.get('date')) or _date(r.get('createdAt')), span[0], span[1])]
-            name += (' · ' if name else '') + span[2]
-    if 'waited longer' not in name:
-        pick = sorted(pick, key=lambda r: _date(r.get('date')) or _date(r.get('createdAt')), reverse=True)
-    if not pick:
-        return _out('Deliveries', 'No deliveries %s.' % (name.strip(' ·') or 'found'), followups=['Show the latest deliveries', 'How do I record a delivery?'], intent='deliveries')
-    body = [[cell(r.get('no'), 18), day(r.get('date')), cell(' → '.join(x for x in (r.get('from'), r.get('to')) if x), 44), cell(r.get('plate') or r.get('type'), 20), cell(r.get('status'), 14),
-             '%d of %d' % ((r.get('checklist') or {}).get('done') or 0, (r.get('checklist') or {}).get('total') or 0)] for r in pick[:10]]
-    text = '**%s** %s\n\n%s' % (plural(len(pick), 'delivery', 'deliveries'), name.strip(' ·') + ('' if len(pick) <= 10 else ', the first 10:'), table(['Delivery', 'Date', 'Route', 'Lorry', 'Status', '>Photos'], body))
-    if len(pick) == 1 and (pick[0].get('checklist') or {}).get('missing'):
-        text += '\n\nPhotos still missing: %s.' % ', '.join(cell(x, 40) for x in pick[0]['checklist']['missing'][:8])
-    if len(pick) == 1 and pick[0].get('chargeableHours'):
-        text += '\n\nWaiting beyond the free hours: %s h.' % _plain(pick[0]['chargeableHours'], 2)
-    return _out('Deliveries', text, followups=['Which deliveries are still missing photos?', 'Which deliveries are on the way?'], count=len(pick), intent='deliveries')
+    return _out('Deliveries', 'Deliveries have no page of their own. The **delivery date** stands on the work order (**Work Orders**), and the **delivery order** of a trip is kept with its invoice in **AI Verification**.',
+                followups=['Which work orders are not signed yet?', 'How do I check an invoice?'], intent='deliveries')
 
 
 # ── 1D21: "which quotations end soon?" — asked at every month end; it was answered with "There are no jobs with “end”" ──

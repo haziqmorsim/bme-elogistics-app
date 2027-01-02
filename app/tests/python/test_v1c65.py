@@ -1,5 +1,5 @@
 """1C65: quotation and request — reviews only through the Review action, a deleted quotation no longer hangs on its
-request, the request → quotation → work order → delivery chain, approval auto-fill, totals in the list, safe autosave.
+request, the request → quotation → work order chain, approval auto-fill, totals in the list, safe autosave.
 Synthetic data only; the database part runs only on the test database."""
 import os
 import sys
@@ -60,8 +60,8 @@ check('CBM / weight from a saved packing list; W/M lines follow the freight tons
       and "'/api/quotation-board/packing-list/totals'" in srv and 'function qxQtyFollow(b)' in qwb)
 check('a supplier quotation\'s printed validity becomes the quotation\'s', 'function qaValidUntil(text,base)' in qwb and 'taken from the supplier’s quotation' in qwb)
 check('Start a job shows no job of the project, only its quotations (1D63, asked)', 'qtBDupe' not in qwb and 'data-qt-open' not in qwb and "el.id='qtBQuotes'" in qwb)
-check('Request: where each request has got to (quotation → work order → delivery), with its buttons', 'function chainHtml(t)' in trq and "api('/api/quotation-trips/chains')" in trq
-      and '[data-makewo],[data-opendl]' in trq and "'/api/quotation-trips/chains'" in srv)
+check('Request: where each request has got to (quotation → work order → invoice), with its buttons', 'function chainHtml(t)' in trq and "api('/api/quotation-trips/chains')" in trq
+      and '[data-makewo],[data-chkinv]' in trq and "'/api/quotation-trips/chains'" in srv)
 check('the review stamp no longer lists its lead reviewer again under "also reviewed by"', 'const r = l.find(isCoo) || l[0];' in read('web/bm_review.js'))
 
 import quotation_templates as qtpl
@@ -85,10 +85,9 @@ ch = trq_.chains([{'id': 't1', 'quotationId': 'q1'}, {'id': 't2'}, {'id': 't3', 
                  [{'id': 'q1', 'quotationNumber': 'Q-1', 'status': 'Finalized', 'tripId': 't1', 'selectedSupplierId': 's2'},
                   {'id': 'q1b', 'quotationNumber': 'Q-2', 'status': 'Preparing', 'tripId': 't1'}],
                  [{'id': 'q1', 'totals': {'suppliers': [{'id': 's1', 'name': 'A', 'gross': 900, 'complete': True}, {'id': 's2', 'name': 'B', 'gross': 950, 'complete': True}]}}],
-                 [{'id': 'w1', 'woNo': 'WO26-0001', 'status': 'Issued', 'source': {'id': 'q1'}, 'signed': True, 'total': 950}],
-                 [{'id': 'd1', 'no': 'DL-1', 'status': 'Delivered', 'woNo': 'WO26-0001', 'pod': True}])
-check('the chain: approved with B (RM 950), its revision Q-2, work order WO26-0001, delivered', ch['t1']['stage'] == 'Delivered' and ch['t1']['quotation']['chosen'] == {'name': 'B', 'gross': 950}
-      and [r['number'] for r in ch['t1']['revisions']] == ['Q-2'] and ch['t1']['workOrders'][0]['woNo'] == 'WO26-0001' and ch['t1']['deliveries'][0]['pod'], ch['t1'])
+                 [{'id': 'w1', 'woNo': 'WO26-0001', 'status': 'Issued', 'source': {'id': 'q1'}, 'signed': True, 'total': 950}])
+check('the chain: approved with B (RM 950), its revision Q-2, work order WO26-0001', ch['t1']['stage'] == 'Work order' and ch['t1']['quotation']['chosen'] == {'name': 'B', 'gross': 950}
+      and [r['number'] for r in ch['t1']['revisions']] == ['Q-2'] and ch['t1']['workOrders'][0]['woNo'] == 'WO26-0001', ch['t1'])
 check('… a request without a quotation is "Requested"; one whose quotation is gone says so', ch['t2']['stage'] == 'Requested' and ch['t3']['missing'] and ch['t3']['quotation'] is None)
 
 

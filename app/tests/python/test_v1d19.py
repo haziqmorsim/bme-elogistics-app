@@ -120,8 +120,6 @@ check('the page opened again stays on its tab', "lastTab()==='asked'?asked():(wi
 check('a job’s trip opens Plan a trip', "if(msg.plan){S.plan.from=" in lorry and "openPage({p:'plan'})" in lorry)
 check('the comparison of a route has every quotation of today, whatever the list is filtered to', 'const comparisons = once(r => cxGroups(r));' in page and 'const GG = comparisons(r)' in page)
 check('Start a job opens with the route filled in', ' start:async pre=>' in bench and 'if(keep.o===undefined)keep.o=QS.pre.o' in bench and 'BMQuoteData.startJob' in page)
-studio = read('web/lorry_studio.js')
-check('the load planner closed while its lists are read: nothing is left to fill', studio.count('if(S!==me') == 4, studio.count('if(S!==me'))
 ours = [read('web/quote_data_tools.js'), read('backend/quote_data_export.py'), page, lorry]
 check('English only', not any(re.search(r'[\u3400-\u9fff]', t) for t in ours))
 

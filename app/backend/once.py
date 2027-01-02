@@ -1,5 +1,5 @@
 """1D21 · the connection drops just when somebody presses Save: the server has kept the record, its answer never arrives, and the person presses Save
-again. The second time made a second work order, delivery or quotation; a change of a record was refused as "somebody else changed it".
+again. The second time made a second work order or quotation; a change of a record was refused as "somebody else changed it".
 
 - The page gives the form of a new record a number of its own (newId). It becomes the number of the record, so the same form sent again finds the
   record it made and is a change of it.

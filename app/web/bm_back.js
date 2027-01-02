@@ -1,7 +1,7 @@
 /* 1D21 · The Back button of the browser (and of a phone) inside the workspace.
    Every page of the side menu is part of one web page, so Back left the whole system, whatever had been opened before. Now each
    page that is opened is one step: Back first closes what stands open on the page (a window, or an opened job, work order,
-   delivery or invoice check, with that page's own question about unsaved changes) and then shows the page that was open before.
+   or invoice check, with that page's own question about unsaved changes) and then shows the page that was open before.
    Quote Data keeps its own steps inside its pages (quote_data_ui.js). Nothing is loaded or saved here; when something in this
    file fails, Back works the way the browser does it.
    Step 0 is the page the workspace started on. It gets a twin (step 1) at the first click: Back from the twin closes what is
@@ -15,7 +15,7 @@ let at=null,        // the page shown now and its entry in the browser's history
  touched=false;     // something was clicked or typed since the workspace was loaded; before that it opens its page by itself
 const ours=()=>{const s=H.state;return {...(s&&typeof s==='object'?s:{}),bmv:at.view,bmn:at.n}};
 function write(){try{H.replaceState(ours(),'',location.href);at.state=H.state;at.url=location.href}catch(_){}}
-/* the pages write their own address (#delivery/…) and forget the rest of the entry */
+/* the pages write their own address (#workorder/…) and forget the rest of the entry */
 function keep(){if(!at||moving||active()!==at.view)return;const s=H.state;if(!s||s.bmv!==at.view||s.bmn!==at.n)write();else{at.state=s;at.url=location.href}}
 function used(){if(moving)return;touched=true;keep();if(at&&!at.n&&active()===at.view)try{at.n=1;H.pushState(ours(),'',location.href);keep()}catch(_){}
  setTimeout(keep,0)}
@@ -37,7 +37,7 @@ function changed(){const v=active();if(!v)return;
 const shown=e=>{try{if(!e||!e.getClientRects().length)return false;const w=e.ownerDocument.defaultView,c=w.getComputedStyle(e),b=e.getBoundingClientRect();
  return c.visibility!=='hidden'&&Number(c.opacity)>.05&&b.width>0&&b.height>0&&b.right>0&&b.left<w.innerWidth}catch(_){return false}};
 const WINDOW='[aria-modal="true"],dialog[open],#bmDetailSide,#bmNotifyPanel',
- BACK='#backLibrary,[data-vx-go="overview"],#workOrderView [data-act="back"],#deliveryView [data-act="back"],#mlBack';
+ BACK='#backLibrary,[data-vx-go="overview"],#workOrderView [data-act="back"],#mlBack';
 /** what stands open on the page shown now, as the function that closes it (null: nothing) */
 function open(){const docs=[document];
  for(const f of document.querySelectorAll('#quotationFrame,#verificationFrame'))if(shown(f))try{if(f.contentDocument)docs.unshift(f.contentDocument)}catch(_){}
@@ -70,7 +70,7 @@ function again(view,first,n=0){const b=document.querySelector('.viewtab[data-vie
  moving=true;b.click();setTimeout(()=>{moving=false;keep()},60)}
 function start(){const nav=document.querySelector('.viewtabs');if(!nav)return;const was=H.state&&H.state.bmv;
  new MutationObserver(changed).observe(nav,{subtree:true,attributes:true,attributeFilter:['class']});changed();
- if(typeof was==='string'&&/^[a-z]+$/.test(was)&&!/^#(request|lorry|packing|delivery|workorder)\b/.test(location.hash))again(was,active())}   // those pages open themselves by their address
+ if(typeof was==='string'&&/^[a-z]+$/.test(was)&&!/^#(request|lorry|packing|workorder)\b/.test(location.hash))again(was,active())}   // those pages open themselves by their address
 document.readyState==='loading'?document.addEventListener('DOMContentLoaded',start):start();
 window.BMBack={at:()=>at&&{view:at.view,n:at.n},open:()=>!!open()};
 })();

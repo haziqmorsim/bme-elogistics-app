@@ -974,7 +974,7 @@ def suggest_quotations(invoice):
     # 1D21: our own job number printed on the invoice ("Our Ref: J2612-01") says which job it is, whatever the fees are called
     import job_numbers
     printed_words={_key(w) for t in list(invoice.get('printedRefs') or [])[:20]+[invoice.get('invoiceRef')] for w in re.split(r'[\s,;:/()\[\]#]+',str(t or ''))}
-    linked=work_links(invoice)                 # 1C66: work orders and deliveries printed on the invoice → (quotation, supplier)
+    linked=work_links(invoice)                 # 1C66: work orders printed on the invoice → (quotation, supplier)
     picked=invoice.get('chosen') if isinstance(invoice.get('chosen'),dict) else {}   # 1D85: what the person chose: held against the paper
     out=[];chosen=None
     for doc in docs:
@@ -1044,15 +1044,13 @@ _WO_RX=re.compile(r'\bWO\s*-?\s*\d{2}\s*-\s*\d{3,6}\b',re.I)
 def _key(v):return re.sub(r'[^A-Z0-9]','',str(v or '').upper())
 
 def work_links(invoice):
-    """1C66: the work orders (our PO numbers) and deliveries (DO, lorry plate, DL number) named on the invoice, each
-    traced to the quotation and supplier the work order was made from: {(quotationId, supplierId): reason}.
-    Read only. A DO or plate only counts when it is on a fee row or a printed reference line, not anywhere on the page."""
+    """1C66: the work orders (our PO numbers) named on the invoice, each traced to the quotation and supplier the work
+    order was made from: {(quotationId, supplierId): reason}. Read only."""
     texts=[str(x or '') for x in (invoice.get('printedRefs') or [])[:20]]
     texts.append(str(invoice.get('invoiceRef') or ''))
     for f in (invoice.get('fees') or [])[:80]:
         if isinstance(f,dict):texts+= [str(f.get('description') or ''),str(f.get('deliveryOrderRefs') or '')]
     blob=' '.join(texts)[:20000]
-    lines_c=[_key(t) for t in texts if t]           # each reference line without spaces: "ABC 1234" → ABC1234
     words={_key(w) for w in re.split(r'[\s,;:/·()\[\]#]+',blob.upper())}
     words={w for w in words if len(w)>=4}
     wos={_key(m.group(0)) for m in _WO_RX.finditer(blob)}
@@ -1069,26 +1067,6 @@ def work_links(invoice):
         if src.get('kind')=='quotation' and src.get('id') and o.get('status')!='Cancelled':by_no[_key(o.get('woNo'))]=(src['id'],src.get('supplierId') or '',o.get('woNo'))
     for k,(qid,sid,no) in by_no.items():
         if k and (k in wos or k in words) and sid:out.setdefault((qid,sid),'Work order %s (our PO, made from this quotation for this supplier) is printed on the invoice'%no)
-    try:
-        import deliveries
-        rows=deliveries.ref_index()      # 1C67: kept in the server until a delivery changes
-    except Exception:
-        rows=[]
-    for r in rows:
-        wo=by_no.get(_key(r.get('woNo')))
-        if not wo:continue
-        def seen(v):
-            k=_key(v)
-            if len(k)<4:return False
-            if k in words:return True
-            # spaced out on the invoice ("ABC 1234", "DO 7788 1"): only a mix of letters and digits, long enough not to be a number
-            return len(k)>=6 and re.search(r'[A-Z]',k) and re.search(r'\d',k) and any(k in l for l in lines_c)
-        hit=[('DO',x) for x in r.get('doNos') or [] if seen(x)]
-        if seen(r.get('plate')):hit.append(('lorry',r.get('plate')))
-        if _key(r.get('no')) and _key(r.get('no')) in words:hit.append(('delivery',r.get('no')))
-        if hit:
-            what,val=hit[0]
-            out.setdefault((wo[0],wo[1]),'%s %s on the invoice is delivery %s of work order %s, made from this quotation'%(what,val,r.get('no') or '',wo[2]))
     return out
 
 def duplicates(invoice_ref,supplier_name,exclude=None):
@@ -1375,6 +1353,22 @@ def explain_fee(rid,line_id,data,actor):
         conn.commit()
     return rec
 
+PLACED=('quoteRowId','matchSource','matchBasis','matchedBy','matchConfidence')
+def put_beside(line,chosen,q,who,undo=False):
+    """A fee of the invoice beside a fee of the job ('' = beside none), chosen by a person. 1D88: how it stood before is kept until the next move, so that
+    "Undo" puts back what the system had found and its question, and not a choice of the person. True: it was taken back."""
+    was=line.get('movedFrom')
+    if undo and isinstance(was,dict) and (was.get('quoteRowId') or '')==chosen:
+        line.pop('movedFrom',None)
+        for k in PLACED:
+            if k in was:line[k]=was[k]
+            else:line.pop(k,None)
+        return True
+    line['movedFrom']={k:line[k] for k in PLACED if k in line}
+    line.update(quoteRowId=chosen,matchSource='Manual',matchBasis='manual',matchedBy=who,
+                matchConfidence=round(min(match_score(line.get('description'),q.get('matchDescription') or q.get('description')),1),3) if q else 0)
+    return False
+
 def choose_match(rid,line_id,data,actor):
     """1D24 · a person says which fee of the job an invoice fee is ('' = it is not in the quotation).
 
@@ -1401,8 +1395,7 @@ def choose_match(rid,line_id,data,actor):
         if chosen!=before or line.get('matchBasis')!='manual':
             who,now=audit_actor.actor_name(actor),utc()
             name=lambda i:(by_id.get(i) or {}).get('description') or ''
-            line.update(quoteRowId=chosen,matchSource='Manual',matchBasis='manual',matchedBy=who,
-                        matchConfidence=round(min(match_score(line.get('description'),by_id[chosen].get('matchDescription') or by_id[chosen].get('description')),1),3) if chosen else 0)
+            put_beside(line,chosen,by_id.get(chosen),who,data.get('undo') is True)
             rec['quoteFeeOptions']=options
             for x in rec['lines']:
                 if x.get('status') in ('Confirmed','VerifiedQuotation'):continue

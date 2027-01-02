@@ -6,7 +6,7 @@
      · Import an Excel work order (.xls / .xlsx) — it becomes a draft; its letterhead and terms can become the standard
      · Issue (locks it), Revise (revision + 1, the issued copy is kept, "REVISED" is printed), Cancel, Duplicate
      · Print / PDF on A4 landscape like the Excel form: header on every page, Page n, totals and signatures on the last
-   · 1C70: where each one has got to — job → work order → signed copy → delivery — in a small overview over the list
+   · 1C70: where each one has got to — job → work order → signed copy — in a small overview over the list
      (click a stage to see those), in each row, and as one strip on the work order (instead of four banners); and whether
      the work order still says what the manager approved in its job ("What differs", "Use the approved rates"). The
      supplier's invoice stays off the work order (taken off on request in 1C66 — AI Verification and Request show it).
@@ -73,7 +73,7 @@ async function refresh(){
   catch(e){W.loaded=true;W.loadError=e.message}
   render();
 }
-// 1C70 · where each work order has got to (job → work order → signed copy → delivery)
+// 1C70 · where each work order has got to (job → work order → signed copy)
 function setProgress(pr){if(!pr)return;W.progress=pr.progress||{}}
 async function loadProgress(){try{setProgress(await api('/api/quotation-workorders/progress'))}catch(_){}}
 const stats=()=>{const m=today().slice(0,7);const iss=W.orders.filter(o=>o.status==='Issued');
@@ -100,26 +100,23 @@ function trendHtml(){
     <svg viewBox="0 0 ${W0} ${H0}" role="img" aria-label="${esc(aria)}" preserveAspectRatio="xMidYMid meet"><line class="wo-trend-base" x1="0" x2="${W0}" y1="${base}" y2="${base}"/>${bars}</svg>
     <div class="wo-trend-foot">${esc(now.long)}: <b>${now.n} issued · RM ${money(now.value)}</b>${now.other?` · ${now.other} in another currency`:''}</div></div>`}
 /* ───────── 1C70 · where the work orders stand ───────── */
-const STAGE_TXT={Draft:'To issue','To sign':'To sign','To deliver':'To deliver','On the road':'On the road',Delivered:'Delivered',Cancelled:'Cancelled'};
-const STAGE_HINT={Draft:'drafts — check them, then Issue','To sign':'issued — the signed copy is not kept yet','To deliver':'signed — no lorry planned for it yet','On the road':'a lorry planned or on its way',
-  Delivered:'the lorry delivered'};
+const STAGE_TXT={Draft:'To issue','To sign':'To sign',Signed:'Signed',Cancelled:'Cancelled'};
+const STAGE_HINT={Draft:'drafts — check them, then Issue','To sign':'issued — the signed copy is not kept yet',Signed:'the signed copy is kept'};
 const JOBST={Finalized:'approved & locked','Manager Approved':'approved · waiting for the invoice','Manager Review':'with the manager','COO Review':'with the manager',Preparing:'being prepared'};
-const DELIVERED=['Delivered','Closed'];
-const stageOrder=()=>['Draft','To sign','To deliver','On the road','Delivered'];
+const stageOrder=()=>['Draft','To sign','Signed'];
 const progOf=o=>(W.progress||{})[o.id]||null;
-function stageOf(o){const p=progOf(o);if(p)return p.stage;return o.status==='Cancelled'?'Cancelled':o.status==='Draft'?'Draft':o.signed?'To deliver':'To sign'}
+function stageOf(o){const p=progOf(o);if(p)return p.stage;return o.status==='Cancelled'?'Cancelled':o.status==='Draft'?'Draft':o.signed?'Signed':'To sign'}
 function overviewHtml(c){
   if(!W.loaded||!W.orders.length)return '';
-  const live=W.orders.filter(o=>o.status!=='Cancelled');const n={};let unsigned=0;
-  for(const o of live){const st=stageOf(o);n[st]=(n[st]||0)+1;if((progOf(o)||{}).unsigned)unsigned++}
+  const live=W.orders.filter(o=>o.status!=='Cancelled');const n={};
+  for(const o of live){const st=stageOf(o);n[st]=(n[st]||0)+1}
   const head=`<div class="wo-ov-head"><b>Overview</b><span>${live.length} work order${live.length===1?'':'s'} · ${c.draft} draft${c.draft===1?'':'s'} · ${c.issuedMonth} issued this month${c.valueMonth?' · RM '+money(c.valueMonth):''}</span>
     <button type="button" class="wo-ov-tog" data-wo-ov aria-expanded="${!W.ovOff}" title="${W.ovOff?'Show':'Hide'} the overview">${W.ovOff?'Show ▾':'Hide ▴'}</button></div>`;
   if(W.ovOff)return `<section class="wo-ov off" aria-label="Work orders overview">${head}</section>`;
   const order=stageOrder();const max=Math.max(1,...order.map(k=>n[k]||0));
-  const rows=order.map(k=>`<button type="button" class="wo-ov-row${W.stage===k?' on':''}" data-wo-stage="${esc(k)}" aria-pressed="${W.stage===k}" title="${esc(STAGE_HINT[k]||'')} — click to show them"><span>${esc(STAGE_TXT[k])}</span><i aria-hidden="true"><b class="${k==='Delivered'?'done':''}" style="width:${((n[k]||0)/max*100).toFixed(1)}%"></b></i><em>${n[k]||0}</em></button>`).join('');
-  const warn=unsigned?`<button type="button" class="wo-ov-warn${W.stage==='~unsigned'?' on':''}" data-wo-stage="~unsigned" aria-pressed="${W.stage==='~unsigned'}">${I.warn}<span>${unsigned} on the road or delivered without a signed copy</span></button>`:'';
+  const rows=order.map(k=>`<button type="button" class="wo-ov-row${W.stage===k?' on':''}" data-wo-stage="${esc(k)}" aria-pressed="${W.stage===k}" title="${esc(STAGE_HINT[k]||'')} — click to show them"><span>${esc(STAGE_TXT[k])}</span><i aria-hidden="true"><b class="${k==='Signed'?'done':''}" style="width:${((n[k]||0)/max*100).toFixed(1)}%"></b></i><em>${n[k]||0}</em></button>`).join('');
   return `<section class="wo-ov" aria-label="Work orders overview">${head}<div class="wo-ov-grid">
-    <div class="wo-ov-card"><h3>Where they stand <small>click to show them</small></h3><div class="wo-ov-rows">${rows}</div>${warn}</div>
+    <div class="wo-ov-card"><h3>Where they stand <small>click to show them</small></h3><div class="wo-ov-rows">${rows}</div></div>
     <div class="wo-ov-card">${trendHtml()}</div>
     <div class="wo-ov-card">${suppliersHtml()}</div></div></section>`}
 /** the suppliers given the most work in the last 12 months (issued work orders, MYR) — click one to list its work orders */
@@ -129,14 +126,11 @@ function suppliersHtml(){
     const k=String(o.supplier||'').trim();if(!k)continue;const x=by.get(k.toUpperCase())||{name:k,v:0,n:0};x.v+=Number(o.total)||0;x.n++;by.set(k.toUpperCase(),x)}
   const top=[...by.values()].sort((a,b)=>b.v-a.v).slice(0,5);const max=Math.max(1,...top.map(x=>x.v));
   return `<h3>By supplier <small>issued · last 12 months</small></h3>${top.length?`<div class="wo-ov-rows">${top.map(x=>`<button type="button" class="wo-ov-row sup" data-wo-sup="${esc(x.name)}" title="${esc(x.name)} — ${x.n} work order${x.n===1?'':'s'}, RM ${money(x.v)} · click to list them"><span>${esc(x.name)}</span><i aria-hidden="true"><b style="width:${(x.v/max*100).toFixed(1)}%"></b></i><em>RM ${money(x.v)}<small>${x.n}</small></em></button>`).join('')}</div>`:'<p class="wo-ov-none">No issued work order in the last 12 months.</p>'}`}
-/** each row: where it has got to — issued · signed copy · delivered — and how long it has waited */
+/** each row: where it has got to — issued · signed copy — and how long it has waited */
 function stageLine(o){const p=progOf(o);if(!p||o.status==='Cancelled')return '';
-  const dls=p.deliveries||[],nd=dls.filter(d=>DELIVERED.includes(d.status)).length,all=dls.length>0&&nd===dls.length;
-  const steps=[['Issued',o.status==='Issued',false],['Signed copy',!!o.signed,false],['Delivered',all,dls.length>0&&!all]];
-  const wait=p.stage==='On the road'&&nd?` · ${nd} of ${dls.length} delivered`   // two lorries, one there
-    :['Draft','To sign','To deliver','On the road'].includes(p.stage)&&p.days>=1?` · ${p.days} day${p.days===1?'':'s'}`:'';
-  const late=p.days>7&&['Draft','To sign'].includes(p.stage);
-  return `<span class="wo-prog st-${esc(p.stage.replace(/\s+/g,'-').toLowerCase())}${late?' late':''}" title="${esc(steps.map(([l,d,h])=>(d?'✓ ':h?'… ':'○ ')+l).join('\n'))}"><span class="wo-dots" aria-hidden="true">${steps.map(([l,d,h])=>`<i class="${d?'on':h?'half':''}"></i>`).join('')}</span>${esc(STAGE_TXT[p.stage]||p.stage)}${wait}</span>`}
+  const steps=[['Issued',o.status==='Issued'],['Signed copy',!!o.signed]],open=['Draft','To sign'].includes(p.stage);
+  const wait=open&&p.days>=1?` · ${p.days} day${p.days===1?'':'s'}`:'',late=p.days>7&&open;
+  return `<span class="wo-prog st-${esc(p.stage.replace(/\s+/g,'-').toLowerCase())}${late?' late':''}" title="${esc(steps.map(([l,d])=>(d?'✓ ':'○ ')+l).join('\n'))}"><span class="wo-dots" aria-hidden="true">${steps.map(([,d])=>`<i class="${d?'on':''}"></i>`).join('')}</span>${esc(STAGE_TXT[p.stage]||p.stage)}${wait}</span>`}
 /** the work order no longer says what the manager approved in its job (another rate, quantity or line) */
 function diffChip(o){const p=progOf(o);const d=p&&p.job&&p.job.diff;if(d==null||Math.abs(d)<0.01)return '';
   return `<span class="wo-diffchip" title="${esc(`${money(Math.abs(d))} ${d>0?'more':'less'} than approved in ${p.job.number} (before SST) — open it and press “What differs”`)}">≠ job ${d>0?'+':'−'}${money(Math.abs(d))}</span>`}
@@ -174,19 +168,18 @@ function attachJobs(){jobsEd=null;const J=window.BMJobs,box=host.querySelector('
     firstJob:()=>({project:((w.lines||[]).find(l=>l.projectNo)||{}).projectNo||''}),
     onChange:({jobs,split})=>{w.jobs=jobs;w.split=split;W.dirty=true;paintHeader&&paintHeader()}})}
 // 1C69: the search reads routes and dates like the Jobs page — "from subang to sibu", "jan to dec", "last month" …
-// 1C71: where it stands is searchable too — "unsigned work orders", "on the road", "delivered to sibu", "to issue"
-const STAGE_WORDS={Draft:'to issue draft not issued','To sign':'to sign unsigned not signed','To deliver':'to deliver no lorry yet','On the road':'on the road on the way',Delivered:'delivered',Cancelled:'cancelled'};
+// 1C71: where it stands is searchable too — "unsigned work orders", "to issue", "signed" (1D88: read in bm_smart_search.js, as in Ctrl K)
 const woRec=o=>({origin:o.origin||'',destination:o.destination||'',date:o.poDate||localDay(o.issuedAt||o.createdAt),
   text:[o.woNo,o.supplier,o.vendorNo,o.requestor,o.firstLine,o.source&&o.source.number,o.origin,o.destination,...(o.projects||[]),
-    STAGE_WORDS[stageOf(o)]||'',progOf(o)?.unsigned?'unsigned not signed':'']});
+    (window.BMSmartSearch?.WO_WORDS||{})[stageOf(o)]||'']});
 let SSW={P:null,back:0};
 function visibleOrders(){
   const q=W.q.trim().toLowerCase();
   let t=W.orders.slice();
   if(W.filter==='open')t=t.filter(o=>o.status!=='Cancelled');else if(W.filter!=='all')t=t.filter(o=>o.status===W.filter);
-  if(W.stage)t=t.filter(o=>W.stage==='~unsigned'?!!(progOf(o)||{}).unsigned:stageOf(o)===W.stage);   // 1C70: a stage picked in the overview
+  if(W.stage)t=t.filter(o=>stageOf(o)===W.stage);   // 1C70: a stage picked in the overview
   SSW={P:null,back:0};
-  if(q&&window.BMSmartSearch){const r=window.BMSmartSearch.filter(t,W.q,woRec,{own:'workorder'});t=r.rows;SSW={P:r.P,back:r.back}}
+  if(q&&window.BMSmartSearch){const r=window.BMSmartSearch.filter(t,window.BMSmartSearch.woSaid(W.q),woRec,{own:'workorder'});t=r.rows;SSW={P:r.P,back:r.back}}
   else if(q)t=t.filter(o=>[o.woNo,o.supplier,o.vendorNo,o.requestor,o.firstLine,o.source&&o.source.number,...(o.projects||[])].join(' ').toLowerCase().includes(q));
   return t}
 // 1C44: the register as a CSV for Excel — the work orders the list shows (its filter and search), one row each
@@ -194,11 +187,11 @@ const csvCell=v=>{v=String(v??'');if(/^[=+\-@\t\r]/.test(v)&&!/^[-+]?\d[\d,]*(\.
 function exportCsv(){
   if(!W.loaded){toast('The work orders are still loading','bad');return false}
   const t=visibleOrders();if(!t.length){toast('No work order to export','bad');return false}
-  const head=['WO No.','Revision','Status','Where it is','WO Date','Supplier','Vendor No.','Requestor','Project No.','Items','Currency','Subtotal','SST','Total','From job','Against the job','Signed copy','Delivery','First item','Issued at','Updated at','Updated by'];
-  const rows=t.map(o=>{const p=progOf(o)||{};const dls=p.deliveries||[];const jd=p.job&&p.job.diff;
+  const head=['WO No.','Revision','Status','Where it is','WO Date','Supplier','Vendor No.','Requestor','Project No.','Items','Currency','Subtotal','SST','Total','From job','Against the job','Signed copy','First item','Issued at','Updated at','Updated by'];
+  const rows=t.map(o=>{const p=progOf(o)||{};const jd=p.job&&p.job.diff;
     return [o.woNo,o.revision||0,o.status,STAGE_TXT[stageOf(o)]||stageOf(o),o.poDate||'',o.supplier||'',o.vendorNo||'',o.requestor||'',(o.projects||[]).join('; '),o.items||0,o.currency||'MYR',
     (Number(o.subtotal!=null?o.subtotal:o.total)||0).toFixed(2),(Number(o.sst)||0).toFixed(2),(Number(o.total)||0).toFixed(2),o.source&&o.source.number||'',jd==null?'':Math.abs(jd)<0.01?'same':(jd>0?'+':'-')+Math.abs(jd).toFixed(2),o.signed?'Yes':'',
-    dls.map(d=>(d.no||'')+' '+(d.status||'')).join('; '),o.firstLine||'',localDay(o.issuedAt),localDay(o.updatedAt),o.updatedBy||'']});
+    o.firstLine||'',localDay(o.issuedAt),localDay(o.updatedAt),o.updatedBy||'']});
   const csv='\ufeff'+[head,...rows].map(r=>r.map(csvCell).join(',')).join('\r\n');
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
   a.download='work_orders_'+today()+'.csv';document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
@@ -215,7 +208,7 @@ function context(){
         qty:l.qty,uom:l.uom,unitPrice:l.unitPrice,amount:lineAmount(l)})),
       totals:{subtotal:t.subtotal,sst:t.sst,total:t.total,items:t.items},issuedAt:w.issuedAt||null,earlierIssuedCopies:(w.revisions||[]).length,
       // 1C70: where it has got to, and whether it still says what was approved in its job
-      whereItIs:W.extrasFor===w.id&&W.curProg?{stage:STAGE_TXT[W.curProg.stage]||W.curProg.stage,waitingDays:W.curProg.days,deliveries:(W.curProg.deliveries||[]).map(d=>({no:d.no,status:d.status,date:d.date}))}:null,
+      whereItIs:W.extrasFor===w.id&&W.curProg?{stage:STAGE_TXT[W.curProg.stage]||W.curProg.stage,waitingDays:W.curProg.days}:null,
       againstTheJob:W.extrasFor===w.id&&W.jobCheck&&W.jobCheck.diff!=null?{job:W.jobCheck.job.number,approvedBeforeSst:W.jobCheck.approved,workOrderBeforeSst:W.jobCheck.amount,difference:W.jobCheck.diff,
         lines:(W.jobCheck.lines||[]).slice(0,12).map(x=>({what:x.what,line:x.description,approved:x.job?x.job.amount:null,workOrder:x.wo?x.wo.amount:null}))}:null}}}}
   const t=visibleOrders();const n=s=>W.orders.filter(o=>o.status===s).length;
@@ -239,7 +232,7 @@ function listHtml(){
   let h=`<div class="wo-list-panel"><div class="wo-list-title"><h3>Work orders</h3><small>${W.loaded?`${W.orders.length} in BoilerMech${W.nextNumber?' · next '+esc(W.nextNumber):''}`:'Loading…'}</small></div>
     <label class="wo-search">${I.search}<input type="search" placeholder="WO no., supplier, project, or “subang to sibu”…" value="${esc(W.q)}" data-search aria-label="Search work orders" style="border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;height:100%!important;min-height:0!important;outline:0!important;border-radius:0!important"></label>
     ${window.BMSmartSearch&&SSW.P?window.BMSmartSearch.chips(SSW.P,SSW.back):''}
-    ${W.stage?`<div class="wo-stagechip"><span>Showing: <b>${esc(W.stage==='~unsigned'?'without a signed copy':STAGE_TXT[W.stage]||W.stage)}</b></span><button type="button" class="wo-link" data-wo-stage="${esc(W.stage)}" aria-label="Show all again">Show all</button></div>`:''}
+    ${W.stage?`<div class="wo-stagechip"><span>Showing: <b>${esc(STAGE_TXT[W.stage]||W.stage)}</b></span><button type="button" class="wo-link" data-wo-stage="${esc(W.stage)}" aria-label="Show all again">Show all</button></div>`:''}
     <div class="wo-seg" role="group" aria-label="Show">${seg('open','Open')}${seg('Draft','Draft')}${seg('Issued','Issued')}${seg('Cancelled','Cancelled')}${seg('all','All')}</div><div class="wo-cards" role="table" aria-label="Work orders">`;
   if(!W.loaded)h+='<div class="wo-skel"></div><div class="wo-skel"></div>';
   else if(W.loadError)h+=`<div class="wo-empty-list bad">${esc(W.loadError)}</div>`;
@@ -290,16 +283,15 @@ function totals(wo){const lines=wo.lines||[];const sub=Math.round(lines.reduce((
 const ro=()=>!W.cur||W.cur.status!=='Draft'||!canEdit();
 // 1C45: the signed copy of an issued work order — printed, signed, then a scan or a photo kept with it
 const signedUrl=(w,rev)=>'/api/quotation-workorders/'+encodeURIComponent(w.id)+'/signed-copy'+(rev!=null?'?revision='+encodeURIComponent(rev):'');
-/** 1C70: the work-order step of the strip — issued (when, by whom), the signed copy kept or still to upload */
+/** 1C70: the signed copy of the strip — kept (when, by whom) or still to upload */
 function signedHtml(w){
   const sc=w.signedCopy,up=canEdit()&&w.status==='Issued';
   const input=label=>`<label class="wo-btn sm ${sc?'ghost':'primary'} ${W.busy==='signed'?'disabled':''}" title="A PDF, JPG or PNG, up to 15 MB">${W.busy==='signed'?'Uploading…':label}<input type="file" accept=".pdf,image/*" data-signed hidden ${W.busy?'disabled':''}></label>`;
-  const sub=sc?`<span class="ok">${I.check} Signed copy kept · ${esc(fmtDate(localDay(sc.at)))}${sc.by?' · '+esc(sc.by):''}</span>`
-    :'<span class="warn">Not signed yet — print it, have it signed, then keep the scan or a photo here</span>';
+  const main=sc?'Kept':'Not here yet',sub=sc?`${esc(fmtDate(localDay(sc.at)))}${sc.by?' · '+esc(sc.by):''}`:'The supplier signs it and sends it back. Keep the scan or a photo here';
   const btns=(sc?`<a class="wo-btn sm ghost" href="${signedUrl(w)}" target="_blank" rel="noopener">View</a>`:'')+(up?input(sc?'Replace':'Upload the signed copy'):'');
-  return {sub,btns,done:!!sc}}
+  return {main,sub,btns,done:!!sc}}
 /* 1C70 · where this work order is — one strip instead of four banners: the job (and whether the work order still says
-   what was approved there), the work order (issued, signed copy) and the delivery. (The supplier's invoice stays off the
+   what was approved there), the work order and its signed copy. (The supplier's invoice stays off the
    work order — taken off on request in 1C66.) */
 function progressHtml(w){
   if(!w)return '';
@@ -323,13 +315,11 @@ function progressHtml(w){
   else if(w.status==='Draft')s2=step('now','Work order',w.revision?`Revision ${w.revision} · draft`:'Draft',w.revision?`${w.revisionNote?esc(w.revisionNote)+' · ':''}“REVISED” is printed on it — change it, then Issue it again`
     :w.autoFromApproval&&w.status==='Draft'?'Made by itself when the job was approved — check it, then Issue':'Check it, then Issue — it is locked then, ready to print and sign');
   else if(w.status==='Cancelled')s2=step('bad','Work order','Cancelled',esc(w.cancelReason||''));
-  else{const sg=signedHtml(w);s2=step(sg.done?'done':'now','Work order',`Issued${w.issuedAt?' '+esc(fmtDate(localDay(w.issuedAt))):''}${w.issuedBy?' · '+esc(w.issuedBy):''}${w.revision?' · revision '+w.revision:''}`,sg.sub,sg.btns)}
-  // 3 · the lorry
+  else s2=step('done','Work order',`Issued${w.issuedAt?' '+esc(fmtDate(localDay(w.issuedAt))):''}${w.issuedBy?' · '+esc(w.issuedBy):''}${w.revision?' · revision '+w.revision:''}`,w.signedCopy?'':'Print it, or send the PDF to the supplier')
+  // 3 · the signed copy
   let s3='';
-  if(!w.isNew&&w.status!=='Cancelled'){const dls=pr?pr.deliveries||[]:[];const done=dls.length>0&&dls.every(d=>DELIVERED.includes(d.status));const can=w.status==='Issued'&&!!window.BMDeliveryView;
-    s3=step(done?'done':dls.length?'now':'','Delivery',dls.length?dls.map(d=>`${esc(d.no||'Delivery')} · ${esc(d.status)}`).join(', '):'Not planned yet',
-      dls.length?dls.map(d=>[d.date?fmtDate(d.date):'',d.plate,d.pod?'proof of delivery in':''].filter(Boolean).map(esc).join(' · ')).join(' / '):(w.status==='Issued'?'The lorry, its times and the driver’s photos':'After it is issued'),
-      can?(dls.length?dls.map(d=>`<button type="button" class="wo-btn sm ghost" data-wo-dl="${esc(d.id)}">Open ${esc(d.no||'')}</button>`).join(''):`<button type="button" class="wo-btn sm" data-wo-delivery="${esc(w.woNo)}">${I.plus}<span>Plan the delivery</span></button>`):'')}
+  if(!w.isNew&&w.status==='Draft')s3=step('','Signed copy','Not here yet','After it is issued');
+  else if(!w.isNew&&w.status!=='Cancelled'){const sg=signedHtml(w);s3=step(sg.done?'done':'now','Signed copy',sg.main,sg.sub,sg.btns)}
   return `<section class="wo-pg" data-wo-pg aria-label="Where this work order is"><ol>${s1}${s2}${s3}</ol></section>`}
 function paintProgress(){const el=host&&host.querySelector('[data-wo-pg]');if(el&&W.cur)el.outerHTML=progressHtml(W.cur)}
 /* 1C70 · the work order as it is now (typed, not saved yet too) against the lines the manager approved in its job — the
@@ -1029,14 +1019,13 @@ function printPreview(w){
 /* ───────── events ───────── */
 function bind(){
   host.addEventListener('click',async e=>{
-    const t=e.target.closest('[data-lact],[data-act],[data-open],[data-filter],[data-sst],[data-lmove],[data-ldup],[data-ldel],[data-openq],[data-revcmp],[data-revprint],[data-mitem],[data-wo-ov],[data-wo-stage],[data-wo-sup],[data-wo-dl],[data-wo-diff],[data-wo-page]');if(!t||!host.contains(t)||t.disabled)return;
+    const t=e.target.closest('[data-lact],[data-act],[data-open],[data-filter],[data-sst],[data-lmove],[data-ldup],[data-ldel],[data-openq],[data-revcmp],[data-revprint],[data-mitem],[data-wo-ov],[data-wo-stage],[data-wo-sup],[data-wo-diff],[data-wo-page]');if(!t||!host.contains(t)||t.disabled)return;
     const d=t.dataset;
     // 1C70: the overview, the progress strip
     if(d.woOv!==undefined){W.ovOff=!W.ovOff;try{localStorage.setItem('bm_wo_ov',W.ovOff?'0':'1')}catch(_){}render();return}
     if(d.woStage!==undefined){W.stage=W.stage===d.woStage?null:d.woStage;if(W.stage&&W.filter!=='all'&&W.filter!=='open')W.filter='open';render();host.querySelector('.wo-list')?.scrollIntoView({block:'start',behavior:'smooth'});return}
     if(d.woSup!==undefined){W.q=d.woSup;W.stage=null;render();host.querySelector('.wo-list')?.scrollIntoView({block:'start',behavior:'smooth'});return}
     if(d.woPage!==undefined){W.page=+d.woPage;const l=host.querySelector('.wo-list');if(l){l.innerHTML=listHtml();l.scrollIntoView({block:'start',behavior:'smooth'})}return}
-    if(d.woDl!==undefined){window.BMDeliveryView&&window.BMDeliveryView.go({id:d.woDl});return}
     if(d.woDiff!==undefined){diffDialog();return}
     if(d.mitem!==undefined){if(ro())return;const v=vendorOf(W.cur.header.supplier);const x=v&&(v.items||[])[+d.mitem];if(x){addItems([x]);toast('Item added — check the quantity and price','good')}return}
     if(d.lact){listAct(d.lact,d.id);return}

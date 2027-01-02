@@ -1,5 +1,5 @@
-/* BoilerMech 1C77 — "Lorry Quotes" (1C85: "Quote Data" — Quote records | Lorry Quotes) in the left navigation (Shipping › Work Orders, Packing List, Deliveries, Lorry Quotes).
-   Same pattern as delivery_view.js: the page sits in the workspace, its files load the first time it is opened, and it has
+/* BoilerMech 1C77 — "Lorry Quotes" (1C85: "Quote Data" — Quote records | Lorry Quotes) in the left navigation (Shipping › Work Orders, Packing List, Lorry Quotes).
+   Same pattern as workorder_view.js: the page sits in the workspace, its files load the first time it is opened, and it has
    the same access as the other Shipping pages (reading needs Quotation view, changing needs Quotation edit). */
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
@@ -8,7 +8,7 @@ const btn=document.createElement('button');btn.type='button';btn.className='view
 btn.setAttribute('role','tab');btn.setAttribute('aria-selected','false');
 // 1C84: in the place of Request (Procurement › Jobs, AI Verification, Lorry Quotes) — Requests are not used any more;
 // Quote records is the second tab of this page (Request › Quote records before)
-const after=nav.querySelector('.viewtab[data-view="request"]')||nav.querySelector('.viewtab[data-view="quotation"]')||nav.querySelector('.viewtab[data-view="delivery"]');if(after)after.after(btn);else nav.append(btn);
+const after=nav.querySelector('.viewtab[data-view="request"]')||nav.querySelector('.viewtab[data-view="quotation"]');if(after)after.after(btn);else nav.append(btn);
 const root=document.createElement('section');root.id='lorryView';root.className='hide';root.setAttribute('aria-label','Quote Data');
 root.innerHTML='<div class="rq-switch" role="tablist" aria-label="Quote Data pages"><button type="button" role="tab" data-lq-tab="records" aria-selected="false">Quote records</button><button type="button" role="tab" data-lq-tab="local" aria-selected="false">Local Quotes</button><button type="button" role="tab" data-lq-tab="compare" aria-selected="false">Compare</button><button type="button" role="tab" data-lq-tab="asked" aria-selected="false">Price Requests</button></div><div id="lqApp"><p style="margin:0;padding:22px 4px;color:var(--c-ink3)">Loading…</p></div><div id="pqApp" hidden><p style="margin:0;padding:22px 4px;color:var(--c-ink3)">Loading…</p></div>';
 root.querySelector('.rq-switch').addEventListener('click',e=>{const b=e.target.closest('[data-lq-tab]');if(!b)return;if(b.dataset.lqTab==='asked')return asked();if(b.dataset.lqTab==='local'){try{window.BMRequestView&&window.BMRequestView.local()}catch(_){}return}if(b.dataset.lqTab==='compare'){try{window.BMRequestView&&window.BMRequestView.compare()}catch(_){}return}   // 1D42: Compare in the place of Lorry Quotes (a quote record can be a lorry's too); its old lists open from Quote records
@@ -18,7 +18,7 @@ function remember(t){try{localStorage.setItem('bm.qd.tab',t)}catch(_){}}
 function lastTab(){try{const t=localStorage.getItem('bm.qd.tab');return t==='asked'?t:'records'}catch(_){return 'records'}}
 function open(){if(lastTab()==='records'&&window.BMRequestView&&window.BMRequestView.records){window.BMRequestView.records();return}tabNow()}
 function tabNow(){lastTab()==='asked'?asked():(window.BMRequestView&&window.BMRequestView.records?window.BMRequestView.records():show())}
-const anchor=$('deliveryView')||$('workOrderView')||$('quotationView');
+const anchor=$('workOrderView')||$('quotationView');
 if(anchor)anchor.parentNode.insertBefore(root,anchor.nextSibling);else document.body.append(root);
 const css=document.createElement('style');
 css.textContent='#lorryView{width:100%;min-width:0;margin-bottom:24px}#lorryView>[hidden]{display:none!important}'
@@ -40,7 +40,7 @@ function load(){
  });
  return loading;
 }
-const OTHERS=['requestView','workOrderView','packingView','deliveryView','timelineShell','insightsView','tableView','invoiceView','manageView','aiView','masterListView','supplierWorkflowView','quotationView','verificationView','stagePills','emptyAll','controlbar'];
+const OTHERS=['requestView','workOrderView','packingView','timelineShell','insightsView','tableView','invoiceView','manageView','aiView','masterListView','supplierWorkflowView','quotationView','verificationView','stagePills','emptyAll','controlbar'];
 /* 1D30 · Price Requests: a price asked of a supplier with a link (its own files, loaded the first time) */
 let pqLoading=null;
 function loadAsked(){return pqLoading||(pqLoading=new Promise((resolve,reject)=>{
@@ -54,11 +54,11 @@ function show(t){const pq=t==='asked',cur=pq?'asked':'lorry';
  root.querySelectorAll('.rq-switch [data-lq-tab]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.lqTab===cur)));$('lqApp').hidden=pq;$('pqApp').hidden=!pq;
  if(typeof ACTIVE_VIEW!=='undefined')ACTIVE_VIEW='lorry';remember(cur);
  showing=true;
- document.body.classList.remove('bm-quotation-active','bm-verification-active','bm-packing-active','bm-request-active','bm-workorder-active','bm-delivery-active');document.body.classList.add('bm-lorry-active');
+ document.body.classList.remove('bm-quotation-active','bm-verification-active','bm-packing-active','bm-request-active','bm-workorder-active');document.body.classList.add('bm-lorry-active');
  nav.querySelectorAll('.viewtab').forEach(b=>{const on=b.dataset.view==='lorry';b.classList.toggle('active',on);b.setAttribute('aria-selected',String(on));});
  for(const id of OTHERS)$(id)?.classList.add('hide');
  try{if(window.BMLandView)window.BMLandView.hide();else{document.body.classList.remove('land-active');document.querySelector('.workspace.land-active')?.classList.remove('land-active');$('landDashboard')?.classList.remove('active')}}catch(_){}
- for(const v of ['BMPackingView','BMRequestView','BMWorkOrderView','BMDeliveryView'])try{window[v]&&window[v].hide()}catch(_){}
+ for(const v of ['BMPackingView','BMRequestView','BMWorkOrderView'])try{window[v]&&window[v].hide()}catch(_){}
  document.body.classList.add('bm-lorry-active');root.classList.remove('hide');showing=false;
  if(!pq)load().then(()=>{if(mounted&&window.BMLorryQuotes.refresh)window.BMLorryQuotes.refresh();mounted=true}).catch(e=>{$('lqApp').innerHTML='<p style="padding:20px">'+String(e.message||e)+'</p>'});
  // 1D20: a page inside Lorry Quotes (a route, a supplier, a quotation) kept by the browser stays the page shown
@@ -70,9 +70,9 @@ function hide(){root.classList.add('hide');document.body.classList.remove('bm-lo
 document.addEventListener('click',e=>{const b=e.target.closest?.('.viewtab[data-view]');if(!b||!nav.contains(b))return;
  if(b.dataset.view==='lorry'){e.preventDefault();e.stopImmediatePropagation();open();}else hide();},true);
 if(typeof chooseView==='function'){const prior=chooseView;chooseView=function(x){if(x==='lorry'){open();return;}hide();return prior.apply(this,arguments);};}
-// another page opened by code (a delivery from a work order, a search result …): this one steps aside
+// another page opened by code (a work order from a job, a search result …): this one steps aside
 new MutationObserver(()=>{if(showing||root.classList.contains('hide'))return;
- if(/\bbm-(quotation|packing|request|workorder|delivery)-active\b/.test(document.body.className))hide()}).observe(document.body,{attributes:true,attributeFilter:['class']});
+ if(/\bbm-(quotation|packing|request|workorder)-active\b/.test(document.body.className))hide()}).observe(document.body,{attributes:true,attributeFilter:['class']});
 /* other pages open the Lorry Quotes: BMLorryView.go({create:true}) · go({id}) · go({q}) · go({plan:{from,to,date}}) (a job's route) */
 function closed(){if(!btn.hidden&&!btn.disabled)return false;try{if(btn.classList.contains('bm-access-denied'))toast('Your account cannot open Quote Data. An administrator can give the access in User Management.',5200)}catch(_){}return true}   // 1D21: nothing happened, without a word
 function go(msg){if(closed())return;show();load().then(()=>window.BMLorryQuotes&&window.BMLorryQuotes.go(msg||{})).catch(()=>{})}
