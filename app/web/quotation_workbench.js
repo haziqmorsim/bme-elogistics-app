@@ -275,8 +275,8 @@ async function loadLibraryWos(){try{const d=await askWorkOrders();
 async function loadLibrary(){try{const data=await api();online=true;items=(data.quotations||[]).filter(item=>!deletedQuotationIds.has(item.id));document.documentElement.classList.remove('lib-wait');renderLibrary();LIB_HOLD=true;const beside=Promise.allSettled([refreshLibraryInfo(),loadLibraryWos(),BUDGET?BUDGET.load():null]);Promise.race([beside,new Promise(r=>setTimeout(r,3000))]).then(()=>{LIB_HOLD=false;libAgain()});}catch(e){online=false;items=[];document.documentElement.classList.remove('lib-wait');renderLibrary();$('#libraryEmpty').textContent=e.message;$('#libraryEmpty').hidden=false;$('#createQuotation').disabled=true;}}
 function normalizedQuotationSearch(value){return String(value??'').toLowerCase().replace(/[\s_-]+/g,'');}
 // V1C·12: the page head carries the same figure ribbon as the other modules — quotations by status, one click filters
-// 1C52: sent to the manager (or later) and nobody reviewed it yet — one review is enough
-const notReviewed=x=>['Manager Review','COO Review','Manager Approved','Finalized'].includes(x.status||'Preparing')&&!(window.BMReview?BMReview.list(x).length:x.cooReviewed);
+// 1C52: nobody reviewed it yet — one review is enough. 1D86: only once the manager approved it, before that nobody is asked to review
+const notReviewed=x=>['Manager Approved','Finalized'].includes(x.status||'Preparing')&&!(window.BMReview?BMReview.list(x).length:x.cooReviewed);
 // 1C66: rates that stop being valid within a week (or already did) — ask the suppliers again
 function validityDays(x){const v=(LIB_INFO.get(x.id)||{}).validUntil;if(!v||x.status==='Finalized')return null;
  return Math.round((Date.parse(v+'T00:00:00')-Date.parse(todayIso()+'T00:00:00'))/864e5)}
@@ -1134,6 +1134,8 @@ function updateGrandTotals(){
  document.querySelectorAll('#sectionList .xl-total-discount').forEach(r=>r.hidden=!anyD);
  document.querySelectorAll('#sectionList .xl-total-sst').forEach(r=>r.hidden=!anyS);
 }
+// 1D86: the total of each supplier first; its discount and SST are opened when one has to be typed (or is there)
+const TAX_OPEN=new Set();$('#supplierTotals')?.addEventListener('toggle',e=>{const d=e.target&&e.target.dataset&&e.target.dataset.tax;if(d)e.target.open?TAX_OPEN.add(d):TAX_OPEN.delete(d)},true);
 function renderTotals(){try{updateGrandTotals();}catch(_){}
  if(!doc)return;
  const t=doc.suppliers.map(s=>({s,v:tot(s)}));
@@ -1143,19 +1145,19 @@ function renderTotals(){try{updateGrandTotals();}catch(_){}
  const lowest=comparable?Math.min(...filled.map(x=>x.v.gross)):null;
  $('#supplierTotals').innerHTML=t.map(({s,v},i)=>`<div class="total-card">
  <span>${esc(s.name||'Supplier '+(i+1))}</span>
- <strong>${v.priced>0?MONEY(v.gross):'Not quoted'}</strong>
- <small>Equipment: ${esc((s.equipmentPlan||[]).filter(e=>Number(e.qty)>0&&String(e.type||'').trim()).map(e=>e.qty+' × '+e.type).join(', ')||'Not specified')}${sqActive(doc)&&Array.isArray(s.quotedEquipmentPlan)?`<br><span class="sq-note">Same-quantity comparison · supplier quoted ${esc(s.quotedEquipmentPlan.filter(e=>Number(e.qty)>0).map(e=>e.qty+' × '+e.type).join(', '))}</span>`:''}
- <br>NET: RM ${MONEY(v.net)} · SST: RM ${MONEY(v.sst)}${comparable&&v.gross===lowest?'<br><span class="eligible">Lowest displayed total · verify scope</span>':''}${v.priced>0?qxSplitHtml(v.gross):''}</small>
- <div class="bm-tax-entry">
+ <strong>${v.priced>0?'RM '+MONEY(v.gross):'Not quoted'}</strong>
+ <small>${comparable&&v.gross===lowest?'<span class="eligible">Lowest</span><br>':''}Equipment: ${esc((s.equipmentPlan||[]).filter(e=>Number(e.qty)>0&&String(e.type||'').trim()).map(e=>e.qty+' × '+e.type).join(', ')||'Not specified')}${sqActive(doc)&&Array.isArray(s.quotedEquipmentPlan)?`<br><span class="sq-note">Same-quantity comparison · supplier quoted ${esc(s.quotedEquipmentPlan.filter(e=>Number(e.qty)>0).map(e=>e.qty+' × '+e.type).join(', '))}</span>`:''}
+ <br>NET: RM ${MONEY(v.net)} · SST: RM ${MONEY(v.sst)}${v.priced>0?qxSplitHtml(v.gross):''}</small>
+ <details class="tax-more" data-tax="${esc(s.id)}"${TAX_OPEN.has(s.id)||amount(s.discount)>0||Number(v.sstCalcBase)>0||Number(v.sstPercent)>0?' open':''}><summary>Discount and SST</summary><div class="bm-tax-entry">
  <label>Discount (RM)<input type="number" data-supplier="${s.id}" data-field="discount" min="0" step="0.01" value="${esc(s.discount??'0')}"></label>
  <label>SST Calculation Base (RM)<input type="number" data-supplier="${s.id}" data-field="sstCalcBase" min="0" step="0.01" placeholder="e.g. 50000" value="${esc(v.sstCalcBase)}"></label>
  <label>SST (%)<input type="number" data-supplier="${s.id}" data-field="sstPercent" min="0" max="100" step="0.01" placeholder="6" value="${esc(v.sstPercent)}"></label>
  <label>SST Amount (RM)<input type="number" data-supplier="${s.id}" data-field="sstAmount" min="0" step="0.01" value="${esc(v.sst)}" aria-label="SST amount in RM for ${esc(s.name||'supplier '+(i+1))}"></label>
- </div><small class="tax-basis-audit">Calculation Base × SST % = SST Amount. You can override the resulting amount manually. Gross = NET − Discount + SST.</small>
+ </div><small class="tax-basis-audit">SST amount = base × SST %. Or type the amount the supplier prints.</small></details>
  </div>`).join('');
  refreshWorkflow();
  qtyNoteRender();
- $('#comparisonWarning').textContent='Displayed totals include priced fees only. Check that each supplier covers the same required scope before selecting a winner.';
+ $('#comparisonWarning').textContent='The totals count the priced fees only. Before you choose, check that every supplier covers the same work.';
 }
 /** 1D26 · the same fee for 2 containers from one supplier and for 1 from another: "Lowest" was the one that quoted for less, and nothing said so */
 function qtyNoteRender(){const list=$('#sectionList');if(!list||!doc)return;let el=$('#qtyNote');
@@ -1652,7 +1654,8 @@ $('#quotationList').onclick=async e=>{const wc=e.target.closest('[data-wo-chip]'
  if(wc){e.stopPropagation();if(!woNav({openWo:wc.dataset.woChip}))location.assign('index.html#workorder/'+encodeURIComponent(wc.dataset.woChip));return}
  const ic=e.target.closest('[data-inv-check]');   // 1D34: "No invoice yet" opens AI Verification with this job and its supplier chosen
  if(ic){e.stopPropagation();const [q,sup]=ic.dataset.invCheck.split(':');let ok=false;try{ok=window.parent!==window&&window.parent.BMNotify&&window.parent.BMNotify.check(q,sup)}catch(_){}if(!ok)location.assign('invoice_verification.html#check='+q+':'+sup);return}
- const b=e.target.closest('button');if(!b)return;
+ const b=e.target.closest('button');
+ if(!b){const row=e.target.closest('tr.quotation-list-row'),o=row&&row.querySelector('[data-open]');if(o&&!row.hasAttribute('aria-busy')&&!e.target.closest('a,input')&&!String(getSelection()||'').trim())openById(o.dataset.open);return}   // 1D86: a click anywhere on a job opens it, as in Quote Data; text that is being marked stays
  const id=b.dataset.open||b.dataset.copy||b.dataset.del;if(!id)return;
  if(b.dataset.open)return openById(id);
  if(b.dataset.copy){
@@ -1882,8 +1885,7 @@ function setWorksheetExpanded(expanded){
  $('#worksheetExit').hidden=!next;
  worksheetExpand.title='Open full-screen table';
  if(next){
-  worksheetPanel.classList.remove('worksheet-tools-open');
-  $('#worksheetTools').setAttribute('aria-expanded','false');
+  if(matchMedia('(max-width: 650px)').matches)wsTools(false,true);
   $('#sectionList').scrollTop=0;
   // Start at readable 100% rather than retaining a previous 80% zoom.
   updateSheetZoom(100-sheetZoom);
@@ -1898,10 +1900,10 @@ window.addEventListener('pagehide',()=>{
  }catch(_){}
 });
 worksheetExpand.addEventListener('click',()=>setWorksheetExpanded(true));
-$('#worksheetTools').onclick=e=>{
- const open=worksheetPanel.classList.toggle('worksheet-tools-open');
- e.currentTarget.setAttribute('aria-expanded',String(open));
-};
+// 1D86: what a job needs every time stands in the bar; quick add, search, last price, same QTY, paste Excel … come with "More tools". Opened once, they stay open for this person
+function wsTools(open,quiet){worksheetPanel.classList.toggle('worksheet-tools-open',open);const b=$('#worksheetTools');b.setAttribute('aria-expanded',String(open));b.textContent=open?'Fewer tools':'More tools';if(!quiet)try{localStorage.setItem('bm_ws_tools',open?'1':'')}catch(_){}}
+{let on=false;try{on=localStorage.getItem('bm_ws_tools')==='1'}catch(_){}wsTools(on,true)}
+$('#worksheetTools').onclick=()=>wsTools(!worksheetPanel.classList.contains('worksheet-tools-open'));
 $('#worksheetExit').addEventListener('click',()=>setWorksheetExpanded(false));
 // Presentation-only zoom. No quote values or saved records are modified.
 function updateSheetZoom(delta){setSheetZoom(sheetZoom+delta);requestAnimationFrame(fitThreeSupplierColumns);}
@@ -2677,7 +2679,7 @@ function qxEnter(el,back=false){
  if(cells[ci+1])return qxFocus(cells[ci+1]);
  const rows=qxRows(),next=rows[rows.indexOf(row)+1];
  if(next){const first=next.querySelector('input[data-key="rate"]')||qxCells(next)[0];return qxFocus(first);}
- const quick=$('#feeQuickCommand');if(quick){quick.focus();worksheetCommandStatus('Last row complete. Type the next fee and press Shift+Enter to start entering its rates.');}
+ const quick=$('#feeQuickCommand');if(quick&&quick.offsetParent){quick.focus();worksheetCommandStatus('Last row complete. Type the next fee and press Shift+Enter to start entering its rates.');}
  return true;
 }
 function qxFill(el,from){
@@ -5612,7 +5614,7 @@ const QD={pcData:null};
  const tryAdd=()=>{const bar=$('#qxPowerBar');if(!bar||$('#qaOpenBtn'))return !!bar;
   const b=document.createElement('button');b.type='button';b.id='qaOpenBtn';b.className='qa-open-btn';b.title='Paste or upload a supplier’s own quote — lines are matched to your fee rows';
   b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h11M11 3l4 4-4 4M20 17H9M13 13l-4 4 4 4"/></svg><span>Map supplier quote</span>';
-  const tools=bar.querySelector('.qx-power-actions')||bar;tools.prepend(b);b.addEventListener('click',qaOpen);return true;};
+  const less=$('#removeSupplier'),tools=bar.querySelector('.qx-power-actions')||bar;if(less)less.after(b);else tools.prepend(b);b.addEventListener('click',qaOpen);return true;};   // 1D86: in the main bar: a supplier's paper is how the rates come in
  if(!tryAdd()){const mo=new MutationObserver(()=>{if(tryAdd())mo.disconnect();});mo.observe(document.body,{childList:true,subtree:true});}
  document.addEventListener('keydown',e=>{if(e.altKey&&!e.ctrlKey&&!e.metaKey&&e.key.toLowerCase()==='m'&&doc&&!$('#quoteEditor')?.hidden&&$('#qaDialog')?.hidden!==false){e.preventDefault();qaOpen();}});
 })();
@@ -5651,7 +5653,7 @@ function qxFeeTickMarks(){if(!doc||!JA||!JA.ticksOf)return;const by=new Map(flat
   if(el.title!==say){el.title=say;el.setAttribute('aria-label',say)}const w=ok.length?'\u2713':'!';if(el.textContent!==w)el.textContent=w;el.classList.toggle('chg',!ok.length)}}
 function qxFeeCheckSummary(){try{qxFeeTickMarks()}catch(_){}const panel=$('#approvalPanel');if(!panel||!doc)return;let el=$('#qxFeeChecks');
  if(!el){el=document.createElement('div');el.id='qxFeeChecks';el.className='qx-feechecks';el.setAttribute('role','status');(panel.querySelector('.final-review-grid')||panel.lastElementChild)?.before(el)}
- const c=qxFeeCheckCounts();if(!c.total){el.hidden=true;return}el.hidden=false;const none=!c.manager&&!c.coo;el.classList.toggle('none',none);
+ const c=qxFeeCheckCounts(),none=!c.manager&&!c.coo;if(!c.total||none&&(window.BM_ME||{}).role==='user'){el.hidden=true;return}el.hidden=false;el.classList.toggle('none',none);
  el.innerHTML=none?`<span class="qx-fc-t">Fee-by-fee ticks</span><span class="qx-fc-opt">Optional — the manager and the COO can tick the fees they have checked. Approving does not need them.</span><button type="button" class="qx-fc-open" data-fc-open>Open Analysis</button>`
   :`<span class="qx-fc-t">Ticked fee by fee <small>optional</small></span><span class="qx-fc manager"><i>M</i>Manager ${c.manager} of ${c.total}</span><span class="qx-fc coo"><i>C</i>COO ${c.coo} of ${c.total}</span><button type="button" class="qx-fc-open" data-fc-open>Open Analysis</button>`}
 document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('[data-fc-open]')){try{JA&&JA.open()}catch(_){}}});

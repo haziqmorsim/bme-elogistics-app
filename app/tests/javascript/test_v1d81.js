@@ -52,7 +52,7 @@ const cut = (a, b) => { const i = iv.indexOf(a), j = iv.indexOf(b, i + 1); retur
   check('the delivery order stands in the panel, one click says it is the right one', /data-proof-approve':'data-proof-ok'/.test(side) && /<iframe title="Delivery order"/.test(side) && /evidenceVerified:true\}\)/.test(iv) && /overrideNote:'Delivery order opened and checked'/.test(iv));
   check('… shown only to who can act on it, and not once it was looked at', /lookAt=!approved&&study\.transport&&doc&&!r\.evidenceVerified&&\(userCanExplain\|\|decides&&onlySeen\)/.test(side));
   const pf = cut('const proofForm=', '\n'), sv = cut('async function saveSideProof(', '\n}\n');
-  check('a delivery order added by hand: choosing the file is enough, then it is shown; no box to tick', /<b>Choose the file<\/b>/.test(pf) && !/type="checkbox"|Attach proof/.test(pf) && /if\(f&&e\.target\.files\[0\]\)saveSideProof\(f\)/.test(iv) && /evidenceVerified:false/.test(sv) && /Look at it, then press the blue button/.test(sv));
+  check('a delivery order added by hand: choosing the file is enough, then it is shown; no box to tick', /<b>Choose the file<\/b>/.test(pf) && !/type="checkbox"(?! class="bm-proof-same")|Attach proof/.test(pf) && /if\(f&&e\.target\.files\[0\]\)saveSideProof\(f\)/.test(iv) && /evidenceVerified:false/.test(sv) && /Look at it, then press the blue button/.test(sv));
   check('everything else of a fee is folded', ['pdf', 'ai', 'past', 'more'].every(k => side.includes(`fold('${k}'`)), side.match(/fold\('\w+'/g));
   check('nothing is left of the old screens', !/vx-qcard|vx-queue|bm-donut|bm-stepper|bm-dash-brief|workflowPanel/.test(iv + html) && !/\.vx-qcard|\.bm-donut|\.bm-stepper|\.bm-dash-brief/.test(css));
   // a part of the quantity reads as what it is in the list

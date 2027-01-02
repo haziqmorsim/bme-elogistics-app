@@ -4,7 +4,7 @@
 
      BMInvoicePick.find(jobs, text)              the jobs that fit, the surest first: the project number however it is typed, the job no., a work order,
                                                  the customer, a place, the supplier. Each {j, s}
-     BMInvoicePick.first(jobs, o)                what stands there before anything is typed: the likely ones of the paper, the one before, those that wait
+     BMInvoicePick.first(jobs, o)                what stands there before anything is typed: the likely ones of the paper that was read
      BMInvoicePick.rows(list, o), now(j, o)      the list; the job that is chosen
      BMInvoicePick.sups(j, o)                    who can have sent it
      BMInvoicePick.agrees(inv, fit, o)           what the paper says of the choice                                                                       */
@@ -43,13 +43,13 @@
     L.sort((a, b) => b.s - a.s || (b.j.waiting ? 1 : 0) - (a.j.waiting ? 1 : 0) || newest(a.j, b.j));
     const top = L.length ? L[0].s : 0; return top >= 80 ? L.filter(x => x.s >= 45) : L;      // a number that is only alike is shown when none is right
   }
-  /** before anything is typed. o: {likely: [{id, why}], before: {id}, n} */
+  /** before anything is typed. o: {likely: [{id, why}], before: {id, why} the one that "Change" took away}. 1D86 (asked): not the jobs that wait
+      for their invoice, the list was too long */
   function first(jobs, o) {
-    const by = new Map(jobs.map(j => [j.id, j])), seen = new Set(), out = [], put = (id, why, sure) => { const j = by.get(id); if (!j || seen.has(id)) return; seen.add(id); out.push({ j, why: why || '', sure: !!sure }); };
-    for (const x of o.likely || []) put(x.id, x.why, true);
-    if (o.before) put(o.before.id, o.before.why || 'the job of the invoice before');
-    for (const j of jobs.filter(x => x.waiting).sort(newest)) { if (out.length >= (o.n || 6)) break; put(j.id); }
-    return out.slice(0, Math.max(o.n || 6, (o.likely || []).length));
+    const by = new Map(jobs.map(j => [j.id, j])), seen = new Set(), out = [];
+    for (const x of (o && o.likely) || []) { const j = by.get(x.id); if (j && !seen.has(x.id)) { seen.add(x.id); out.push({ j, why: x.why || '', sure: true }); } }
+    const b = o && o.before && !seen.has(o.before.id) && by.get(o.before.id); if (b) out.push({ j: b, why: o.before.why || '', sure: false });
+    return out;
   }
   const way = j => [j.customer, [j.origin, j.destination].filter(Boolean).join(' \u2192 ')].filter(Boolean).join(', ');
   /** in the list only the far end: where it goes, of an import where it comes from */
@@ -57,10 +57,10 @@
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const day = v => { const d = new Date(v || NaN); if (isNaN(d)) return ''; const k = new Date(d.getTime() + 8 * 36e5); return `${k.getUTCDate()} ${MONTHS[k.getUTCMonth()]}`; };
   const chosenOf = j => (j.suppliers || []).find(s => s.role === 'chosen');
-  const stand = (j, o) => j.invoices && j.invoices.length ? ['n', many(j.invoices.length, 'invoice') + ' so far'] : j.status === 'Finalized' ? ['w', o.wait && day(j.approvedAt) ? 'approved ' + day(j.approvedAt) : 'No invoice yet'] : ['p', 'Not approved yet'];
-  /** list: [{j, why}]; o: {at: the one Enter takes, id: the prefix of the options, wait: all of them wait for their invoice: the day of the approval says more} */
+  const stand = j => j.invoices && j.invoices.length ? ['n', many(j.invoices.length, 'invoice') + ' so far'] : j.status === 'Finalized' ? ['w', 'No invoice yet'] : ['p', 'Not approved yet'];
+  /** list: [{j, why}]; o: {at: the one Enter takes, id: the prefix of the options} */
   function rows(list, o) {
-    return list.map((x, i) => { const j = x.j, [k, t] = stand(j, o), s = chosenOf(j), names = s ? s.name : (j.suppliers || []).map(y => y.name).slice(0, 3).join(', ');
+    return list.map((x, i) => { const j = x.j, [k, t] = stand(j), s = chosenOf(j), names = s ? s.name : (j.suppliers || []).map(y => y.name).slice(0, 3).join(', ');
       return `<li role="option" id="${o.id || 'vpj'}${i}" aria-selected="${i === o.at}" data-vp-job="${esc(j.id)}"><b>${esc(j.project || 'No project no.')}</b><span class="no">${esc(j.quotationNumber || '')}</span><span class="go"><span>${esc(far(j))}</span>${names ? `<small>${esc(names)}</small>` : ''}${x.why ? `<small class="why">${esc(x.why)}</small>` : ''}</span><em class="${k}">${t}</em></li>`; }).join('');
   }
   const now = (j, o) => `<div><b>${esc([j.project, j.quotationNumber].filter(Boolean).join(' \u00b7 '))}</b><small>${esc([way(j), (o || {}).via].filter(Boolean).join(' \u00b7 '))}</small></div><button type="button" class="vx-linkbtn" data-vp-again>Change</button>`;

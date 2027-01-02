@@ -1064,3 +1064,6 @@ html:not(#r1):not(#r2):not(#r3) body .qr-app table.qr-read-t.bm-stack tr>td:firs
 html:not(#r1):not(#r2):not(#r3) body .qr-app table.qr-read-t.bm-stack input.qr-cell{margin:0 0 0 -4px;text-align:left}}
 /* 1D75: the name of a fee stands in the middle of its row, beside Hide and Delete */
 @media (min-width:561px){.qr-app .qr-rates-t td:has(>.qr-hide)>.qr-fn{display:inline-block;padding:4px 0 3px}}
+/* 1D86 · a quotation typed by hand: the fields that only some quotations have come with "More details" */
+html body .qr-app .qr-form .qr-opt.qr-opt{display:none}
+.qr-app .qr-few{margin-top:14px}

@@ -177,3 +177,15 @@ html body #quoteEditor #approvalPanel .pk-said button.pk-more.pk-more{min-height
 html[data-theme="dark"] #approvalPanel .pk-said{border-color:#3d5488;background:#17233b;color:#e6ecf8}
 html[data-theme="dark"] #approvalPanel .pk-said span{color:#b3c0d6}
 html[data-theme="dark"] body #quoteEditor #approvalPanel .pk-said button.pk-more.pk-more{color:#9dbdff!important}
+/* 1D86 · the whole row opens the job */
+#quotationList tr.quotation-list-row{cursor:pointer}
+/* 1D86 · the worksheet: the tools that not every job needs come with "More tools" */
+html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body #quoteEditor #worksheetTools{display:inline-flex!important;align-items:center;justify-content:center}
+html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6):not(#d7):not(#d8) body #quoteEditor #worksheetPanel:not(.worksheet-tools-open)>:is(#worksheetCommands,#worksheetUtility){display:none!important}
+html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body #quoteEditor #worksheetPanel:not(.worksheet-tools-open) :is(#removeSupplier,.sheet-guide:not(:has(input:checked))){display:none!important}
+html:not(#d1):not(#d2):not(#d3):not(#d4):not(#d5):not(#d6) body #quoteEditor #worksheetPanel:not(.worksheet-tools-open,.worksheet-expanded) .sheet-zoom-tools{display:none!important}
+#supplierTotals .tax-more{margin-top:10px}
+#supplierTotals .tax-more>summary{width:max-content;max-width:100%;padding:4px 0;font-size:13px;font-weight:600;color:var(--c-cobalt);cursor:pointer}
+#supplierTotals .tax-more[open]>summary{margin-bottom:6px}
+html body #supplierTotals .total-card .tax-more .tax-basis-audit.tax-basis-audit{display:block!important}
+html body #supplierTotals .total-card .eligible{display:inline-block;margin-bottom:3px;padding:1px 9px;border-radius:999px;background:var(--c-goodSoft);color:var(--c-good);font-weight:600}

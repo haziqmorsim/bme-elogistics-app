@@ -1236,7 +1236,7 @@ async function fillFromWo(b,woNo){
   if(b.fromGeo&&b.toGeo&&m.route&&m.route.km)b.route=m.route;if(!(b.stops||[]).length&&(m.stops||[]).length)b.stops=m.stops.map(x=>Object.assign({},x));if(b.from||b.to)got.push('the route')}
  if(q&&!b.cargo&&(m.cargo||Number(m.weight)>0)){b.cargo=String(m.cargo||Number(m.weight).toLocaleString('en-MY')+' kg').slice(0,300);got.push('the cargo')}
  if(q&&!b.ordered&&m.lorry){b.ordered=String(m.lorry).slice(0,120);got.push('the lorry ordered')}   // 1D21: the job says which lorry it is
- const dd=String(h.deliveryDate||'').trim(),iso=/^\d{4}-\d{2}-\d{2}$/.test(dd)?dd:(x=>x?`${x[3]}-${x[2].padStart(2,'0')}-${x[1].padStart(2,'0')}`:'')(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/.exec(dd));
+ const dd=String(h.deliveryDate||'').trim().replace(/^(\d{1,2})[ -]([A-Za-z]{3})[a-z]*[ -](\d{4})$/,(m,a,b,c)=>{const i='janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(b.toLowerCase());return i<0||i%3?m:`${c}-${String(i/3+1).padStart(2,'0')}-${a.padStart(2,'0')}`}),iso=/^\d{4}-\d{2}-\d{2}$/.test(dd)?dd:(x=>x?`${x[3]}-${x[2].padStart(2,'0')}-${x[1].padStart(2,'0')}`:'')(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/.exec(dd));
  if(iso&&!isNaN(new Date(iso+'T00:00:00'))){b.date=iso;got.push('the delivery date')}
  if(!b.links.projectNo&&(m.projectNo||m.project))b.links.projectNo=m.projectNo||m.project;
  if(!got.length)return;

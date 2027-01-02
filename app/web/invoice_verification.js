@@ -283,22 +283,23 @@ function vpNow(){
  return {id:q.id,quotationNumber:q.quotationNumber||'',project:m.projectNo||m.project||'',customer:m.customer||'',origin:m.origin||'',destination:m.destination||'',status:won?'Finalized':'',invoices:[],
   suppliers:(q.suppliers||[]).filter(s=>String(s.name||'').trim()&&(!won||s.id===won||s.service)).map(s=>({id:s.id,name:s.name,role:s.id===won?'chosen':s.service?'service':'',what:s.what||''}))};
 }
+const VP_MAX=5;   // 1D86 (asked): the page stays short: nothing is listed before something is typed, then the nearest few
 function vpList(){
- const V=state.vp;if(V.q.trim())return PK.find(state.quotes,V.q).slice(0,8);
+ const V=state.vp;V.more=0;if(V.q.trim()){const F=PK.find(state.quotes,V.q);V.more=Math.max(0,F.length-VP_MAX);return F.slice(0,VP_MAX)}
  const why=m=>(m.reasons||[]).filter(r=>!/^(?:This supplier was approved|Supplier name|Another project)/.test(r)).slice(0,2).map(r=>r.replace(/^Project number on the invoice matches this quotation$/,'its project number is on the invoice').replace(/ match a quoted fee$/,' match').replace(/^(\d+) amount\(s\) equal a quoted total$/,'$1 at the quoted price')).join(' \u00b7 ');
- const likely=!vpOne()?[]:(state.quoteMatches||[]).filter((m,i,L)=>!m.projectOther&&L.findIndex(y=>y.quotationId===m.quotationId)===i).slice(0,4).map(m=>({id:m.quotationId,why:why(m)}));
- return PK.first(state.quotes,{likely,before:state.lastPick,n:state.look==='job'?5:6});
+ const likely=!vpOne()?[]:(state.quoteMatches||[]).filter((m,i,L)=>!m.projectOther&&L.findIndex(y=>y.quotationId===m.quotationId)===i).slice(0,3).map(m=>({id:m.quotationId,why:why(m)}));
+ return PK.first(state.quotes,{likely,before:state.lastPick&&state.lastPick.why==='the one chosen before'?state.lastPick:null});
 }
 /** the list under the field, drawn anew with every letter */
 function vpDraw(){
- const V=state.vp,q=V.q.trim(),L=vpList(),inv=vpOne(),nos=inv?[...new Set([...(inv.projectCandidates||[]),inv.shipment].map(x=>String(x||'').trim()).filter(Boolean))].slice(0,3):[],wait=state.quotes.filter(x=>x.waiting).length,share=inv&&state.share&&state.share.several;
+ const V=state.vp,q=V.q.trim(),L=vpList(),inv=vpOne(),nos=inv?[...new Set([...(inv.projectCandidates||[]),inv.shipment].map(x=>String(x||'').trim()).filter(Boolean))].slice(0,3):[],share=inv&&state.share&&state.share.several;
  V.list=L;if(V.at>=L.length)V.at=0;const at=q||L[0]?.sure?V.at:-1;
- E('quoteFindList').innerHTML=PK.rows(L,{at,wait:!q});E('quoteFindList').hidden=!L.length;
+ E('quoteFindList').innerHTML=PK.rows(L,{at});E('quoteFindList').hidden=!L.length;
  if(at>=0&&L.length)E('quoteFind').setAttribute('aria-activedescendant','vpj'+at);else E('quoteFind').removeAttribute('aria-activedescendant');
- E('vpSay').textContent=q?L.length?'':`No job for \u201c${q}\u201d. An invoice is checked against its job: start the job first, under Jobs.`
+ E('vpSay').textContent=q?L.length?V.more?`${V.more} more. Type a little more of the number.`:'':`No job for \u201c${q}\u201d. An invoice is checked against its job: start the job first, under Jobs.`
   :inv?(nos.length?`On the invoice: project ${nos.join(', ')}`:'No project number was read on the invoice.')
   :scanRequest?'The invoice is being read. Choose its job meanwhile.'
-  :!state.jobsAt?'Loading the jobs\u2026':!state.quotes.length?'There is no job yet. An invoice is checked against its job: start the job first, under Jobs.':wait?`${wait} approved job${wait===1?' has':'s have'} no invoice yet`:'';
+  :!state.jobsAt?'Loading the jobs\u2026':!state.quotes.length?'There is no job yet. An invoice is checked against its job: start the job first, under Jobs.':'Type a few digits of it. A place, a customer or the supplier works too.';
  E('vxLikely').innerHTML=inv&&(inv.fees||[]).length>1?`<p class="vx-several">${share?'Its rows look like several jobs. ':''}<button type="button" class="${share?'ghost':'vx-linkbtn'}" data-vx-several>It is for several jobs</button></p>`:'';
 }
 function vpShow(){
@@ -897,6 +898,8 @@ async function saveSideAmount(form){
   if(takeAnswer(d.record,lineId))showSide(lineId);msg('Amount saved. The comparison is up to date.');}
  catch(err){say('Not saved: '+err.message);btn.disabled=false;}
 }
+/** the other trips of this invoice that still need their delivery order */
+function proofMates(rec,lineId){return (rec.lines||[]).filter(x=>x.id!==lineId&&x.status!=='VerifiedQuotation'&&(x.flags||[]).includes('SERVICE_EVIDENCE_REQUIRED')&&!(x.supportDocuments||[]).some(d=>['DO','GATE_PASS','TRIP_RECORD','POD'].includes(d.docType)))}
 function showSide(lineId){
  const rec=state.record,r=rec?.lines?.find(x=>x.id===lineId);if(!r)return;
  state.selectedFee=lineId;
@@ -936,7 +939,9 @@ function showSide(lineId){
  const askWhy=!q?`Why is ${feeName} on this invoice?`:diagnosis.key==='again'?`Why is ${feeName} charged again?`:diffNum!==null&&!grouped&&Math.abs(diffNum)>.02?`Why is ${feeName} RM ${fmtMoney(Math.abs(diffNum))} ${diffNum>0?'more':'less'} than quoted?`:`${feeName}: what did you check?`;
  const explainForm=userCanExplain?`<form class="bm-explain" data-explain-form="${esc(lineId)}" autocomplete="off"><div class="bm-explain-chips" role="radiogroup" aria-label="Reason category (keys 1–9)">${REASON_CATEGORIES.map((c,i)=>`<button type="button" role="radio" aria-checked="${chosen===c.key}" data-reason-cat="${c.key}"${likely===c.key?' data-likely title="What this difference looks like. Choose what it really is"':''}><kbd>${i+1}</kbd>${esc(c.label)}${likely===c.key?'<i>likely</i>':''}</button>`).join('')}</div><textarea class="bm-explain-text" maxlength="1500" placeholder="${esc(study.reasonPrompt)}">${esc(r.reason||'')}</textarea>${sideSupportFields(study.transport)}<div class="bm-explain-foot"><label class="inline"><input type="checkbox" class="bm-explain-pending" ${r.evidencePending?'checked':''}> Proof / supplier answer still pending</label><button type="submit" class="bm-explain-save">Save reason${next?' &amp; next':''} <kbd>Ctrl ↵</kbd></button></div><p class="bm-explain-status" role="status"></p></form>`:`<p>${esc(r.reason||'No explanation recorded')}</p>${r.reasonCategory?`<span class="bm-reason-chip">${esc((REASON_CATEGORIES.find(c=>c.key===r.reasonCategory)||{}).label||r.reasonCategory)}</span>`:''}${r.evidencePending?'<span class="bm-reason-chip pending">Evidence pending</span>':''}`;
  const signalHtml=study.signals.length?study.signals.map(x=>`<li class="bm-signal bm-sev-${x.severity}"><div><b>${esc(x.title)}</b>${x.evidence?`<small>${esc(x.evidence)}</small>`:''}</div>${x.ask?`<p>${esc(x.ask)}</p>`:''}</li>`).join(''):'<li class="bm-signal bm-sev-info"><div><b>No difference signals found</b><small>Amount, quantity and equipment agree with the quotation.</small></div></li>';
- const proofForm=study.transport&&userCanExplain?`<form class="bm-proof-form" data-proof-form="${esc(lineId)}" autocomplete="off"><label class="bm-proof-pick"><b>Choose the file</b><span>a PDF or a photo, up to 8 MB</span><input type="file" class="bm-proof-file" accept=".pdf,.png,.jpg,.jpeg" aria-label="Delivery order, a PDF or a photo"></label>${Number(rec.sourcePageCount)>1?`<div class="bm-proof-row"><label>or its page in this PDF<input type="number" class="bm-proof-page" min="1" max="${Number(rec.sourcePageCount)}" step="1" inputmode="numeric" placeholder="2 to ${Number(rec.sourcePageCount)}"></label><button type="submit" class="ghost">Take this page</button></div>`:''}<div class="bm-proof-dl" data-proof-dl="${esc(lineId)}"><button type="button" class="ghost bm-proof-find" data-proof-find="${esc(lineId)}">Find it in Deliveries</button><div class="bm-proof-dl-list" role="status"></div></div><details class="bm-proof-more"><summary>Its number, and what kind of paper it is</summary><div class="bm-proof-grid"><label>Kind of paper<select class="bm-proof-type"><option value="DO">Delivery Order</option><option value="POD">Proof of Delivery</option><option value="TRIP_RECORD">Trip record</option><option value="GATE_PASS">Gate pass</option></select></label><label>D/O no., lorry no., trip date<input class="bm-proof-ref" maxlength="300" value="${esc(r.serviceEvidence||r.deliveryOrderRefs||(typeof vxTripSays==='function'?vxTripSays(r):''))}" placeholder="e.g. D/O 23165 · WXY 1234 · 15 Nov"></label></div><button type="submit" class="ghost bm-proof-save" data-ref="1">Save the number</button></details><p class="bm-explain-status bm-proof-status" role="status"></p></form>`:'';
+ // 1D86: one paper for both containers: chosen once, it is put to the other trips of this invoice that have none yet
+ const mates=study.transport&&userCanExplain?proofMates(rec,lineId):[];
+ const proofForm=study.transport&&userCanExplain?`<form class="bm-proof-form" data-proof-form="${esc(lineId)}" autocomplete="off">${mates.length?`<label class="bm-proof-mates"><input type="checkbox" class="bm-proof-same"> <span>The same paper is for the other ${mates.length===1?'trip':mates.length+' trips'} too${mates.length<4?': '+esc(mates.map(x=>x.description||'Fee').join(', ')):''}</span></label>`:''}<label class="bm-proof-pick"><b>Choose the file</b><span>a PDF or a photo, up to 8 MB</span><input type="file" class="bm-proof-file" accept=".pdf,.png,.jpg,.jpeg" aria-label="Delivery order, a PDF or a photo"></label>${Number(rec.sourcePageCount)>1?`<div class="bm-proof-row"><label>or its page in this PDF<input type="number" class="bm-proof-page" min="1" max="${Number(rec.sourcePageCount)}" step="1" inputmode="numeric" placeholder="2 to ${Number(rec.sourcePageCount)}"></label><button type="submit" class="ghost">Take this page</button></div>`:''}<div class="bm-proof-dl" data-proof-dl="${esc(lineId)}"><button type="button" class="ghost bm-proof-find" data-proof-find="${esc(lineId)}">Find it in Deliveries</button><div class="bm-proof-dl-list" role="status"></div></div><details class="bm-proof-more"><summary>Its number, and what kind of paper it is</summary><div class="bm-proof-grid"><label>Kind of paper<select class="bm-proof-type"><option value="DO">Delivery Order</option><option value="POD">Proof of Delivery</option><option value="TRIP_RECORD">Trip record</option><option value="GATE_PASS">Gate pass</option></select></label><label>D/O no., lorry no., trip date<input class="bm-proof-ref" maxlength="300" value="${esc(r.serviceEvidence||r.deliveryOrderRefs||(typeof vxTripSays==='function'?vxTripSays(r):''))}" placeholder="e.g. D/O 23165 · WXY 1234 · 15 Nov"></label></div><button type="submit" class="ghost bm-proof-save" data-ref="1">Save the number</button></details><p class="bm-explain-status bm-proof-status" role="status"></p></form>`:'';
  // whoever decides reads the reason and the papers first, then the button (1D75)
  const decides=stageOf()==='COO_REVIEW'&&canApprove()&&!approved,papers=(r.supportDocuments||[]).length,docs=(r.supportDocuments||[]).filter(d=>['DO','GATE_PASS','TRIP_RECORD','POD'].includes(d.docType)),proofOpen=!!proofForm&&!docs.length,bl=lineBlockers(r);
  // 1D81: a delivery order that is in (the system found it behind the invoice, or somebody attached it) is shown here, and one button says that it is the right one
@@ -954,7 +959,7 @@ function showSide(lineId){
  const why=userCanExplain?(diagnosis.key==='clear'||diagnosis.key==='service'||r.reasonAuto)&&!r.evidencePending&&(r.reasonAuto||!r.reason)?(r.reasonAuto?`<p class="bm-why-said">${esc(r.reason)}</p>`:'')+fold('note','Write a note',explainForm):`<section class="bm-why"><p class="bm-ask">${esc(askWhy)}</p>${explainForm}</section>`
   :r.reason||r.reasonCategory||r.evidencePending?`<section class="bm-why"><h3>Reason</h3>${explainForm}</section>`:'';
  E('bmDetailSide').innerHTML=`<header class="bm-side-head"><div><small>Fee ${pos+1} of ${nav.length}</small><h2>${esc(r.description)}</h2><span class="bm-side-sub">${esc(rec.invoiceRef||'')} · ${esc(rec.quotationNumber||'')}</span></div><div class="bm-side-nav"><button type="button" class="ghost" data-side-go="${esc(prev)}" ${prev?'':'disabled'} aria-label="Previous fee (←)">←</button><button type="button" class="ghost" data-side-go="${esc(next)}" ${next?'':'disabled'} aria-label="Next fee (→)">→</button><button type="button" class="ghost" data-close-side aria-label="Close (Esc)">Close ×</button></div></header>
-  <div class="bm-verdict-banner bm-tone-${tone}"><span class="bm-verdict-icon" aria-hidden="true">${tone==='ok'?'✓':tone==='bad'?'!':'?'}</span><div><b>${approved?(part&&part.same!==false?`Approved: ${esc(part.say)}, at the quoted rate`:r.reconciliationStatus==='CONFIRMED_WITH_VARIANCE'?'Approved · difference explained':'Approved'):asPart?`${esc(part.say)}, at the quoted rate`:look&&diagnosis.key==='clear'?'The price is right. Is this its delivery order?':esc(diagnosis.label)}</b>${!approved&&!r.reasonAuto&&diagnosis.key!=='clear'?`<p>${esc(diagnosis.question)}</p>`:''}</div></div>
+  <div class="bm-verdict-banner bm-tone-${tone}"><span class="bm-verdict-icon" aria-hidden="true">${tone==='ok'?'✓':tone==='bad'?'!':'?'}</span><div><b>${approved?(part&&part.same!==false?`Approved: ${esc(part.say)}, at the quoted rate`:r.reconciliationStatus==='CONFIRMED_WITH_VARIANCE'?'Approved · difference explained':'Approved'):asPart?`${esc(part.say)}, at the quoted rate`:look&&diagnosis.key==='clear'?'The price is right. Is this its delivery order?':esc(diagnosis.label)}</b>${!approved&&!r.reasonAuto&&diagnosis.key!=='clear'&&(userCanExplain||!String(r.reason||'').trim())?`<p>${esc(diagnosis.question)}</p>`:''}</div></div>
   <table class="bm-compare"><thead><tr><th></th><th>Invoice</th><th>Quote</th><th>Difference</th></tr></thead><tbody>${shown.map(([k,a,b,c,hot])=>`<tr class="${hot?'hot':''}"><th scope="row">${k}</th><td>${cell(a)}</td><td>${cell(b)}</td><td>${cell(c)}</td></tr>`).join('')}</tbody></table>
   ${grouped?`<div class="history-row"><span>Shared quotation scope</span><b>${peers.length} invoice lines · ${completeGroup?'Combined NET RM '+fmtMoney(scopedInvoice):'Incomplete group; no variance calculated'}</b></div>
   <div class="history-row bm-diff-row"><span>Group difference (combined NET − Quote)</span><b>${diffNum===null?esc(difference):(diffNum>0?'+':diffNum<0?'−':'')+'RM '+fmtMoney(Math.abs(diffNum))}</b></div>`:''}${userCanExplain&&!validMoney(r.netRM)?amountFormHtml(r):''}
@@ -1169,9 +1174,9 @@ function matchWords(r,q){return r.status==='VerifiedQuotation'?['ok','Approved']
 function matchSelect(rec,r){
  const all=(rec.quoteFeeOptions||[]).filter(q=>!q.group||q.id===r.quoteRowId),num=v=>{const n=parseFloat(v);return Number.isFinite(n)?String(+n.toFixed(3)):'';};
  const text=q=>`${q.description}${q.matchDescription&&q.matchDescription!==q.description?' · '+q.matchDescription:''} — ${q.total===null||q.total===undefined?'no price':'RM '+fmtMoney(q.total)}${num(q.qty)?` (${num(q.qty)} ${q.uom||''})`.replace(' )',')'):''}`;
- const users=new Map();(rec.lines||[]).forEach((x,i)=>{if(x.id!==r.id&&x.quoteRowId){if(!users.has(x.quoteRowId))users.set(x.quoteRowId,[]);users.get(x.quoteRowId).push(i+1)}});
+ const users=new Map();(rec.lines||[]).forEach((x,i)=>{if(x.id!==r.id&&x.quoteRowId){if(!users.has(x.quoteRowId))users.set(x.quoteRowId,[]);users.get(x.quoteRowId).push(x.description||'line '+(i+1))}});
  const near=(r.alternatives||[]).filter(a=>a&&Number(a.score)>=.4).map(a=>a.id),rank=q=>{const i=near.indexOf(q.id);return i<0?99:i;};
- const opt=q=>`<option value="${esc(q.id)}"${q.id===r.quoteRowId?' selected':''}>${esc(text(q))}${users.has(q.id)?esc(` · line ${users.get(q.id).join(', ')} too`):''}</option>`;
+ const opt=q=>`<option value="${esc(q.id)}"${q.id===r.quoteRowId?' selected':''}>${esc(text(q))}${users.has(q.id)?esc(` · ${users.get(q.id).slice(0,2).join(', ')}${users.get(q.id).length>2?` and ${users.get(q.id).length-2} more`:''} too`):''}</option>`;
  const group=(label,L)=>L.length?`<optgroup label="${label}">${L.map(opt).join('')}</optgroup>`:'';
  const like=all.filter(q=>near.includes(q.id)).sort((a,b)=>rank(a)-rank(b)),rest=all.filter(q=>!near.includes(q.id));
  return `<select data-match-line="${esc(r.id)}" aria-label="Fee of the job for ${esc(r.description||'this invoice fee')}"${canMatch(r)?'':' disabled'}><option value=""${r.quoteRowId?'':' selected'}>Not in the quotation</option>${group('Most alike',like)}${group('Not matched yet',rest.filter(q=>!users.has(q.id)))}${group('Matched to another invoice line',rest.filter(q=>users.has(q.id)))}</select>`;
@@ -1444,7 +1449,8 @@ async function saveSideExplanation(form){
   const rid=state.record.id,d=await api(`/api/invoice-verification/${rid}/lines/${lineId}/explain`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason,evidencePending:pending,reasonCategory:category})});
   const here=takeAnswer(d.record,lineId);if(here===null){msg('Reason saved.');return;}
   const left=dashboardData(state.record).rows.filter(x=>x.needsExplanation);
-  msg(`Reason saved. ${left.length?left.length+' fee(s) still need a reason.':'Every difference has a reason: send it to the Manager.'}`);
+  const dos=left.filter(needsPaper).length,why=left.length-dos;
+  msg(`Reason saved. ${left.length?'Still open: '+[why?`${why} reason${why===1?'':'s'}`:'',dos?`${dos} delivery order${dos===1?'':'s'}`:''].filter(Boolean).join(' and ')+'.':'Every difference has a reason: send it to the Manager.'}`);
   if(here)sideNext(lineId);
  }catch(err){status.textContent='Not saved: '+err.message;status.classList.add('bad');btn.disabled=false;}
 }
@@ -1550,6 +1556,7 @@ async function saveSideProof(form,onlyRef=false){
  const recId=state.record.id,lineId=form.dataset.proofForm,status=form.querySelector('.bm-proof-status'),keys=[...form.querySelectorAll('button')];
  const file=onlyRef?null:form.querySelector('.bm-proof-file').files[0],ref=form.querySelector('.bm-proof-ref').value.trim();
  const say=(t,bad=false)=>{status.textContent=t;status.classList.toggle('bad',bad);};
+ const more=!onlyRef&&form.querySelector('.bm-proof-same')?.checked?proofMates(state.record,lineId).map(x=>x.id):[];
  const pg=form.querySelector('.bm-proof-page'),page=!onlyRef&&!file&&pg&&pg.value.trim()?Number(pg.value):0;   // 1D80: a page of the invoice PDF itself
  if(page&&(!Number.isInteger(page)||page<1||page>Number(pg.max)))return say(`This PDF has ${pg.max} pages: type a number from 1 to ${pg.max}.`,true);
  if(!file&&!page&&!(onlyRef&&ref))return say(onlyRef?'Write the number of the D/O or the lorry.':pg?'Type the page of the delivery order, or choose its file.':'Choose the file of the delivery order.',true);
@@ -1559,11 +1566,11 @@ async function saveSideProof(form,onlyRef=false){
   const url=`/api/invoice-verification/${recId}/lines/${lineId}`,post=(u,o)=>api(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)}),docType=form.querySelector('.bm-proof-type').value;
   if(file){
    const contentBase64=await new Promise((ok,bad)=>{const rd=new FileReader();rd.onerror=()=>bad(Error('Cannot read file'));rd.onload=()=>ok(String(rd.result).split(',')[1]);rd.readAsDataURL(file);});
-   await post(url+'/support',{docType,filename:file.name,contentBase64});
-  }else if(page)await post(url+'/support',{docType,invoicePage:page});
+   for(const id of [lineId,...more])await post(`/api/invoice-verification/${recId}/lines/${id}/support`,{docType,filename:file.name,contentBase64});
+  }else if(page)for(const id of [lineId,...more])await post(`/api/invoice-verification/${recId}/lines/${id}/support`,{docType,invoicePage:page});
   const d=await post(url,{serviceEvidence:ref,evidenceVerified:false});
   if(takeAnswer(d.record,lineId))showSide(lineId);
-  msg(file||page?'Attached. Look at it, then press the blue button.':'Number saved. The manager still needs the delivery order itself.');
+  msg(file||page?`Attached${more.length?` to ${more.length+1} trips`:''}. Look at it, then press the blue button.`:'Number saved. The manager still needs the delivery order itself.');
  }catch(err){say('Not saved: '+err.message,true);keys.forEach(b=>{b.disabled=false})}
 }
 

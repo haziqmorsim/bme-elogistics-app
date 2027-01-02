@@ -46,7 +46,7 @@ HOWTO = [
      'Add a fee line to a job', (
         'Open the job, step 02.',
         'Press **+ Add fee** and pick it from the fee list, or type your own. **+ Add section** makes a new group.',
-        '**↕ Move fees** and **Arrange fees** change the order; the ⋯ at a line removes or duplicates it. One fee on two rows: click **↕ Move fees**, then the price, then the row it belongs to.')),
+        '**↕ Move fees** changes the order, **More tools → Arrange fees** sorts them by kind; the ⋯ at a line removes or duplicates it. One fee on two rows: click **↕ Move fees**, then the price, then the row it belongs to.')),
     ('job_send', 'quotation', (r'\b(send|submit|forward)\b.{0,30}\b(manager|approv\w+|review)\b', r'\bget\b.{0,20}\bapproved\b', r'\bask for approval\b'),
      'Send a job for approval', (
         'Open the job and go to step 04, **Approval**.',
@@ -81,7 +81,7 @@ HOWTO = [
         'Ask someone with the Approve right to open it and press **Send back** under step 04. You can then edit it and send it for approval again.',
         'To keep the approved job as it is, use **More actions** → **Duplicate job** and change the copy instead.')),
     ('job_history', 'quotation', (r'\b(check|compare|see|where)\b.{0,30}\b(price history|past prices?|earlier prices?|old prices?|last price)\b', r'\bprice history\b.{0,16}\b(page|where|how)\b'),
-     'Compare a rate with earlier prices', ('In the job, press **Last Price** above the worksheet: every fee shows what was invoiced or quoted before.',
+     'Compare a rate with earlier prices', ('In the job, press **More tools → Last Price** above the worksheet: every fee shows what was invoiced or quoted before.',
                                             '**Compare with history** checks one fee line, with the route, the size and the unit you choose. In **AI Verification** the tab **Price history** does the same for any fee.')),
     ('similar_trip', 'request', (r'\bsimilar (?:trip|route|shipment|job|quotation)s?\b', r'\bquoted\b.{0,30}\bbefore\b'),
      'Find an earlier trip like this one', ('**Quote Data** → type the route in the search and click it: its own page compares every supplier, the lowest first, with how long each is valid and how the prices moved.',
@@ -96,7 +96,7 @@ HOWTO = [
      'Print or export a job', ('Open the job. **Print / PDF** gives the comparison sheet; choose "Save as PDF" in the print window for a file.',
                                '**Export Excel** gives the same comparison as a workbook. **↓ Export jobs** (top right of Jobs) gives the whole list.')),
     ('job_ask_rates', 'quotation', (r'\b(ask|request|email|e-mail|send)\b.{0,24}\bsuppliers?\b.{0,24}\b(rates?|prices?|quot\w*)\b', r'\bre-?quote\b'),
-     'Ask suppliers for their rates', ('Open the job and press **✉ Ask suppliers for rates** (step 02).',
+     'Ask suppliers for their rates', ('Open the job and press **More tools → ✉ Ask suppliers for rates** (step 02).',
                                        'Tick the suppliers; the e-mail has the shipment, the cargo and the fee list. Check it, then send it from your own mail.',
                                        'Without a job: **Quote Data** → **Price Requests** → **Ask for a price** makes a link, and the supplier types the prices there.')),
     ('job_work_order', 'workorder', (r'\b(create|make|new|start|issue|generate|do)\b.{0,24}\bwork ?-?orders?\b', r'\bwork ?-?orders?\b.{0,24}\bfrom\b.{0,12}\b(jobs?|quotations?)\b'),

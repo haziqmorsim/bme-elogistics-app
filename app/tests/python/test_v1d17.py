@@ -101,7 +101,7 @@ if 'sandbox' in os.environ.get('BOILERMECH_DATABASE_URL', ''):
         made = None
     if made:
         w = made['order']
-        check('its work order: delivery date, receiver, 6% SST', w['header']['deliveryDate'] == '2026-12-28' and w['header']['shipTo'] == 'Example Oil Mill' and w['sstPercent'] == 6 and w['totals'].get('total', 0) == 2120, (w['header'], w['totals']))
+        check('its work order: delivery date, receiver, 6% SST', w['header']['deliveryDate'] == '28-Dec-2026' and w['header']['shipTo'] == 'Example Oil Mill' and w['sstPercent'] == 6 and w['totals'].get('total', 0) == 2120, (w['header'], w['totals']))
     for i in (a['id'], cp['id']):
         q.delete_doc(i, actor=A)
 print('v1d17: %d passed, %d failed' % (P, F))

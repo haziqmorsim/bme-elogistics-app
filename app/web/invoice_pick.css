@@ -3,7 +3,7 @@ html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp{display:grid;grid-template:"job
 html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp[hidden]{display:none}
 #vpJob{grid-area:job}#vpSup{grid-area:sup}#vpFile{grid-area:file}
 html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp-s{display:grid;gap:12px;min-width:0;align-content:start}
-html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp #vpFile{align-self:stretch;grid-template-rows:auto minmax(0,1fr)}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp #vpFile{align-self:start}
 html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp-s>h2{display:flex;align-items:center;gap:10px;margin:0;padding:0;border:0;font-size:16px;font-weight:700;line-height:1.3;color:var(--c-ink)}
 .vp-s>h2>i{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;font-style:normal;font-size:13px;font-weight:700;line-height:1;background:var(--c-plate3);color:var(--c-ink3);box-shadow:inset 0 0 0 1px var(--c-line2)}
 #vpJob:not([data-at="done"])>h2>i::before{content:"1"}#vpSup:not([data-at="done"])>h2>i::before{content:"2"}#vpFile>h2>i::before{content:"3"}
@@ -13,7 +13,7 @@ html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp-s>h2{display:flex;align-items:c
 html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp-s[data-at="later"]>h2{color:var(--c-ink3)}
 html:not(#r1):not(#r2):not(#r3) body.bm-v130 #quoteFind{width:100%;min-height:46px;margin:0;padding:10px 14px;font-size:15px}
 html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp :is(.vp-say,.vp-sups>p){margin:0;font-size:13px;line-height:1.5;color:var(--c-ink3)}
-html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp .vp-say{margin:10px 0 8px}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp .vp-say.vp-say{margin:8px 0}
 .vp-say:empty{display:none}
 html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp-list{list-style:none;margin:10px 0 0;padding:0;border:1px solid var(--c-line2);border-radius:12px;overflow:hidden;background:var(--c-plate);container-type:inline-size}
 html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp-list[hidden]{display:none}
@@ -45,8 +45,8 @@ html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp-sups>button[aria-checked="true"
 .vp-sups b{font-size:14.5px}
 .vp-sups small{font-size:12.5px;color:var(--c-ink3)}
 .vp-sups em{font-style:normal;font-size:12.5px;color:var(--c-good);white-space:nowrap}
-/* where it is dropped: as high as the two steps beside it */
-html:not(#r1):not(#r2):not(#r3) body.bm-v130 .layout[data-look="start"] .vp label.vx-drop{align-content:center;min-height:300px;padding:28px 20px!important}
+/* where it is dropped: always as high, whatever is listed beside it */
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .layout[data-look="start"] .vp label.vx-drop{align-content:center;min-height:210px;padding:24px 20px!important}
 .layout[data-look="job"] #vpFile{display:none!important}
 html:not(#r1):not(#r2):not(#r3) body.bm-v130 .layout[data-look="job"] .vp{grid-template:"job" auto "sup" auto/minmax(0,1fr)}
 .layout[data-look="job"]{grid-template-columns:minmax(0,420px) minmax(0,1fr)}

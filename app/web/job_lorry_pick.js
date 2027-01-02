@@ -226,7 +226,8 @@ const CU=()=>window.BMCur,atFx=(c,fx)=>CU()&&CU().per(c)?`at ${CU().words(c,fx)}
 const pjOf=v=>window.BMProject?window.BMProject.keys(v).filter(p=>p.length>=3):String(v||'').toUpperCase().replace(/\s+/g,'').split(/[,&/;+]|(?<=\d)AND(?=[A-Z])/).map(p=>p.replace(/-COPY$/,'')).filter(p=>p.length>=3);
 const sameProject=(r,v)=>{const w=pjOf(v);return w.length>0&&[r.project,...(r.alsoFor||[]),...(r.usedFor||[]).map(x=>x.project)].some(n=>pjOf(n).some(p=>w.includes(p)))};
 /** 1D49 · the kind of job a quotation is for: inside Malaysia by lorry it is a Local job, by sea or air (to Sabah, to Sarawak) an Export one, as "Start a job" of Quote Data has it */
-const jobWay=r=>r.direction==='Domestic'||!r.direction?(r.mode==='Land'||!r.mode&&r.direction?'Local':r.direction?'Export':''):r.direction;
+// 1D86: from where to where says it when the quotation does not, or says it the wrong way round: by sea or air from Shanghai to Boilermech is an Import
+const jobWay=r=>{const w=r.direction==='Domestic'||!r.direction?(r.mode==='Land'||!r.mode&&r.direction?'Local':r.direction?'Export':''):r.direction,F=typeof window!=='undefined'&&window.BMQuoteFind;if(w==='Local'||!r.mode||r.mode==='Land'||!r.origin||!r.destination||!F||!F.ours)return w;const a=F.ours(r.origin),b=F.ours(r.destination);return a===b?w:b?'Import':'Export'};
 const ofProject=r=>sameProject(r,ctx().project);
 /* 1D45 (asked) · the quotations that are for a job: of its project number, or to the place it goes to however the supplier writes it, or for its customer or site.
    One of them is enough: only "Kulim" typed as the destination finds them */

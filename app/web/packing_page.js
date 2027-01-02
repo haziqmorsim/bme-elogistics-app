@@ -395,7 +395,7 @@ function shipmentsHtml(){
  const shown=qWords.length?history.filter(h=>tm(shipHay(h),shipQ)):history;
  const hit=h=>{if(!qWords.length)return '';const t=(h.find||'').split(' | ');const m=t.filter(x=>qWords.some(w=>x.toLowerCase().includes(w))).slice(0,2);
    const inName=qWords.every(w=>[h.label,(h.info||{}).endUser,h.model,(h.info||{}).date].join(' ').toLowerCase().includes(w));return !inName&&m.length?`<span class="pk-hit">contains ${m.map(x=>`<mark>${esc(x.length>30?x.slice(0,29)+"…":x)}</mark>`).join(', ')}</span>`:''};
- const rows=shown.map(h=>{const t=h.totals||{},i=h.info||{};return `<tr class="${pick.has(h.id)?'sel':''}">
+ const rows=shown.map(h=>{const t=h.totals||{},i=h.info||{};return `<tr class="${pick.has(h.id)?'sel':''}" data-ship="${esc(h.id)}">
    <td class="pk-check-cell"><input type="checkbox" data-pick="${esc(h.id)}" ${pick.has(h.id)?'checked':''} aria-label="Select ${esc(h.label)} to compare"></td>
    <td><b class="pk-lab">${esc(h.label)}</b><small>${esc(i.endUser||h.file||'')}</small>${(q=>q?`<small class="pk-planned">Saved plan: ${esc([q.container,q.lorry].filter(Boolean).join('; '))}</small>`:'')(PLN[h.id])}${hit(h)}${h.itemLines===0?((h.copyOf||[]).length?`<span class="pk-bare" title="An earlier copy of ${esc(h.copyOf.join(', '))}, saved without item lines. The newer list replaces it — this one can be deleted.">earlier copy of ${esc(h.copyOf[0])}${h.copyOf.length>1?' +'+(h.copyOf.length-1):''} · can be deleted</span>`
      :'<span class="pk-bare" title="Saved by an earlier version: package rows only, no item lines. Upload the Excel file again to get the contents, the 3D packing and the proven repacks.">no item lines · upload again</span>'):''}</td>
@@ -1220,7 +1220,7 @@ const SHELL=`<header class="pk-top2" id="pkHero">
  <div id="pkToast" role="status" aria-live="polite"></div>`;
 function onClick(e){
  if(e.target.closest('.pkb')||e.target.closest('.pkp')||e.target.closest('.pkc')||e.target.closest('.pkd'))return;   // the 3D packing board, Photos and Combine handle their own events
- const t=e.target.closest('button,[data-goto],tr[data-pkg],tr[data-dx],tr[data-mth]');if(!t||!root.contains(t))return;
+ const t=e.target.closest('button,[data-goto],tr[data-pkg],tr[data-ship],tr[data-dx],tr[data-mth]');if(!t||!root.contains(t))return;
  if(t.dataset.gotab&&TABS.includes(t.dataset.gotab)){setTab(t.dataset.gotab);return}   // 1C79: Analysis → Combine
  if(t.dataset.pack3d!==undefined)return open3d(t.dataset.pack3d);
  if(t.dataset.dxmore!==undefined){const k=t.dataset.dxmore;dxMore.has(k)?dxMore.delete(k):dxMore.add(k);return render()}
@@ -1254,6 +1254,7 @@ function onClick(e){
  if(t.dataset.dxf){dxFilter=t.dataset.dxf;return render()}
  if(t.dataset.dxdir){dxDir=t.dataset.dxdir;return render()}
  if(t.dataset.dxall!==undefined){const D=(ins()||{}).diff;if(D){if(dxOpen.size)dxOpen=new Set();else dxOpen=new Set(D.rows.filter(DXF[dxFilter]||dxMoved).map(r=>r.sec))}return render()}
+ if(t.matches('tr[data-ship]')){if(e.target.closest('button,input,a,label,.pk-check-cell')||String(getSelection()||'').trim())return;return openSaved(t.dataset.ship)}      // 1D86: a click anywhere on a shipment opens it
  if(t.matches('tr[data-pkg]')){if(e.target.closest('button,input,a'))return;openPkg=openPkg===t.dataset.pkg?null:t.dataset.pkg;return render()}
  if(t.dataset.tab!==undefined&&(t.closest('.pk-tabs')||t.closest('.pk-listbar'))){if(t.disabled)return;
   if(t.dataset.tab==='compare'){const ids=pickedIds();if(ids.length>=2&&ids.join(',')!==cmpFor)return compare()}

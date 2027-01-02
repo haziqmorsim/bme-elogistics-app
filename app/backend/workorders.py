@@ -984,7 +984,7 @@ def from_quotation(doc, actor, supplier_id=''):
     wo = {
         'id': '', 'isNew': True, 'woNo': next_number(), 'revision': 0, 'status': 'Draft',
         'header': {'vendorNo': v.get('vendorNo', ''), 'supplier': _clean(sup.get('name'), 160), 'address': v.get('address', ''), 'gstRegNo': v.get('gstRegNo', ''),
-                   'yourReference': your_ref, 'deliveryDate': _clean(meta.get('deliveryDate'), 40), 'shipTo': _ship_to(meta), 'shipAddress': _clean(meta.get('destination'), 400),
+                   'yourReference': your_ref, 'deliveryDate': _day_said(meta.get('deliveryDate')), 'shipTo': _ship_to(meta), 'shipAddress': _clean(meta.get('destination'), 400),
                    'attn': v.get('attn', ''), 'tel': v.get('tel', ''), 'fax': v.get('fax', ''), 'poDate': _today().isoformat(), 'prNo': '',
                    'requestor': requestor, 'issuedBy': who, 'currency': cur, 'paymentTerms': v.get('paymentTerms', '')},
         'lines': items,
@@ -1005,6 +1005,15 @@ def from_quotation(doc, actor, supplier_id=''):
             pass
     wo['totals'] = totals(wo)
     return {'order': wo, 'left': left, 'quotedTotal': _cents(_jsum(l['myr'] * l['qty'] for l in lines) - discount)}
+
+
+def _day_said(v):
+    """1D86: the delivery date of a job on its work order as every other date there: 10-Jan-2027, not 2027-01-10; words ("2 weeks") stay."""
+    m = re.fullmatch(r'(\d{4})-(\d{2})-(\d{2})(?:T.*)?', str(v or '').strip())
+    try:
+        return datetime.date(*map(int, m.groups())).strftime('%d-%b-%Y') if m else _clean(v, 40)
+    except ValueError:
+        return _clean(v, 40)
 
 
 def _ship_to(meta):
@@ -1037,7 +1046,7 @@ def _from_service(doc, actor, key, number):
     wo = {
         'id': '', 'isNew': True, 'woNo': next_number(), 'revision': 0, 'status': 'Draft',
         'header': {'vendorNo': v.get('vendorNo', ''), 'supplier': g['name'], 'address': v.get('address', ''), 'gstRegNo': v.get('gstRegNo', ''),
-                   'yourReference': '', 'deliveryDate': _clean(meta.get('deliveryDate'), 40), 'shipTo': _ship_to(meta), 'shipAddress': _clean(meta.get('destination'), 400),
+                   'yourReference': '', 'deliveryDate': _day_said(meta.get('deliveryDate')), 'shipTo': _ship_to(meta), 'shipAddress': _clean(meta.get('destination'), 400),
                    'attn': v.get('attn', ''), 'tel': v.get('tel', ''), 'fax': v.get('fax', ''), 'poDate': _today().isoformat(), 'prNo': '',
                    'requestor': requestor, 'issuedBy': who, 'currency': 'MYR', 'paymentTerms': v.get('paymentTerms', '')},
         'lines': items,

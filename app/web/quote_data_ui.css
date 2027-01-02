@@ -885,3 +885,11 @@ html body :is(.ql,#q#q#q#q#q#q) button.ql-locfold.ql-locfold{grid-template-colum
 :is(.ql,#q#q#q#q#q#q) .ql-when.ql-when>b>i{font-style:normal;font-weight:500;font-size:12.5px;color:var(--c-ink3)}
 :is(.ql,#q#q#q#q#q#q) .ql-when.ql-when>small{display:block;margin:0;font-size:12.5px;font-weight:600;white-space:nowrap;color:var(--t)}
 :is(.ql,#q#q#q#q#q#q) .ql-note.qr-gonebar{margin-top:14px}
+/* 1D86 · a route with prices for several loads: the lowest of each, in one line under its name */
+:is(.ql,#q#q#q#q#q#q) .ql-lows{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:10px var(--ql-x);border-top:1px solid var(--c-line)}
+:is(.ql,#q#q#q#q#q#q) .ql-lows>span{font-size:13px;color:var(--c-ink3);margin-right:4px}
+:is(.ql,#q#q#q#q#q#q) .ql-lows button{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;min-height:34px;max-width:100%;margin:0;padding:6px 12px;border:1px solid var(--c-line2);border-radius:9px;background:var(--c-plate);color:var(--c-ink);font:inherit;text-align:left;cursor:pointer}
+:is(.ql,#q#q#q#q#q#q) .ql-lows button:hover{border-color:var(--c-cobalt)}
+:is(.ql,#q#q#q#q#q#q) .ql-lows button small{font-size:13px;color:var(--c-ink2)}
+:is(.ql,#q#q#q#q#q#q) .ql-lows button b{font-size:13.5px;font-weight:600;font-variant-numeric:tabular-nums}
+:is(.ql,#q#q#q#q#q#q) .ql-lows button span{font-size:13px;color:var(--c-ink3);min-width:0;overflow-wrap:anywhere}

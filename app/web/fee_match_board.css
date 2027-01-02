@@ -46,3 +46,8 @@ html:not(#r1):not(#r2):not(#r3) body.bm-v130 .fb-more{margin:0;padding:12px 16px
  .fb-q{grid-area:q;align-items:baseline}.fb-i{grid-area:i}.fb-d{grid-area:d;align-self:start}
  html:not(#r1):not(#r2):not(#r3) body.bm-v130 .fb-c>.fb-open{grid-template-columns:minmax(0,1fr) auto}.fb-open>i{display:none}.fb-open .bm-dash-fee-status{grid-column:1/-1;justify-self:start!important}
  html:not(#r1):not(#r2):not(#r3) body.bm-v130 .fb-c>.fb-grip{width:38px}}
+/* 1D86 · a delivery order that is for the other trips of the invoice too */
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .bm-proof-mates{display:flex;align-items:flex-start;gap:10px;margin:0 0 10px;font-size:13.5px;font-weight:500;line-height:1.45;color:var(--c-ink2);cursor:pointer}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .bm-proof-mates input{flex:none;width:17px;height:17px;min-height:0;margin:1px 0 0}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .bm-proof-mates span{min-width:0;overflow-wrap:anywhere}
+.fb-d .nb{white-space:nowrap}

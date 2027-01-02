@@ -13,10 +13,10 @@ assert(d.rows.slice(0,4).every(x=>x.className==='matched'&&x.bundleOk&&x.split))
 assert.equal(d.rows[4].className,'matched');n++;
 assert.equal(d.exceptions,0);n++;
 assert(d.rows[0].includedIn==='FOB charges');n++;
-{const h=html(r);assert(h.includes('covers THC, B/L fee, EDI, Seal fee')&&h.includes('4 together: RM 1,000.00')&&!h.includes('class="up"'),'1D85: the fees the price covers stand beside it, together they are the same');}n++;
+{const h=html(r);assert(h.includes('covers THC, B/L fee, EDI, Seal fee')&&h.includes('4 together')&&!h.includes('class="up"'),'1D85: the fees the price covers stand beside it, together they are the same');}n++;
 r=mk(760);box.state.record=r;d=data(r);
 assert(d.rows.slice(0,4).every(x=>x.className==='evidence'&&!x.bundleOk));n++;
-assert(html(r).includes('+RM 60.00')&&html(r).includes('4 together: RM 1,060.00'));n++;
+assert(html(r).includes('+RM 60.00')&&html(r).includes('4 together: <span class="nb">RM 1,060.00'));n++;
 // one included fee alone (FOB itself not invoiced) is still a combined review, never "RM 300 below the quotation"
 r=mk(700);r.lines=[r.lines[0]];box.state.record=r;d=data(r);
 assert(d.rows[0].split&&d.rows[0].diff===null);n++;

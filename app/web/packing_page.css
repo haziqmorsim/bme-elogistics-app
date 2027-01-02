@@ -968,3 +968,5 @@ body.pkb-full-on{overflow:hidden}
 @media (max-width:560px){.pkb-fsl{display:none}.pkb-views button{padding:5px 8px}}
 .pkb-views .pkb-fs{white-space:nowrap}
 .pkb-views .pkb-fs .pkb-fsl{width:auto;margin:0;background:none;align-self:auto}
+/* 1D86 · the whole row opens the shipment */
+.pk-ship tr[data-ship]{cursor:pointer}.pk-ship tr[data-ship] .pk-check-cell{cursor:default}
