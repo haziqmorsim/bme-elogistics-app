@@ -765,6 +765,7 @@ html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #masterListView .ml-
 /* 1D21: the end of a fee's panel can be scrolled clear of the owl and the "up" button, which stood on its last line */
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body.bm-v130 .bm-detail-side{padding-bottom:96px!important}
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .vx-post-note{margin:0 0 12px}
+html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body .vx-btn+.vx-post-note{margin-top:10px}   /* 1D87: under the button, not against it */
 /* 1D21 · Quote Data: "Leave without saving?" stood without any style under the end of the page, so "← Back" seemed to do nothing */
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #qrLeave{position:fixed;inset:0;z-index:2147482000;display:grid;place-items:center;padding:20px;background:rgba(15,23,42,.5)}
 html:not(#c8a):not(#c8b):not(#c8c):not(#c8d):not(#c8e) body #qrLeave .qr-mbox{width:min(440px,100%);box-sizing:border-box;padding:22px;border-radius:16px;background:var(--c-plate);color:var(--c-ink);border:1px solid var(--c-line);box-shadow:0 24px 60px rgba(15,23,42,.35)}

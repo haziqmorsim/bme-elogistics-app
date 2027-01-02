@@ -1275,8 +1275,8 @@ function refreshManagementStatus(){if(doc&&cantEdit()){const q=$('#qxPjq');if(q)
  const prep=hist.find(h=>h.action==='to_manager'||h.action==='to_coo'),appr=hist.find(h=>['finalize','finalize_by_invoice'].includes(h.action));
  const when=x=>x?`${x.by||''}${x.by&&x.at?' · ':''}${displayQuoteDate(localDay(x.at))}`:'';
  const names=reviews.map(r=>`${r.by||'Someone'}${r.role?' ('+r.role+')':''}`);
- // 1C53: the stamp next to the title — "COO REVIEWED · name · date", or "WAITING FOR REVIEW" once it was sent
- const sealEl=$('#editorReviewSeal');if(sealEl)sealEl.innerHTML=R?R.seal(doc,{pending:sent,waitText:approved?'Approved by the manager · not reviewed by the COO yet':'Not reviewed by the COO yet'}):'';
+ // 1C53: the stamp next to the title — "COO REVIEWED · name · date", or "WAITING FOR REVIEW" once the manager approved it (1D87: as in the list)
+ const sealEl=$('#editorReviewSeal');if(sealEl)sealEl.innerHTML=R?R.seal(doc,{pending:approved,waitText:'Approved by the manager · not reviewed by the COO yet'}):'';
  if(cooBtn){cooBtn.hidden=mineDone||!canRev||!sent;cooBtn.disabled=!sent||mineDone||!canRev;cooBtn.textContent=reviews.length?'✓ Add my review':'✓ Mark as reviewed';cooBtn.title='';}
  if(cooState)cooState.textContent=reviews.length?(R?R.text(doc):'Reviewed by '+names.join(', '))+'.'+(canRev&&!mineDone&&sent?' Nothing more is needed — you can add your own review too.':'')
   :!sent?'Still being prepared. It can be reviewed as soon as it is sent to the manager.'

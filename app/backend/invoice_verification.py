@@ -1738,6 +1738,16 @@ def rematch_review(rid, actor):
         conn.commit()
     return {'record':rec,'matched':matched,'rechecked':rechecked}
 
+def fee_agrees(line,quote,billed,lines):
+    """What the manager may approve together with the others: 'yes' = the same as quoted and nothing open. 'hand' = it would be, but two unlike names
+    were put together by hand, so he looks at it himself. '' = something is open. 1D87: the page counts with the same answer"""
+    if (billed.get(line.get('quoteRowId')) or {}).get('over'):return ''   # 1D21: billed on another invoice too — decided one by one
+    if not quote or numeric(quote.get('total')) is None or numeric(line.get('netRM')) is None:return ''
+    part=bool(line.get('reasonAuto') and part_says(line,quote,billed,lines))      # 1D81: one container of two, at the quoted rate
+    if abs(quote['total']-numeric(line['netRM']))>.02 and not part:return ''
+    if any(k in evaluate_fee(line,quote) and not (part and k in ('PRICE_VARIANCE','QUANTITY_MISMATCH')) for k in ('PRICE_VARIANCE','UNMATCHED_FEE','UOM_MISMATCH','QUANTITY_MISMATCH','EQUIPMENT_MISMATCH','MISSING_QUOTED_AMOUNT','LOW_CONFIDENCE_QUOTE_MATCH','SERVICE_EVIDENCE_REQUIRED','OCR_REVIEW_REQUIRED')):return ''
+    return 'hand' if line.get('matchBasis')=='manual' and match_score(line.get('description'),quote.get('matchDescription') or quote.get('description'))<.7 else 'yes'   # 1D24
+
 def confirm_clean_matches(rid, actor):
     """One explicit COO/Admin action for fee rows without substantive exceptions.
 
@@ -1756,13 +1766,7 @@ def confirm_clean_matches(rid, actor):
     eligible=[]
     for line in rec.get('lines') or []:
         if line.get('status') in ('VerifiedQuotation','Confirmed'):continue
-        if billed.get(line.get('quoteRowId'),{}).get('over'):continue   # 1D21: billed on another invoice too — decided one by one
-        quote=quote_rows_by_id.get(line.get('quoteRowId'))
-        if not quote or numeric(quote.get('total')) is None or numeric(line.get('netRM')) is None:continue
-        part=bool(line.get('reasonAuto') and part_says(line,quote,billed,rec.get('lines') or []))      # 1D81: one container of two, at the quoted rate
-        if abs(quote['total']-numeric(line['netRM']))>.02 and not part:continue
-        if line.get('matchBasis')=='manual' and match_score(line.get('description'),quote.get('matchDescription') or quote.get('description'))<.7:continue   # 1D24: two unlike names put together by hand: the manager looks at it
-        if any(k in evaluate_fee(line,quote) and not (part and k in ('PRICE_VARIANCE','QUANTITY_MISMATCH')) for k in ('PRICE_VARIANCE','UNMATCHED_FEE','UOM_MISMATCH','QUANTITY_MISMATCH','EQUIPMENT_MISMATCH','MISSING_QUOTED_AMOUNT','LOW_CONFIDENCE_QUOTE_MATCH','SERVICE_EVIDENCE_REQUIRED','OCR_REVIEW_REQUIRED')):continue
+        if fee_agrees(line,quote_rows_by_id.get(line.get('quoteRowId')),billed,rec.get('lines') or [])!='yes':continue
         eligible.append(line['id'])
     confirmed=0;skipped=[]
     for line_id in eligible:
@@ -2121,6 +2125,10 @@ def annotate_blockers(rec):
         if billed.get('proof:'+str(line.get('id'))):line['proofAlsoOn']=billed['proof:'+str(line.get('id'))]
         try:line['approvalBlockers']=[] if line.get('status') in ('Confirmed','VerifiedQuotation') else _confirm_blockers(rec,line,options,summary,billed)
         except Exception:line['approvalBlockers']=[]
+        line.pop('agrees',None)
+        try:how='' if line.get('status') in ('Confirmed','VerifiedQuotation') else fee_agrees(line,q,billed,rec['lines'])
+        except Exception:how=''
+        line['agrees']=how
     return rec
 
 def confirm_quote_fee(rid, line_id, data, actor):
