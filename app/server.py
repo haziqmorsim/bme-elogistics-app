@@ -1164,7 +1164,7 @@ class Handler(SimpleHTTPRequestHandler):
         try:
             qid=rec.get('quoteId');stage=rec.get('workflowStage')
             if not qid or str(rec.get('supplierId') or '').startswith('svc:'):return None   # 1D79: the invoice of the fumigation does not say who won the job
-            if stage=='COO_APPROVED':
+            if stage=='COO_APPROVED':   # 1D85: after the last approval, the COO's
                 linked=verification.records_for_quote(qid)
                 if quotation_board.get_status(qid) in ('Preparing','Manager Review'):
                     return {'status':'waiting','message':'Quotation is still in '+quotation_board.get_status(qid)+' — it is finalized as soon as the manager approves it'}
@@ -1323,6 +1323,7 @@ class Handler(SimpleHTTPRequestHandler):
             if method=='POST' and access.can_review(user) and (re.fullmatch(r'/api/(?:quotation-workorders|quotation-trips|quote-records)/[a-fA-F0-9-]{36}/review',url)
                     or re.fullmatch(r'/api/quotation-board/[a-fA-F0-9-]{36}/management-decision',url) or re.fullmatch(r'/api/invoice-verification/[a-fA-F0-9-]{36}/workflow',url)):
                 level='view'
+            if method=='POST' and user.get('role')=='coo' and re.fullmatch(r'/api/invoice-verification/[a-fA-F0-9-]{36}/workflow',url):level='view'   # 1D85: the last approval is the COO's
             # 1C69: a manager's / COO's tick on a fee changes no content — view access is enough (the role is checked there)
             if method=='POST' and re.fullmatch(r'/api/quotation-board/[a-fA-F0-9-]{36}/fee-tick',url):level='view'
             if method=='POST' and url=='/api/quotation-board/fee-kinds':level='view'   # 1C73: reads the sections, saves nothing
@@ -2123,6 +2124,9 @@ class Handler(SimpleHTTPRequestHandler):
         if url=='/api/invoice-verification/overview':
             try:return self.respond(200,verification.overview(self._current_user()))
             except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)})
+        if url=='/api/invoice-verification/jobs':   # 1D85: the jobs to choose from before an invoice is scanned
+            import invoice_pick
+            return self.respond(200,{'jobs':invoice_pick.jobs()})
         if url=='/api/invoice-verification':
             try:return self.respond(200,{'records':verification.list_records()})
             except (ValueError,TypeError) as exc:return self.respond(422,{'error':str(exc)})
@@ -2873,7 +2877,7 @@ class Handler(SimpleHTTPRequestHandler):
                 n=int(self.headers.get('Content-Length','0'))
                 if not 0<n<=8192:return self.respond(413,{'error':'Workflow request too large'})
                 req=json.loads(self.rfile.read(n).decode('utf8'))
-                if str(req.get('action') or '')!='coo_review' and not access.allowed(user,'verification','edit'):   # 1C52: see the gate
+                if str(req.get('action') or '') not in ('coo_review','coo_approve','return_coo') and not access.allowed(user,'verification','edit'):   # 1C52: see the gate
                     return self.respond(403,{'error':'Your account is not authorized for verification (edit)'})
                 try:before=verification.get_record(workflow_route.group(1)).get('workflowStage') or 'USER_REVIEW'   # V1C·19: reject vs. normal step
                 except Exception:before=''
@@ -3086,7 +3090,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if action=='to_preparing' and before=='Finalized':
                     # 1D05: the approved job is opened again — not while an invoice of it is approved (that invoice was checked
                     # against these very prices)
-                    held=[str(r.get('invoiceRef') or '') for r in verification.records_for_quote(m.group(1)) if r.get('workflowStage')=='COO_APPROVED']
+                    held=[str(r.get('invoiceRef') or '') for r in verification.records_for_quote(m.group(1)) if r.get('workflowStage') in ('WITH_COO','COO_APPROVED')]
                     if held:return self.respond(409,{'error':'Invoice '+', '.join(held[:5])+' of this job is already approved in AI Verification. Return that invoice to the user first, then send the job back.'})
                 result=quotation_board.decision_action(m.group(1),action,req.get('credential'),req.get('signature',''),req.get('reason',''),req.get('supplier_id',''),actor=user)
                 if result.get('again'):return self.respond(200,{**result,'notified':{}})   # 1D31: already done — nobody is told twice

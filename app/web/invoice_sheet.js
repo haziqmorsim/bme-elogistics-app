@@ -33,7 +33,9 @@
     const sst = num(T.sstRM), gross = num(T.grossRM), fits = num(T.netRM) !== null && Math.abs(T.netRM - net) < .06;
     const kv = L => `<table class="kv">${L.filter(z => z && z[1]).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table>`;
     const wo = (x.orders || []).map(o => `${o.woNo}${o.revision ? ' R' + o.revision : ''}, ${!o.currency || o.currency === 'MYR' ? 'RM' : o.currency} ${money(o.subtotal)} before SST`).join('; ');
-    const made = last(rec, /^USER_COMPLETE/), ok = last(rec, /^COO_FINALIZE/), approved = rec.workflowStage === 'COO_APPROVED';
+    const made = last(rec, /^USER_COMPLETE/), ok = last(rec, /^COO_FINALIZE/), end = last(rec, /^COO_APPROVE$/), approved = rec.workflowStage === 'COO_APPROVED';
+    // 1D85: the manager approves, then the COO. What the manager approved alone, before that, keeps its "Reviewed by"
+    const old = approved && !rec.finalApprovedAt, byManager = approved || rec.workflowStage === 'WITH_COO';
     const sign = (t, who, when) => `<div><span>${esc(t)}</span><b>${esc(who || '')}</b><i>${esc(who ? when || '' : '')}</i></div>`;
     const sums = [['Higher than quoted', over], ['Lower than quoted', under], ['Not in the quotation', extra]].filter(z => Math.abs(z[1]) > .004);
     return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Invoice check ${esc(rec.invoiceRef || '')} — ${esc(rec.supplier || '')}</title><style>
@@ -56,7 +58,7 @@
 ${(x.left || []).length ? `<p class="left">Quoted, and not on this invoice: ${x.left.slice(0, 14).map(q => esc(q.name) + ' RM ' + money(q.total)).join(', ')}${x.left.length > 14 ? ` and ${x.left.length - 14} more` : ''}.</p>` : ''}
 ${rec.split && rec.split.of ? `<p class="left">This is a part of the invoice: RM ${money(net)} of RM ${money(rec.split.net)} before SST. ${rec.split.of > 1 ? 'The other jobs on it: ' + rec.split.parts.filter(p => p.id !== rec.id).map(p => esc([p.quotationNumber, p.project].filter(Boolean).join(' ')) + ' RM ' + money(p.net)).join(', ') + '.' : ''}${(rec.split.left || []).length ? ' Without a job yet: ' + rec.split.left.map(z => esc(z.description) + ' RM ' + money(z.netRM)).join(', ') + '.' : ''}</p>` : ''}
 ${x.together ? `<p class="left">Other invoices for this job: ${x.together.others.slice(0, 8).map(o => esc(o.ref) + ' RM ' + money(o.net)).join(', ')}. ${esc(x.together.name)}: <b>RM ${money(x.together.all)}</b>${x.together.against ? ', ' + esc(x.together.against) : ''}.</p>` : ''}
-<div class="sig">${sign('Prepared by', made && made.by || rec.userReviewedBy || rec.createdBy, at(made && made.at || rec.userReviewedAt || rec.createdAt))}${sign('Approved by', approved ? ok && ok.by || rec.cooApprovedBy : '', at(ok && ok.at || rec.cooApprovedAt))}${sign('Reviewed by', x.reviewed || '', '')}</div>
+<div class="sig">${sign('Prepared by', made && made.by || rec.userReviewedBy || rec.createdBy, at(made && made.at || rec.userReviewedAt || rec.createdAt))}${sign(old ? 'Approved by' : 'Approved by the Manager', byManager ? ok && ok.by || rec.cooApprovedBy : '', at(ok && ok.at || rec.cooApprovedAt))}${old ? sign('Reviewed by', x.reviewed || '', '') : sign('Approved by the COO', approved ? end && end.by || rec.finalApprovedBy : '', at(end && end.at || rec.finalApprovedAt))}</div>
 <p class="foot">Printed ${esc(at(x.now || new Date()))}${rec.sourceFile ? ' · from ' + esc(rec.sourceFile) : ''}</p></body></html>`;
   }
   function print(rec, x) {
@@ -69,9 +71,9 @@ ${x.together ? `<p class="left">Other invoices for this job: ${x.together.others
   const cell = v => { v = String(v ?? ''); if (/^[=+\-@\t\r]/.test(v) && !/^[-+]?\d[\d,]*(\.\d+)?$/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
   const two = v => num(v) === null ? '' : Number(v).toFixed(2);
   function csv(list, x) {
-    const head = ['Job No.', 'Project No.', 'Supplier', 'Invoice No.', 'Invoice date', 'Stage', 'Fees', 'Fees approved', 'Invoice before SST (RM)', 'SST (RM)', 'Invoice total (RM)', 'Quoted for the same fees (RM)', 'Above the quotation (RM)', 'Below the quotation (RM)', 'Not in the quotation (RM)', 'Reasons missing', 'In Journey', 'Prepared by', 'Approved by', 'Reviewed by', 'Scanned on', 'Approved on'];
+    const head = ['Job No.', 'Project No.', 'Supplier', 'Invoice No.', 'Invoice date', 'Stage', 'Fees', 'Fees approved', 'Invoice before SST (RM)', 'SST (RM)', 'Invoice total (RM)', 'Quoted for the same fees (RM)', 'Above the quotation (RM)', 'Below the quotation (RM)', 'Not in the quotation (RM)', 'Reasons missing', 'In Journey', 'Prepared by', 'Approved by the Manager', 'Approved by the COO', 'Reviewed by', 'Scanned on', 'Approved on'];
     const local = v => { const d = new Date(v || NaN); return isNaN(d) ? '' : new Date(d.getTime() + 8 * 36e5).toISOString().slice(0, 10); };
-    return '\ufeff' + [head, ...list.map(m => [m.quotationNumber, m.project, m.supplier, m.invoiceRef, m.invoiceDate, x.stage(m), m.lineCount, m.approvedCount, two(m.invoiceNet), two(m.sst), two(m.gross), two(m.comparableQuoteNet), two(m.overRM), two(m.underRM), two(m.unmatchedRM), m.unexplainedCount, m.journeyPosted ? 'Yes' : '', m.userReviewedBy || m.createdBy, m.cooApprovedBy, (x.reviewed ? x.reviewed(m) : m.cooReviewedBy) || '', local(m.createdAt), local(m.approvedAt)])].map(r => r.map(cell).join(',')).join('\r\n');
+    return '\ufeff' + [head, ...list.map(m => [m.quotationNumber, m.project, m.supplier, m.invoiceRef, m.invoiceDate, x.stage(m), m.lineCount, m.approvedCount, two(m.invoiceNet), two(m.sst), two(m.gross), two(m.comparableQuoteNet), two(m.overRM), two(m.underRM), two(m.unmatchedRM), m.unexplainedCount, m.journeyPosted ? 'Yes' : '', m.userReviewedBy || m.createdBy, m.cooApprovedBy, m.finalApprovedBy, (x.reviewed ? x.reviewed(m) : m.cooReviewedBy) || '', local(m.createdAt), local(m.approvedAt)])].map(r => r.map(cell).join(',')).join('\r\n');
   }
   root.BMInvoiceSheet = { html, print, csv };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.BMInvoiceSheet;

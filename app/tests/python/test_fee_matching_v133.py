@@ -62,7 +62,7 @@ class Test(unittest.TestCase):
     self.assertEqual(r['quoteRowId'],'1');self.assertIn('PRICE_VARIANCE',r['flags'])
  def test_no_duplicate(self):
     doc={'sections':[{'rows':[quote('CMC',1,'CBM',1)]}]}
-    rows=v.preview({'fees':[invoice('CMC',1,'CBM')]*2},doc,'FM');self.assertFalse(any(r['quoteRowId'] for r in rows))
+    rows=v.preview({'fees':[invoice('CMC',1,'CBM')]*2},doc,'FM');self.assertEqual([bool(r['quoteRowId']) for r in rows],[True,False])   # 1D85: the same row twice: one is the fee of the job, the other is one too many
  def test_amount_helps_across_suppliers_but_not_across_fee_types(self):
     cases=[
         ('Warehouse Cargo Storage','Storage Cargo',112,'DAY'),
@@ -87,9 +87,10 @@ class Test(unittest.TestCase):
         self.assertEqual({r['description']:r['quoteRowId'] for r in result},{'THC':'2','THC Origin':'1'})
  def test_same_amount_with_wrong_unit_or_tied_candidate(self):
     line=invoice('DOMESTIC FREIGHT - LCL',335,'W/M')
-    for rows in ([quote('Ocean Freight',335,'KG',1)], [quote('Ocean Freight',335,'CBM',1),quote('Sea Freight',335,'CBM',2)]):
-        with self.subTest(rows=rows):
-            self.assertFalse(v.preview({'fees':[line]},{'sections':[{'rows':rows}]},'FM')[0]['quoteRowId'])
+    self.assertFalse(v.preview({'fees':[line]},{'sections':[{'rows':[quote('Ocean Freight',335,'CBM',1),quote('Sea Freight',335,'CBM',2)]}]},'FM')[0]['quoteRowId'])
+    # 1D85: the one freight of the job, by another unit: beside it, and the unit is shown as different
+    r=v.preview({'fees':[line]},{'sections':[{'rows':[quote('Ocean Freight',335,'KG',1)]}]},'FM')[0]
+    self.assertEqual(r['quoteRowId'],'1');self.assertIn('UOM_MISMATCH',r['flags'])
  def test_strict_history(self):
     base={'id':1,'basis':'ACTUAL','description':'CMC','netRM':1,'quantity':1,'uom':'CBM','invoiceRef':'A','invoiceDate':'2026-11-11','origin':'Port Klang','dest':'Lahad Datu','auditStatus':'LINE_VERIFIED','supplier':'FM'}
     rows=[base]+[dict(base,id=i,invoiceRef=str(i),**fields) for i,fields in enumerate([{'uom':'W/M'},{'dest':'Tawau'},{'auditStatus':'PENDING'},{'quantity':None},{'basis':'QUOTED'},{'description':'THC'},{'container':'40HC'},{'currency':'USD'},{'origin':'Lahad Datu','dest':'Port Klang'}],2)]

@@ -106,7 +106,7 @@ function workspace(state) {
     check('"Transportation 20T 40ft …" is a 20T/40FT lorry; what is typed in its box goes first', L('Transportation 20T 40ft Johor Bahru to Penang') === '20T/40FT' && L('Transportation 20T 40ft', '10T') === '10T' && L('Seal fee') === '', [L('Transportation 20T 40ft Johor Bahru to Penang'), L('Transportation 20T 40ft', '10T'), L('Seal fee')]); }
 
   /* ── AI Verification ── */
-  { const v = read('invoice_verification.js'), c = {}; vm.runInNewContext(between(v, 'const PLU=', '\nfunction msg(') + between(v, 'const vxDay=', '\nconst vxWhen') + between(v, 'function billedOn(', '\nfunction feeDiagnosis') + between(v, 'function projectKeys(', '\nfunction vxProjectHtml') + ';this.x={plu,vxDay,billedOn,projectDiffers}', c); const x = c.x;
+  { const v = read('invoice_verification.js'), c = {}; vm.runInNewContext(between(v, 'const PLU=', '\nfunction msg(') + between(v, 'const vxDay=', '\nconst vxWhen') + between(v, 'function billedOn(', '\nfunction feeDiagnosis') + between(v, 'function projectKeys(', '\n/** 1D85: what the paper says') + ';this.x={plu,vxDay,billedOn,projectDiffers}', c); const x = c.x;
     check('"1 fee(s) need" is written as "1 fee needs", "3 fee(s)" as "3 fees"', x.plu('1 fee(s) need a reason') === '1 fee needs a reason' && x.plu('3 fee(s) need a reason') === '3 fees need a reason', [x.plu('1 fee(s) need a reason'), x.plu('3 fee(s) need a reason')]);
     check('dates as 05/01/2027', x.vxDay('2027-01-05') === '05/01/2027' && x.vxDay('') === '' && x.vxDay('January') === 'January');
     check('which invoices charge the same fee', x.billedOn({ rows: [{ invoiceRef: 'A' }, { invoiceRef: 'B' }, { invoiceRef: 'A' }] }) === 'A and B' && x.billedOn({ rows: [{ invoiceRef: 'A' }] }) === 'A');

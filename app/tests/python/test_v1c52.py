@@ -86,14 +86,15 @@ check('messages name the reviewer', rr.label(e) == 'Example COO (COO)')
 # ── the bell and e-mails: reviewers are asked once the manager approved; everyone hears who reviewed ───
 import workflow_notify as wn   # noqa: E402
 
-check('approved invoice → the reviewers are asked', wn.ROUTES['verification']['COO_APPROVED'][0] == ('reviewer',))
+check('1D85: the manager approved the invoice → the COO is asked, he has the last approval', wn.ROUTES['verification']['WITH_COO'][0] == ('coo',) and wn.PLAN[('verification', 'WITH_COO', '*')][0] == ('coo',))
+check('… and then nobody is asked to review it any more', wn.PLAN[('verification', 'COO_APPROVED', '*')][0] == ())
 check('reviewed invoice → manager and the reviewers are told', wn.ROUTES['verification']['COO_REVIEWED'][0] == ('manager', 'reviewer'))
 check('quotation: the same', wn.ROUTES['quotation']['Finalized'][0] == ('reviewer',) and wn.ROUTES['quotation']['COO Reviewed'][0] == ('manager', 'reviewer'))
 check('the manager still approves (two layers)', wn.ROUTES['verification']['COO_REVIEW'][0] == ('manager',) and wn.ROUTES['quotation']['Manager Review'][0] == ('manager',))
 perm = lambda role, p: {'role': role, 'permissions': json.dumps(p)}   # noqa: E731
 check('who is a reviewer', wn._is(perm('coo', {}), 'reviewer') and wn._is(perm('user', {'review': 'edit'}), 'reviewer')
       and not wn._is(perm('user', {}), 'reviewer') and not wn._is(perm('admin', {'review': 'edit'}), 'reviewer'))
-todo = {'kind': 'verification', 'stage': 'COO_APPROVED', 'body': 'To do: Please open it and press Review.'}
+todo = {'kind': 'quotation', 'stage': 'Finalized', 'body': 'To do: Please open it and press Review.'}
 check('a review to-do is open for a reviewer, not for others', wn.todo_state(todo, 'user', reviewer=True) == 'open'
       and wn.todo_state(todo, 'user', reviewer=False) == 'rules' and wn.todo_state(todo, 'coo') == 'open')
 

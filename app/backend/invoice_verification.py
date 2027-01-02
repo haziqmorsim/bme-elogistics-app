@@ -26,7 +26,7 @@ import fee_names
 class Moved(ValueError):
     """1D31 · somebody else (or another tab) already took this step"""
 MOVED_ON={'USER_REVIEW':'This invoice is still being checked by the user.','RETURNED_USER':'This invoice was already sent back to the user.','MANAGER_REVIEW':'This invoice is already with the manager.',
-          'RETURNED_MANAGER':'This invoice is already with the manager.','COO_REVIEW':'This invoice was already sent to the manager for approval.','COO_APPROVED':'This invoice is already approved.'}
+          'RETURNED_MANAGER':'This invoice is already with the manager.','COO_REVIEW':'This invoice was already sent to the manager for approval.','WITH_COO':'The manager approved this invoice already: it is with the COO now.','COO_APPROVED':'This invoice is already approved.'}
 def utc():return datetime.datetime.now(datetime.timezone.utc).isoformat()
 def packed(obj):return json.dumps(obj,ensure_ascii=False,separators=(',',':'))
 def normalized(v):return ' '.join(re.findall(r'[A-Z0-9]+',str(v or '').upper()))
@@ -183,7 +183,7 @@ def _fee_family_c(value):
 def match_score(a,b):
     return _match_score(str(a or ''),str(b or ''))
 
-_OFTEN_ONE=({'CUSTOMS_CLEARANCE','CUSTOMS_DECLARATION','FORWARDING'},{'HANDLING','AGENCY','ADMIN'},{'DOCUMENTATION','BILL_OF_LADING'},{'EDI','MANIFEST'},{'FUMIGATION','ISPM'},{'DEPOT_GATE','GATE_PASS'},{'INSPECTION','SURVEY'},{'INSPECTION','CUSTOMS_EXAMINATION'},{'RIGGING','LOADING_UNLOADING'})      # as SOFT of web/fee_types.js
+_OFTEN_ONE=({'CUSTOMS_CLEARANCE','CUSTOMS_DECLARATION','FORWARDING'},{'HANDLING','AGENCY','ADMIN'},{'AGENCY','FORWARDING'},{'DOCUMENTATION','BILL_OF_LADING'},{'EDI','MANIFEST'},{'FUMIGATION','ISPM'},{'DEPOT_GATE','GATE_PASS'},{'INSPECTION','SURVEY'},{'INSPECTION','CUSTOMS_EXAMINATION'},{'RIGGING','LOADING_UNLOADING'})      # as SOFT of web/fee_types.js
 _BARE_LORRY=re.compile(r'(?:(?:TRANSPORT(?:ATION)?|HAULAGE|DELIVERY)\s+(?:BY\s+)?)?(?:LORRY|LORRIES|TRUCKS?|PRIME\s+MOVERS?)(?:\s+(?:HIRE|RENTAL|TRANSPORT(?:ATION)?|SERVICES?))?(?:\s+(?:CHARGES?|FEES?|COSTS?))?')
 _TRAILER,_LORRY=re.compile(r'\bTRAILERS?\b',re.I),re.compile(r'\bLORR(?:Y|IES)\b|\bTRUCKS?\b',re.I)
 @functools.lru_cache(maxsize=60000)
@@ -343,6 +343,14 @@ def _low_sulphur_other(a,b):
     import fee_map
     return {fee_map.classify(a).primary,fee_map.classify(b).primary}=={'LOW_SULPHUR_ANY','LOW_SULPHUR_FUEL'}
 
+@functools.lru_cache(maxsize=20000)
+def _one_fee(a,b):
+    try:
+        import fee_map
+        x,y=fee_map.classify(a),fee_map.classify(b)
+        return len(x.types)==1 and x.types==y.types and x.dg==y.dg and fee_map.same_fee(x,y)=='same'
+    except Exception:return False
+
 def ranked_matches(line, candidates):
     out=[]
     description=line.get('description')
@@ -364,11 +372,13 @@ def ranked_matches(line, candidates):
         context=contextual_match_score(description,target)
         equal=actual is not None and actual>0 and money_equal(actual,total)
         same_qty=qty is not None and q.get('qty') is not None and abs(qty-q['qty'])<.0001
-        compatible=compatible_uom(line.get('uom'),q.get('uom'),qty,q.get('qty'),actual,total)
+        compatible=unit_fits(line,q)
         known_units=all(unit_of(u) not in ('','UNIT','EA','EACH','PCS','PIECE') for u in (line.get('uom'),q.get('uom')))
         score=base
         # V136B: a reworded label (same family, different words) needs a compatible billing unit.
-        if known_units and not compatible and canonical_fee(description)!=canonical_fee(target):score=min(score,.65)
+        # 1D85: unless the fee map knows both names as one fee ("Detention charges" by the set, "Container detention" by the day): paired when
+        # no fee with the right unit is there, and the unit is shown as different
+        if known_units and not compatible and canonical_fee(description)!=canonical_fee(target):score=max(.70,score-.12) if score>=.78 and _one_fee(description,target) else min(score,.65)
         if equal and same_qty and compatible:
             if known_units and context>base:score=context
             elif base>=.56 and (base>=.70 or known_units):score=base+.16
@@ -380,6 +390,34 @@ _SYNONYM_FAMILIES=[{'TRANSPORT','INLAND_TRANSPORT'}]
 def money_equal(a,b):
     return abs(a-b)<=.020000001
 
+
+_MEASURED={'DAY','HOUR','NIGHT','KG','CBM','MT','W M','WM','RT'}
+def _rows_of_one_fee(lines,candidates,proposals):
+    """1D85: one row for each container, bill or day of one quoted fee ("THC" twice for a job with two containers, with the number of the box
+    or without): they are that fee together, as long as it has units left. The same row printed once too often stays out of the job."""
+    worth=lambda i:(numeric(lines[i].get('quantity')) or 0,numeric(lines[i].get('netRM')) or 0)   # noqa: E731
+    rest=[i for i in range(len(lines)) if i not in proposals and min(worth(i))>0]
+    room={q['id']:q['qty'] for q in candidates if q.get('id') and q.get('total') is not None and (numeric(q.get('qty')) or 0)>0 and not q.get('includes')} if rest else {}
+    for q in candidates:
+        if q.get('id') in room and unit_of(q.get('uom')) in _MEASURED:room[q['id']]=float('inf')       # days, kilos: how many it became is known when it is over
+    for i,(_,q) in proposals.items():
+        if q['id'] in room:room[q['id']]-=q['qty'] if not worth(i)[0] or money_equal(worth(i)[1],q['total']) else worth(i)[0]
+    groups,out={},{}
+    for i in rest:
+        hits=[x for x in ranked_matches(lines[i],candidates) if x[0]>=.70 and room.get(x[1]['id'],0)>.0001]
+        if hits and (len(hits)==1 or hits[0][0]-hits[1][0]>=.099999) and (room[hits[0][1]['id']]<1e9 or unit_of(lines[i].get('uom'))==unit_of(hits[0][1].get('uom'))):
+            groups.setdefault(hits[0][1]['id'],[]).append((i,hits[0]))
+    for qid,rows in groups.items():
+        q,left=rows[0][1][1],room[qid]
+        if left>1e9:        # the whole price a second time is the same row again, not more days
+            seen={worth(j) for j,(_,p) in proposals.items() if p['id']==qid}
+            rows=[r for r in rows if not (money_equal(worth(r[0])[1],q['total']) and (worth(r[0]) in seen or seen.add(worth(r[0]))))]
+        whole=len(rows)>1 and left>=q['qty']-.0001 and money_equal(sum(worth(i)[1] for i,_ in rows),q['total'])
+        if sum(worth(i)[0] for i,_ in rows)>left+.0001 and not whole:
+            if len({worth(i) for i,_ in rows})>1:continue       # which of them is too much: a person decides
+            rows=rows[:int((left+.0001)//worth(rows[0][0])[0])]
+        out.update(rows)
+    return out
 
 def proposed_matches(lines, candidates):
     """Reserve confident one-to-one matches across the whole invoice."""
@@ -425,6 +463,7 @@ def proposed_matches(lines, candidates):
                 taken.add(hit['id']);rest.remove(hit);members.remove(i)
         if len(members)==1 and len(rest)==1:
             proposals[members[0]]=(match_score(lines[members[0]].get('description'),rest[0].get('description')),rest[0]);taken.add(rest[0]['id'])
+    proposals.update(_rows_of_one_fee(lines,candidates,proposals))
     # V136B: the supplier wrote the fee differently but charged exactly the quoted amount
     # ("DOMESTIC FREIGHT - LCL" = "Ocean Freight PKLG → POD", "CMC" = "Container Maintenance").
     # Allowed only when the amount is unique on BOTH sides and nothing contradicts it.
@@ -475,11 +514,48 @@ def proposed_matches(lines, candidates):
 # Different family names that are the same service. Everything else (B/L vs documentation,
 # forwarding vs customs, BAF vs FAF ...) stays distinct even when the amounts are equal.
 _AMOUNT_COMPATIBLE=[{'TRANSPORT','INLAND_TRANSPORT'}]
+_SIZE_WORDS=re.compile(r"\b\d+\s*[X\u00d7*]\s*(?=\d)|\b\d{1,3}(?:\.\d+)?\s*['\u2019]?\s*(?:FT|FEET|FOOTER|TONNES?|TONS?|T|MT|HC|HQ|GP|DC|DV|FR|OT|RF|RH)?\b",re.I)
+def _same_in_another_size(a,b):
+    """ocean freight of a 40HC and of a 20GP, a crane of 50 and of 30 tons: one thing, another size"""
+    if not equipment_conflict(_equipment_text(a),_equipment_text(b)):return False
+    x,y=(re.sub(r'\s+',' ',_SIZE_WORDS.sub(' ',str(v or ''))).strip() for v in (a.get('description'),b.get('matchDescription') or b.get('description')))
+    return bool(x and y) and match_score(x,y)>=.9
+
+def _sulphur_pair(a,b):
+    """LSS and LSF are two charges, but some suppliers write one for the other"""
+    try:
+        import fee_map
+        return {fee_map.classify(a.get('description')).primary,fee_map.classify(b.get('matchDescription') or b.get('description')).primary}=={'LOW_SULPHUR','LOW_SULPHUR_FUEL'}
+    except Exception:return False
+
+def maybe_same(lines,candidates):
+    """1D85: a fee of the invoice that is beside no fee of the job, and the one fee of the job it may be: another name suppliers use for the same
+    work ("Export declaration", quoted as "Customs clearance"), or the same thing in another size. Nothing is paired: the person is asked.
+    Only when one is left on both sides. {position of the line: the quoted fee}"""
+    used={x.get('quoteRowId') for x in lines if x.get('quoteRowId')}
+    free=[q for q in candidates if q.get('id') and q.get('total') is not None and not q.get('group') and q['id'] not in used and str(q['id']).split('~')[0] not in used]
+    left=[i for i,x in enumerate(lines) if not x.get('quoteRowId') and (numeric(x.get('netRM')) or 0)>0]
+    near={i:[q for q in free if _same_in_another_size(lines[i],q) or _sulphur_pair(lines[i],q) or any(sc>=.55 for sc,_ in ranked_matches(lines[i],[q]))] for i in left}
+    return {i:n[0] for i,n in near.items() if len(n)==1 and sum(1 for o in near.values() if any(q is n[0] for q in o))==1}
+
+# names so wide that the same amount may well be the same fee ("Local charges", "Service fee")
+_WIDE_FEES={'OTHER','LOCAL_CHARGES','FOB_PACKAGE','PORT_CHARGES'}
+@functools.lru_cache(maxsize=20000)
+def _two_known_fees(a,b):
+    """1D85: two names that each say another fee ("Container detention", "Agency fee") are not one fee because they cost the same"""
+    try:
+        import fee_map
+        x,y=fee_map.classify(a),fee_map.classify(b)
+    except Exception:return False
+    return bool(x.types and y.types and not (set(x.types)|set(y.types))&_WIDE_FEES and not set(x.types)&set(y.types)
+                and not any({x.primary,y.primary}<=g for g in _OFTEN_ONE) and not match_score(a,b))
+
 def amount_match_allowed(line,q):
     """No hard contradiction between an invoice fee and a quoted fee with the identical amount."""
     a=line.get('description') or '';b=q.get('matchDescription') or q.get('description') or ''
     fa,fb=_fee_family(a),_fee_family(b)
     if fa and fb and fa!=fb and not any(fa in g and fb in g for g in _AMOUNT_COMPATIBLE):return False
+    if _two_known_fees(a,b):return False
     if equipment_conflict(_equipment_text(line),_equipment_text(q)):return False
     wa,wb=set(canonical_fee(a).split()),set(canonical_fee(b).split())
     for pair in ({'ORIGIN','DESTINATION'},{'IMPORT','EXPORT'},{'FCL','LCL'},{'LIFT_ON','LIFT_OFF'},{'DETENTION','DEMURRAGE'}):
@@ -680,6 +756,21 @@ def unit_of(value):
     u=normalized(str(value or '').replace('³','3'))
     return _UNIT_OF.get(u,u)
 
+_COUNTED={'CONTAINER','TRIP','SET','LOT','SHIPMENT','BL','DOC','DOCUMENT'}
+def unit_fits(line,q):
+    """1D85: compatible_uom for a fee whose name says what it is: one container is one trip whatever its price is, and as many at the same
+    price in another word for what is counted ("2 SET" of "2 CONT") is no other unit: nobody has to explain it"""
+    u,w,n,m,net,total=line.get('uom'),q.get('uom'),numeric(line.get('quantity')),numeric(q.get('qty')),numeric(line.get('netRM')),numeric(q.get('total'))
+    if compatible_uom(u,w,n,m,net,total) or one_price(u,n,m,net,total):return True
+    a,b=unit_of(u),unit_of(w)
+    if {a,b}=={'CONTAINER','TRIP'} and n and m and n<=m:return True
+    return {a,b}<=_COUNTED and bool(n) and n==m and net is not None and total is not None and money_equal(net,total)
+
+def one_price(uom,qty,quoted_qty,net,total):
+    """1D85: one amount for all that was quoted ("1 LOT", RM 70.00, quoted as 2 containers of RM 35.00)"""
+    net,total=numeric(net),numeric(total)
+    return unit_of(uom) in ('SET','LOT','SHIPMENT') and numeric(qty)==1 and (numeric(quoted_qty) or 0)>1 and net is not None and total is not None and net>0 and money_equal(net,total)
+
 def compatible_uom(invoice_uom,quote_uom,invoice_qty,quote_qty,actual,quoted_total):
     """Distinguish proven unit conflicts from generic OCR units.
 
@@ -739,8 +830,9 @@ def evaluate_fee(line,quoted,peers=None):
     else:
         if quoted['total'] is None: flags.append('MISSING_QUOTED_AMOUNT')
         elif actual is not None and not money_equal(quoted['total'],actual) and not combined:flags.append('PRICE_VARIANCE')
-        if not combined and not compatible_uom(line.get('uom'),quoted['uom'],line.get('quantity'),quoted.get('qty'),actual,quoted.get('total')):flags.append('UOM_MISMATCH')
-        if not combined and numeric(line.get('quantity')) and quoted['qty'] and abs(float(line['quantity'])-quoted['qty'])>0.0001:flags.append('QUANTITY_MISMATCH')
+        if not combined and not unit_fits(line,quoted):flags.append('UOM_MISMATCH')
+        if not combined and numeric(line.get('quantity')) and quoted['qty'] and abs(float(line['quantity'])-quoted['qty'])>0.0001 \
+                and not one_price(line.get('uom'),line.get('quantity'),quoted['qty'],actual,quoted['total']):flags.append('QUANTITY_MISMATCH')
         if equipment_conflict(_equipment_text(line),_equipment_text(quoted)):flags.append('EQUIPMENT_MISMATCH')
         for field in ('tonnage','container','lengthFt'):
             if line.get(field) and quoted.get(field) and normalized(line[field])!=normalized(quoted[field]):flags.append('EQUIPMENT_MISMATCH')
@@ -854,12 +946,12 @@ def quotation_index():
                 'projects':_project_keys([meta.get('projectNo'),meta.get('project'),doc.get('project')]+[j.get(k) for j in meta.get('jobs') or [] if isinstance(j,dict) for k in ('project','projectNo')]),   # 1D62
                 'finalized':quotation_board.current_status(doc)=='Finalized','winner':doc.get('selectedSupplierId') or '',   # 1C66
                 'origin':clean(meta.get('origin'),160),'dest':clean(meta.get('destination'),160),   # 1D80: which trip of an invoice is for this job
-                'suppliers':[{'id':sup['id'],'name':sup.get('name') or '',**{k:sup[k] for k in ('service','also') if sup.get(k)},
+                'suppliers':[{'id':sup['id'],'name':sup.get('name') or '',**{k:sup[k] for k in ('service','also','what') if sup.get(k)},
                               'rows':[q for q in quote_rows(doc,sup['id']) if q.get('total') is not None and not q.get('group')]}
                              for sup in doc.get('suppliers') or [] if isinstance(sup,dict) and sup.get('id')]})
         return index
     with db.connect(DB,timeout=15) as conn:
-        return snapshots.cached(conn,'quotation_suggest_index_1d80',
+        return snapshots.cached(conn,'quotation_suggest_index_1d85',
             "SELECT md5(coalesce(string_agg(id || '@' || updated_at || '#' || length(payload), ',' ORDER BY id),'')) FROM quotation_documents",(),build)
 
 def suggest_quotations(invoice):
@@ -883,7 +975,8 @@ def suggest_quotations(invoice):
     import job_numbers
     printed_words={_key(w) for t in list(invoice.get('printedRefs') or [])[:20]+[invoice.get('invoiceRef')] for w in re.split(r'[\s,;:/()\[\]#]+',str(t or ''))}
     linked=work_links(invoice)                 # 1C66: work orders and deliveries printed on the invoice → (quotation, supplier)
-    out=[]
+    picked=invoice.get('chosen') if isinstance(invoice.get('chosen'),dict) else {}   # 1D85: what the person chose: held against the paper
+    out=[];chosen=None
     for doc in docs:
         label=doc['label']
         # 1D62: the numbers as numbers ("PB 958" is PB0958; "PB095" is no part of PB0958); words only when the invoice prints no number
@@ -907,7 +1000,8 @@ def suggest_quotations(invoice):
             if job_hit:score+=.4
             if project_other and not link and not job_hit:score-=.12
             if approved:score+=.08
-            if ns<.5 and fee_hits<2 and not link and not job_hit and not (project_hit and fee_hits):continue
+            mine=bool(picked) and picked.get('quoteId')==doc.get('id') and picked.get('supplierId')==sup['id']
+            if not mine and ns<.5 and fee_hits<2 and not link and not job_hit and not (project_hit and fee_hits):continue
             reasons=[]
             if link:reasons.append(link)
             if job_hit:reasons.append('Job %s is printed on the invoice'%(job_numbers.display(doc.get('quotationNumber') or '') or 'number'))
@@ -922,12 +1016,13 @@ def suggest_quotations(invoice):
                         'supplierId':sup['id'],'supplierName':sup.get('name') or '','score':round(score,3),'feeMatches':fee_hits,'feeCount':len(lines),
                         'nameScore':round(ns,2),'projectMatch':project_hit,'projectOther':project_other,'reasons':reasons,'updatedAt':doc.get('updatedAt') or '',
                         'workLink':bool(link),'approved':approved,'jobPrinted':job_hit})
+            if mine:chosen=dict(out[-1],nameOk=bool(name) and supplier_name_matches(name,sup.get('name')))
     out.sort(key=lambda c:(-c['score'],-c['feeMatches'],str(c['updatedAt'])),reverse=False)
     top=out[0] if out else None
     confident=bool(top and top['score']>=.55 and (top['nameScore']>=.5 or top['workLink'] or top['jobPrinted'] and top['approved']) and (len(out)==1 or top['score']-out[1]['score']>=.12))
     dup=[]
     try:   # under the printed name, and under the supplier it was matched to (a misread name is still the same supplier)
-        names=[n for n in (name,short,top['supplierName'] if confident else '') if n]
+        names=[n for n in (name,short,chosen['supplierName'] if chosen else top['supplierName'] if confident else '') if n]
         for n in names or ['']:
             dup+=[d for d in duplicates(invoice.get('invoiceRef'),n) if d['id'] not in {x['id'] for x in dup}]
     except Exception:dup=[]
@@ -937,7 +1032,13 @@ def suggest_quotations(invoice):
             import invoice_parts
             share=invoice_parts.suggest(invoice,docs)
         except Exception as exc:print('Invoice parts:',type(exc).__name__,str(exc)[:160],flush=True)
-    return {'candidates':out[:6],'confident':confident and not (share and share['several']),'duplicates':dup,**({'share':share} if share and share['jobs'] else {})}
+    other=None
+    if chosen:
+        import invoice_pick
+        other=invoice_pick.weigh(out,chosen)
+        if other:other={**other['c'],'why':other['why']}
+    return {'candidates':out[:6],'confident':confident and not (share and share['several']),'duplicates':dup,**({'share':share} if share and share['jobs'] else {}),
+            **({'chosen':chosen,'other':other} if chosen else {})}
 
 _WO_RX=re.compile(r'\bWO\s*-?\s*\d{2}\s*-\s*\d{3,6}\b',re.I)
 def _key(v):return re.sub(r'[^A-Z0-9]','',str(v or '').upper())
@@ -1175,12 +1276,16 @@ def attach_orders(rid,actor):
         conn.commit()
     return rec
 
-# Four-stage approval: OCR -> user review -> manager -> COO. These decisions
-# are separate from any Journey / ACTUAL posting or invoice payment approval.
-_STAGE_WORD={'USER_REVIEW':'being prepared','MANAGER_REVIEW':'with the manager','COO_REVIEW':'with the manager','COO_APPROVED':'approved',
+# 1D85 (asked) · the way of an invoice check: the user checks it -> the manager approves it -> the COO approves it, the last step -> Journey.
+#   USER_REVIEW, RETURNED_USER   with the user (scanned, or sent back to him)
+#   COO_REVIEW                   with the MANAGER (an old name, kept: saved records have it); MANAGER_REVIEW, RETURNED_MANAGER are older still
+#   WITH_COO                     the manager approved it, the COO has not yet
+#   COO_APPROVED                 approved, its fees can go into Journey. Before 1D85 the manager's approval was the last one: those checks stay approved
+# Who approved when: cooApprovedBy/At = the manager (an old name too), finalApprovedBy/At = the COO.
+_STAGE_WORD={'USER_REVIEW':'being prepared','MANAGER_REVIEW':'with the manager','COO_REVIEW':'with the manager','WITH_COO':'with the COO','COO_APPROVED':'approved',
              'RETURNED_USER':'returned to the user','RETURNED_MANAGER':'returned to the manager'}
 APPROVER_ROLES=('manager','admin')   # 1C36: who decides fees and approves an invoice review (was the COO)
-WORKFLOW_STAGES=('USER_REVIEW','MANAGER_REVIEW','COO_REVIEW','COO_APPROVED','RETURNED_USER','RETURNED_MANAGER')
+WORKFLOW_STAGES=('USER_REVIEW','MANAGER_REVIEW','COO_REVIEW','WITH_COO','COO_APPROVED','RETURNED_USER','RETURNED_MANAGER')
 
 def _stage(rec):
     return rec.get('workflowStage') or 'USER_REVIEW'
@@ -1213,6 +1318,16 @@ def _workflow_actor(actor):
 def _can_approve(actor):
     import access_control
     return access_control.can_approve(actor)
+
+
+def _final_approver(actor):
+    """1D85: the last approval is the COO's (the account's role); an administrator can stand in for him."""
+    return (actor or {}).get('role') in ('coo','admin')
+
+
+def _old_approval(rec):
+    """approved by the manager alone, before the COO became the last step (1D85): the COO may still mark such a check as reviewed"""
+    return _stage(rec)=='COO_APPROVED' and not rec.get('finalApprovedAt')
 
 
 def _preparer(actor):
@@ -1372,20 +1487,61 @@ def _same_rate(line,quoted):
     n,m=numeric(line.get('quantity')),numeric(quoted.get('qty'));net,total=numeric(line.get('netRM')),numeric(quoted.get('total'))
     return bool(n and m and net and total) and n>0 and m>0 and net>0 and abs(net/n-total/m)<=max(.02,total/m*.0005)
 
+_DOUBT={'EQUIPMENT_MISMATCH','UOM_MISMATCH','OCR_REVIEW_REQUIRED','LOW_CONFIDENCE_QUOTE_MATCH'}
+def _rows_are_whole(line,quoted,peers):
+    """1D85: several rows of one fee whose amounts together are what was quoted (two forms of RM 350.00 of one clearance of RM 700.00)"""
+    rows=[x for x in peers if x.get('quoteRowId')==line.get('quoteRowId')];nets=[numeric(x.get('netRM')) for x in rows]
+    return len(rows) if len(rows)>1 and line in rows and not quoted.get('includes') and quoted.get('total') is not None and all(n is not None and n>0 for n in nets) and money_equal(sum(nets),quoted['total']) else 0
+
 def _at_quoted_rate(line,quoted):
     """This row has the quoted rate for its quantity, and a quantity smaller than the quoted one."""
-    return _same_rate(line,quoted) and numeric(line.get('quantity'))<numeric(quoted.get('qty')) and not set(line.get('flags') or []) & {'EQUIPMENT_MISMATCH','UOM_MISMATCH','OCR_REVIEW_REQUIRED','LOW_CONFIDENCE_QUOTE_MATCH'}
+    return _same_rate(line,quoted) and numeric(line.get('quantity'))<numeric(quoted.get('qty')) and not set(line.get('flags') or []) & _DOUBT
+
+def part_price(line,quoted,peers=()):
+    """1D85: what was quoted for the quantity of this row: one container of two is held against the price of one container, whatever its
+    price is now (it said RM 2,650 less than quoted for the one that was RM 100 cheaper). More rows than were quoted: what was quoted goes
+    to the first ones. None: against the whole price, as it is when the quantity was not read for sure (the unit is another one, or the
+    amount is nearer to the whole price)."""
+    k=_part_of(line,quoted,peers)
+    return None if k is None else k[1]
+
+def _part_of(line,quoted,peers=()):
+    """(the quoted quantity that is for this row, its price)"""
+    if not quoted or quoted.get('includes'):return None
+    n,m=numeric(line.get('quantity')),numeric(quoted.get('qty'));net,total=numeric(line.get('netRM')),numeric(quoted.get('total'))
+    if _rows_are_whole(line,quoted,peers):return n,round(net,2)
+    if not n or not m or not total or net is None or n<=0:return None
+    rows=[x for x in peers if x.get('quoteRowId')==line.get('quoteRowId')] or [line]
+    if sum(numeric(x.get('quantity')) or 0 for x in rows)>m+.0001:
+        if len(rows)<2 or not any(x is line for x in rows) or any(unit_of(x.get('uom'))!=unit_of(quoted.get('uom')) or not numeric(x.get('quantity')) for x in rows):return None
+        left=m
+        for x in rows:
+            k=min(numeric(x.get('quantity')),max(0,left));left-=k
+            if x is line:return k,round(total/m*k,2)
+    if not n<m:return None
+    if _same_rate(line,quoted):return n,round(net,2)
+    a,share=unit_of(line.get('uom')),round(total/m*n,2)
+    return (n,share) if a==unit_of(quoted.get('uom')) and a not in ('','UNIT') and abs(net-share)<abs(net-total) and abs(net-total)>.02 else None
 
 def part_says(line,quoted,billed=None,peers=()):
     """1D81: a part of the quantity at the quoted rate (one container of two, three trips of ten, two trips on two rows) is no difference
     to explain: what happened is plain, and the system writes it. '' when it is anything else, or when the rows and the other invoices
     together ask for more than was quoted."""
-    if not quoted or quoted.get('includes') or not _at_quoted_rate(line,quoted):return ''
+    if not quoted or quoted.get('includes'):return ''
     group=[x for x in peers if x is not line and x.get('quoteRowId')==line.get('quoteRowId')]
-    if not all(_at_quoted_rate(x,quoted) for x in group):return ''
+    k=_rows_are_whole(line,quoted,peers)
+    if k and not (billed or {}).get(line.get('quoteRowId')) and not any(set(x.get('flags') or []) & _DOUBT for x in [line]+group) and not all(_at_quoted_rate(x,quoted) for x in [line]+group):
+        return 'The %d rows together are what was quoted.'%k
+    if not _at_quoted_rate(line,quoted):return ''
+    if not all(_at_quoted_rate(x,quoted) for x in group):
+        b=(billed or {}).get(line.get('quoteRowId')) or {};k=_part_of(line,quoted,peers)
+        fits=k and k[0]>=numeric(line.get('quantity'))-.0001 and not b.get('over') and not b.get('before')
+        return '%s of %s %s, at the quoted rate.'%('{:g}'.format(numeric(line.get('quantity'))),'{:g}'.format(numeric(quoted.get('qty'))),quoted.get('uom') or line.get('uom') or '') if fits else ''
     b=(billed or {}).get(line.get('quoteRowId')) or {};total=numeric(quoted.get('total'))
     here=round(sum(numeric(x.get('netRM')) for x in [line]+group),2)
-    if b.get('over') or here+(b.get('before') or 0)>total+.02*(1+len(group)):return ''
+    if b.get('over') or here+(b.get('before') or 0)>total+.02*(1+len(group)):
+        k=_part_of(line,quoted,peers) if group and not b.get('over') and not b.get('before') else None      # one box too many: what was quoted goes to the first ones
+        return '%s of %s %s, at the quoted rate.'%('{:g}'.format(numeric(line.get('quantity'))),'{:g}'.format(numeric(quoted.get('qty'))),quoted.get('uom') or line.get('uom') or '') if k and k[0]>=numeric(line.get('quantity'))-.0001 else ''
     f=lambda x:('%.3f'%x).rstrip('0').rstrip('.')
     part=('%s of %s %s'%(f(numeric(line.get('quantity'))),f(numeric(quoted.get('qty'))),quoted.get('uom') or line.get('uom') or '')).strip()
     refs=', '.join(dict.fromkeys(x.get('invoiceRef') for x in b.get('rows') or [] if x.get('invoiceRef')))
@@ -1427,22 +1583,26 @@ def _user_exception_needed(line, quote):
     return False
 
 def transition_review(rid, action, data, actor):
-    if action not in ('user_complete','manager_submit','return_user','return_manager','coo_finalize','coo_review'):
+    if action not in ('user_complete','manager_submit','return_user','return_manager','coo_finalize','coo_approve','return_coo','coo_review'):
         raise ValueError('Unknown review action')
     role=_workflow_actor(actor)
     if action=='coo_review':
         return coo_review(rid,actor,(data or {}).get('reason') or '')
-    # 1C36: two levels. 1 Prepared By (user) → 2 Approved By (manager: decides every fee and approves, which finalizes
-    # it). Internally the approval step keeps its old name COO_REVIEW / COO_APPROVED so older records keep working; the
-    # COO only marks an approved invoice as reviewed (coo_review). MANAGER_REVIEW / RETURNED_MANAGER are old stages.
+    # 1D85 (asked): the manager approves (coo_finalize, an old name: he decides every fee) -> the COO approves, the last step
+    # (coo_approve), or sends it back with the reason (return_coo). Sent back, by the manager or the COO, it is always with the user
+    # again and comes the same way a second time.
     rules={
       'user_complete':(('USER_REVIEW','RETURNED_USER'),('user','manager','admin'),'COO_REVIEW'),
       'manager_submit':(('MANAGER_REVIEW','RETURNED_MANAGER'),('manager','admin'),'COO_REVIEW'),
       'return_user':(('MANAGER_REVIEW','RETURNED_MANAGER','COO_REVIEW'),('manager','admin'),'RETURNED_USER'),
-      'return_manager':(('COO_REVIEW','COO_APPROVED'),('manager','admin'),'RETURNED_USER'),
-      'coo_finalize':(('COO_REVIEW',),APPROVER_ROLES,'COO_APPROVED')}
+      'return_manager':(('COO_REVIEW','WITH_COO','COO_APPROVED'),('manager','admin'),'RETURNED_USER'),
+      'coo_finalize':(('COO_REVIEW',),APPROVER_ROLES,'WITH_COO'),
+      'coo_approve':(('WITH_COO',),(),'COO_APPROVED'),
+      'return_coo':(('WITH_COO','COO_APPROVED'),(),'RETURNED_USER')}
     stages, roles, next_stage=rules[action]
-    if role not in roles:raise PermissionError('Role not permitted for this review transition')
+    if action in ('coo_approve','return_coo'):
+        if not _final_approver(actor):raise PermissionError('The last approval is the COO\u2019s')
+    elif role not in roles:raise PermissionError('Role not permitted for this review transition')
     reason=str((data or {}).get('reason') or '').strip()
     if action.startswith('return_') and len(reason)<10:
         raise ValueError('Provide a specific return reason (at least 10 characters)')
@@ -1454,7 +1614,7 @@ def transition_review(rid, action, data, actor):
         if current not in stages:raise Moved(MOVED_ON.get(current,'This invoice has moved on meanwhile.')+' The page shows how it stands now.')
         lines=rec.get('lines') or []
         if not lines:raise ValueError('Invoice has no fee lines')
-        if action in ('user_complete','manager_submit','coo_finalize'):
+        if action in ('user_complete','manager_submit','coo_finalize','coo_approve'):
             source_check=invoice_net_reconciliation(rec)
             if source_check['status'] in ('MISMATCH','INCOMPLETE'):
                 raise ValueError('Printed invoice NET differs from verified fee line totals; correct the scan first')
@@ -1471,7 +1631,7 @@ def transition_review(rid, action, data, actor):
                 if (_user_exception_needed(line,q) or billed.get(line.get('quoteRowId'),{}).get('over')) and not said and line.get('status')!='Flagged':
                     missing.append(str(i)+' '+str(line.get('description') or 'Fee'))
             if missing:raise ValueError('Explain or mark evidence pending for: '+', '.join(missing[:8]))
-        if action=='coo_finalize':
+        if action in ('coo_finalize','coo_approve'):
             quote=_quote(conn,rec['quoteId'])
             current_options={x['id']:x for x in quote_rows(quote,rec['supplierId'])}
             for line in lines:
@@ -1483,7 +1643,7 @@ def transition_review(rid, action, data, actor):
                      if x.get('status')!='VerifiedQuotation']
             if not_approved:raise ValueError('Review all fee decisions before final approval: '+', '.join(not_approved[:8]))
         now=utc(); who=audit_actor.actor_name(actor)
-        if current=='COO_APPROVED' and action=='return_manager':
+        if current in ('WITH_COO','COO_APPROVED') and action in ('return_manager','return_coo'):
             if rec.get('journeyPosting') or any(x.get('postedId') for x in lines):
                 raise ValueError('Posted invoices require a ledger correction before reopening')
             for line in lines:
@@ -1492,8 +1652,7 @@ def transition_review(rid, action, data, actor):
                 line.setdefault('reviewDecisionHistory',[]).append({**decision,'reopenedAt':now,'reopenedBy':who,'reason':reason})
                 line['status']='Pending'
                 line['amountVerified']=False
-            rec.pop('cooApprovedAt',None)
-            rec.pop('cooApprovedBy',None)
+            for k in ('cooApprovedAt','cooApprovedBy','approvedByRole','finalApprovedAt','finalApprovedBy','finalApprovedRole'):rec.pop(k,None)
         rec['workflowStage']=next_stage;rec['workflowVersion']=4
         entry={'action':action.upper(),'from':current,'to':next_stage,'at':now,'by':who,'byId':(actor or {}).get('id'),'reason':reason}
         rec.setdefault('workflowHistory',[]).append(entry)
@@ -1502,6 +1661,7 @@ def transition_review(rid, action, data, actor):
         if action=='user_complete':rec['userReviewedAt']=now;rec['userReviewedBy']=who
         if action=='manager_submit':rec['managerReviewedAt']=now;rec['managerReviewedBy']=who
         if action=='coo_finalize':rec['cooApprovedAt']=now;rec['cooApprovedBy']=who;rec['approvedByRole']=role
+        if action=='coo_approve':rec['finalApprovedAt']=now;rec['finalApprovedBy']=who;rec['finalApprovedRole']='COO' if (actor or {}).get('role')=='coo' else 'Administrator'
         if next_stage=='RETURNED_USER':rec.pop('cooReviewedAt',None);rec.pop('cooReviewedBy',None);rec.pop('cooReviewedRole',None);rec.pop('reviews',None)   # 1C52: the corrected version is reviewed again
         conn.execute('UPDATE bm_invoice_verifications SET payload=?,updated_at=? WHERE id=?',(packed(rec),now,rid))
         audit_actor.log_event(conn,'invoice_verification',rid,'WORKFLOW_'+action.upper(),actor,
@@ -1510,16 +1670,16 @@ def transition_review(rid, action, data, actor):
     return rec
 
 def coo_review(rid, actor, note=''):
-    """1C52: anyone with the Review right (not only the COO) marks the invoice review as reviewed once the user sent it
-    to the manager. Nothing else changes; several reviewers may each add their review."""
+    """1C52: anyone with the Review right (not only the COO) marks an invoice the manager approved as reviewed. Nothing else
+    changes; several reviewers may each add their review. Since 1D85 only for the checks approved before the COO became the last step."""
     import record_review
     with db.connect(DB,timeout=20) as conn:
         conn.execute('BEGIN IMMEDIATE');_table(conn)
         row=conn.execute('SELECT payload FROM bm_invoice_verifications WHERE id=? FOR UPDATE',(rid,)).fetchone()
         if not row:raise KeyError('Verification not found')
         rec=json.loads(row[0])
-        # 1C37: as soon as the user has sent it to the manager (approval step), or after the approval
-        if _stage(rec) not in ('COO_REVIEW','COO_APPROVED','MANAGER_REVIEW','RETURNED_MANAGER'):raise ValueError('An invoice is reviewed after the user has sent it to the manager')
+        # 1D85: the COO approves the invoices himself now. The mark is left for those the manager approved alone, before that
+        if not _old_approval(rec):raise ValueError('The COO approves this invoice after the manager: it needs no extra review')
         st=_stage(rec)
         try:entry=record_review.add(rec,actor,note,st)
         except record_review.AlreadyReviewed as exc:raise ValueError(str(exc))
@@ -1723,7 +1883,7 @@ def add_support(rid,line_id,data,actor):
         conn.execute('BEGIN IMMEDIATE');_table(conn)
         rec,line=_support_line(conn,rid,line_id)
         role=_workflow_actor(actor);stage=_stage(rec)
-        if stage in ('COO_REVIEW','COO_APPROVED') or (stage in ('MANAGER_REVIEW','RETURNED_MANAGER') and role not in ('manager','admin')):
+        if stage in ('COO_REVIEW','WITH_COO','COO_APPROVED') or (stage in ('MANAGER_REVIEW','RETURNED_MANAGER') and role not in ('manager','admin')):
             raise PermissionError('Return this invoice to the responsible reviewer before adding evidence')
         if line['status']=='Confirmed':raise ValueError('Confirmed fee evidence cannot be changed')
         same=next((d for d in line.get('supportDocuments') or [] if d.get('sha256')==digest),None)
@@ -1943,8 +2103,20 @@ def annotate_blockers(rec):
         summary=invoice_net_reconciliation(rec)
     except Exception:
         return rec
-    for line in rec['lines']:
+    priced={q['id']:q for q in options}
+    try:maybe=maybe_same(rec['lines'],options) if _stage(rec) in ('USER_REVIEW','RETURNED_USER') else {}
+    except Exception:maybe={}
+    for i,line in enumerate(rec['lines']):
         if not isinstance(line,dict):continue
+        if i in maybe and line.get('matchBasis')!='manual':line['maybe']={'id':maybe[i]['id'],'description':maybe[i].get('description') or ''}
+        else:line.pop('maybe',None)
+        q=priced.get(line.get('quoteRowId'));part=_part_of(line,q,rec['lines'])
+        if part is None:line.pop('quotedPart',None)
+        else:
+            f=lambda x:('%.3f'%x).rstrip('0').rstrip('.')   # noqa: E731
+            n,share=part;whole=_rows_are_whole(line,q,rec['lines']);m=numeric(q.get('qty'))
+            say='one of %d rows, together what was quoted'%whole if whole and not (n and m and n<m) else ('the %s %s quoted are on the other row%s'%(f(m),q.get('uom') or '','s' if sum(1 for x in rec['lines'] if x.get('quoteRowId')==q['id'])>2 else '')).replace('  ',' ') if not n else ('%s of %s %s'%(f(n),f(m),q.get('uom') or line.get('uom') or '')).strip()
+            line['quotedPart']={'total':share,'say':say,'same':money_equal(share,line.get('netRM'))}
         if billed.get(line.get('quoteRowId')):line['billedBefore']=billed[line['quoteRowId']]
         if billed.get('proof:'+str(line.get('id'))):line['proofAlsoOn']=billed['proof:'+str(line.get('id'))]
         try:line['approvalBlockers']=[] if line.get('status') in ('Confirmed','VerifiedQuotation') else _confirm_blockers(rec,line,options,summary,billed)
@@ -2115,7 +2287,7 @@ def update_line(rid,line_id,data,actor):
         if not row:raise KeyError('Verification not found')
         rec=json.loads(row[0]);line=next((v for v in rec['lines'] if v['id']==line_id),None)
         stage=_stage(rec);role=_workflow_actor(actor)
-        if stage in ('COO_REVIEW','COO_APPROVED'):
+        if stage in ('COO_REVIEW','WITH_COO','COO_APPROVED'):
             raise PermissionError('This invoice is with the manager or approved: return it to the user first, then correct it')
         if stage in ('MANAGER_REVIEW','RETURNED_MANAGER') and role not in ('manager','admin'):
             raise PermissionError('Manager review is read-only to User')
@@ -2385,7 +2557,7 @@ def post_to_journey(rid, data, actor):
         rec=json.loads(row[0])
         if rec.get('journeyPosting'):return rec
         if _stage(rec)!='COO_APPROVED':
-            raise ValueError('The manager must approve the invoice before it goes to Journey')
+            raise ValueError('The COO must approve the invoice before it goes to Journey' if _stage(rec)=='WITH_COO' else 'The manager and the COO must approve the invoice before it goes to Journey')
         lines=rec.get('lines') or []
         if not lines or any(x.get('status')!='VerifiedQuotation' or not x.get('amountVerified') for x in lines):
             raise ValueError('Every fee needs a current approval of its original invoice amount')
@@ -2498,7 +2670,12 @@ def post_to_journey(rid, data, actor):
 # Read-only aggregation for the Invoice Verification dashboard. Figures are computed from the
 # saved reviews exactly as the per-invoice dashboard does (complete quotation scopes only).
 ROLE_QUEUE_STAGES={'user':('USER_REVIEW','RETURNED_USER'),'manager':('MANAGER_REVIEW','RETURNED_MANAGER','COO_REVIEW'),
-                   'coo':(),'admin':('USER_REVIEW','RETURNED_USER','MANAGER_REVIEW','RETURNED_MANAGER','COO_REVIEW')}
+                   'coo':('WITH_COO',),'admin':('USER_REVIEW','RETURNED_USER','MANAGER_REVIEW','RETURNED_MANAGER','COO_REVIEW','WITH_COO')}
+
+def _queue_stages(actor):
+    """the stages that wait for this account; a COO who also has the Approve right does the manager's part too"""
+    stages=ROLE_QUEUE_STAGES.get(_workflow_actor(actor),())
+    return stages+('WITH_COO',) if _final_approver(actor) and 'WITH_COO' not in stages else stages
 
 def _parse_time(value):
     text=str(value or '').strip()
@@ -2528,6 +2705,8 @@ def review_metrics(rec):
     for qid,group in groups.items():
         quoted=numeric(quotes[qid].get('total'));values=[numeric(x.get('netRM')) for x in group]
         if quoted is None or any(v is None for v in values):continue
+        parts=[part_price(x,quotes[qid],lines) for x in group]      # 1D85: a part of the quantity against the price of that part
+        if all(p is not None for p in parts):quoted=round(sum(parts),2)
         subtotal=round(sum(values),2);comparable_invoice+=subtotal;comparable_quote+=quoted
         diff=round(subtotal-quoted,2)
         label=str(quotes[qid].get('description') or group[0].get('description') or 'Fee')
@@ -2540,6 +2719,7 @@ def review_metrics(rec):
     unexplained=[x for x in exceptions if x.get('status') not in ('Flagged','VerifiedQuotation') and len(str(x.get('reason') or '').strip())<10]
     approved=sum(1 for x in lines if x.get('status')=='VerifiedQuotation')
     stage=_stage(rec);history=[h for h in (rec.get('workflowHistory') or []) if isinstance(h,dict)]
+    done=(rec.get('finalApprovedAt') or rec.get('cooApprovedAt')) if stage=='COO_APPROVED' else None
     stage_since=(history[-1].get('at') if history else None) or rec.get('createdAt')
     last=history[-1] if history else None
     invoice_date=str(rec.get('invoiceDate') or '')
@@ -2551,7 +2731,7 @@ def review_metrics(rec):
     return {'id':rec.get('id'),'quotationNumber':rec.get('quotationNumber'),'invoiceRef':rec.get('invoiceRef'),'supplier':rec.get('supplier'),
             'project':rec.get('project'),'invoiceDate':invoice_date,'month':month,'stage':stage,'createdAt':rec.get('createdAt'),
             'createdBy':rec.get('createdBy'),'cooReviewed':bool(rec.get('cooReviewedAt')),'cooReviewedBy':rec.get('cooReviewedBy') or '','reviews':_review_summary(rec),'stageSince':stage_since,'waitingDays':None if stage=='COO_APPROVED' else _days_between(stage_since),
-            'cycleDays':_days_between(rec.get('createdAt'),rec.get('cooApprovedAt')) if rec.get('cooApprovedAt') else None,
+            'cycleDays':_days_between(rec.get('createdAt'),done) if done else None,
             'journeyPosted':bool(rec.get('journeyPosting') or any(x.get('postedId') for x in lines)),
             'lineCount':len(lines),'approvedCount':approved,'exceptionCount':len(exceptions),'unexplainedCount':len(unexplained),
             'evidencePendingCount':sum(1 for x in lines if x.get('evidencePending')),'tripProofOpen':transport_open,
@@ -2560,9 +2740,9 @@ def review_metrics(rec):
             'unmatchedCount':len(unmatched),'overItems':sorted(over_items,key=lambda x:-x['diff'])[:5],'reasons':reasons,
             'returns':sum(1 for h in history if str(h.get('action','')).startswith('RETURN')),
             'lastAction':{'action':last.get('action'),'by':last.get('by'),'at':last.get('at'),'reason':last.get('reason')} if last else None,
-            'userReviewedBy':rec.get('userReviewedBy'),'managerReviewedBy':rec.get('managerReviewedBy'),'cooApprovedBy':rec.get('cooApprovedBy'),
+            'userReviewedBy':rec.get('userReviewedBy'),'managerReviewedBy':rec.get('managerReviewedBy'),'cooApprovedBy':rec.get('cooApprovedBy'),'finalApprovedBy':rec.get('finalApprovedBy') or '',
             # 1D75: for the list in Excel: the tax and the total the paper prints, and the day of the approval
-            'sst':numeric((rec.get('sourceSummary') or {}).get('sstRM')),'gross':numeric((rec.get('sourceSummary') or {}).get('grossRM')),'approvedAt':rec.get('cooApprovedAt')}
+            'sst':numeric((rec.get('sourceSummary') or {}).get('sstRM')),'gross':numeric((rec.get('sourceSummary') or {}).get('grossRM')),'approvedAt':done}
 
 def awaiting_count(actor):
     """1C42 · Only the number of reviews waiting for this person (the navigation badge and the bell) — the same rule as
@@ -2571,14 +2751,14 @@ def awaiting_count(actor):
     with db.connect(DB,timeout=15) as conn:
         _table(conn)
         texts=payload_cache.payloads(conn,'bm_invoice_verifications',order='created_at DESC',limit=1000)
-    stages=ROLE_QUEUE_STAGES.get(role,())
+    stages=_queue_stages(actor)
     rev=_reviewer_queue(actor)
     n=0
     for t in texts:
         try:rec=json.loads(t)
         except (TypeError,ValueError):continue
         st=_stage(rec)
-        if st in stages or (rev and st=='COO_APPROVED' and not _review_summary(rec)):n+=1   # 1C52: reviewers, not only the COO
+        if st in stages or (rev and _old_approval(rec) and not _review_summary(rec)):n+=1   # 1C52: reviewers, not only the COO
     return {'role':role,'awaitingMe':n}
 
 def overview(actor):
@@ -2587,9 +2767,9 @@ def overview(actor):
         _table(conn)
         rows=[(t,) for t in payload_cache.payloads(conn,'bm_invoice_verifications',order='created_at DESC',limit=1000)]
     metrics=[review_metrics(json.loads(r[0])) for r in rows]
-    queue_stages=ROLE_QUEUE_STAGES.get(role,())
+    queue_stages=_queue_stages(actor)
     rev=_reviewer_queue(actor)
-    queue=sorted([m for m in metrics if m['stage'] in queue_stages or (rev and m['stage']=='COO_APPROVED' and not (m.get('reviews') or m.get('cooReviewed')))],key=lambda m:-(m['waitingDays'] or 0))   # 1C36/1C52: a reviewer's queue = approved, not reviewed yet (one review is enough)
+    queue=sorted([m for m in metrics if m['stage'] in queue_stages or (rev and m['stage']=='COO_APPROVED' and not m['finalApprovedBy'] and not (m.get('reviews') or m.get('cooReviewed')))],key=lambda m:-(m['waitingDays'] or 0))   # 1C36/1C52: a reviewer's queue = approved, not reviewed yet (one review is enough)
     by_stage={s:{'count':0,'waitingDays':[]} for s in WORKFLOW_STAGES}
     suppliers={};months={};families={};reasons={}
     for m in metrics:
@@ -2624,8 +2804,8 @@ def overview(actor):
 
 def delete_review(rid, actor):
     """V132B: remove an invoice review (never touches Journey or the quotation document).
-    Approved reviews: Admin only. Open reviews: Admin / COO / Manager, or the User who created it
-    while it is still with the User."""
+    Approved reviews: Admin only, and the COO while the last approval is still his. Open reviews: Admin / COO / Manager, or the
+    User who created it while it is still with the User."""
     role=(actor or {}).get('role','')   # 1C91: the account's own role — deleting is not an approval step
     with db.connect(DB,timeout=20) as conn:
         conn.execute('BEGIN IMMEDIATE');_table(conn)
@@ -2636,6 +2816,8 @@ def delete_review(rid, actor):
             raise ValueError('This review is linked to posted Journey fees and must be retained')
         if stage=='COO_APPROVED' and role!='admin':
             raise PermissionError('This invoice check is already approved: only an administrator can delete it')
+        if stage=='WITH_COO' and role not in ('admin','coo'):
+            raise PermissionError('The manager approved this invoice and it is with the COO now: send it back first')
         if role=='user':
             mine=rec.get('createdByUserId')==(actor or {}).get('id') or rec.get('createdBy')==audit_actor.actor_name(actor)
             if not mine or stage not in ('USER_REVIEW','RETURNED_USER'):

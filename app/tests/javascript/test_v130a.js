@@ -7,7 +7,7 @@ const elements={bmDetailSide:{innerHTML:'',hidden:true},bmDetailOverlay:{hidden:
 let role='user';
 const context={state:{record:null,dashboardFilter:'all',showAllFees:false,folds:new Set()},E:id=>elements[id]||({}),esc,can:(...r)=>r.includes(role),canPrepare:()=>['user','admin'].includes(role),canApprove:()=>['manager','admin'].includes(role),   /* 1C91: as the page decides them with the role defaults */
  closeSide:()=>{},wizard:()=>{},render:()=>{},stageOf:()=>context.state.record?.workflowStage||'USER_REVIEW',console};
-vm.createContext(context);
+context.BMFeeBoard=require(__dirname+'/../../web/fee_match_board.js');vm.createContext(context);
 const a=source.indexOf('function feeDiagnosis(r,q,delta,split=false){'),b=source.indexOf('const CODES=window.BM_VERIFICATION_CODES||{};',a);
 assert(a>0&&b>a);
 vm.runInContext(source.slice(a,b)+';globalThis.qa={feeDiagnosis,investigateFee,equipmentOf,equipmentConflict,causeBreakdown,dashboardData,dashboardHtml,showSide,REASON_CATEGORIES};',context);
@@ -61,9 +61,9 @@ let causes=causeBreakdown(rec);assert.deepEqual(causes.map(c=>c.key).sort(),['eq
 let html=dashboardHtml(rec);
 assert(!html.includes('bm-stepper'));assert.equal((html.match(/>Needs a reason</g)||[]).length,4);
 assert(html.includes('Why the invoice differs'));assert(html.includes('data-dash-filter="cause:tax"'));
-assert(!html.includes('<img src=x'));assert(html.indexOf('bm-dash-fees')<html.indexOf('vx-more-fold')&&html.indexOf('vx-more-fold')<html.indexOf('bm-cause-graph'));
+assert(!html.includes('<img src=x'));assert(html.indexOf('class="fb')<html.indexOf('vx-more-fold')&&html.indexOf('vx-more-fold')<html.indexOf('bm-cause-graph'));
 context.state.dashboardFilter='cause:tax';html=dashboardHtml(rec);
-assert(html.includes('SST / tax in amount · 1 fee(s)'));assert(html.includes('data-dash-line="b"'));assert(!html.includes('class="bm-dash-fee" data-dash-line="a"'));
+assert(html.includes('SST / tax in amount · 1 fee(s)'));assert(html.includes('data-dash-line="b"'));assert(!html.includes('data-fb-line="a"')&&html.includes('data-fb-line="b"'));
 context.state.dashboardFilter='all';
 
 // Drawer: comparison table, AI findings, keyboard reason form for User only.

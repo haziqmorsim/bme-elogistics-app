@@ -39,7 +39,8 @@ check('unknown wording proved by unique amount',got=={0:'x',1:'h'},got)
 T='TRANSPORTATION CHARGES BY TRAILER'
 got=M([L(T,5850),L(T,3250),L(T,3250)],[Q('a',T,5850),Q('b',T,3250),Q('c',T,2600)])
 check('repeated trailer trips: equal amounts pair, last pair is a price variance',got=={0:'a',1:'b',2:'c'},got)
-check('two identical invoice rows, one quoted row: no guess',M([L('CMC',1),L('CMC',1)],[Q('a','CMC',1)])=={})
+check('two identical invoice rows, one quoted row: one is it, the other is one too many (1D85)',M([L('CMC',1),L('CMC',1)],[Q('a','CMC',1)])=={0:'a'})
+check('two rows of the same fee at two prices, one quoted row: no guess',M([L('CMC',1.2),L('CMC',.9)],[Q('a','CMC',1)])=={})
 
 print(f'\nV136A PYTHON TESTS: {ok} passed, {fail} failed')
 raise SystemExit(1 if fail else 0)

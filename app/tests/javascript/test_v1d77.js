@@ -11,7 +11,7 @@ function page() {
   const log = [], mk = () => ({ hidden: true, innerHTML: '', className: '', id: '', setAttribute() {}, after(x) { els[x.id || x.className] = x; } });
   const els = {}, pdf = { files: [], closest: () => lab }, lab = mk(), hero = mk(), scan = { click: () => log.push('scan ' + pdf.files[0].name) };
   const state = { record: null, step: 'details', many: null, tried: false };
-  const sb = { state, canScan: () => true, scanGate: () => {}, document: { createElement: mk, querySelector: q => q === 'header.vx-top' ? hero : els[q.replace(/^[.#]/, '')] || null }, E: id => id === 'pdf' ? pdf : id === 'scan' ? scan : els[id] || null,
+  const sb = { state, canScan: () => true, scanGate: () => {}, vxDropPick: () => { state.dropped = (state.dropped || 0) + 1; }, document: { createElement: mk, querySelector: q => q === 'header.vx-top' ? hero : els[q.replace(/^[.#]/, '')] || null }, E: id => id === 'pdf' ? pdf : id === 'scan' ? scan : els[id] || null,
     DataTransfer: function () { const a = []; this.items = { add: x => a.push(x) }; this.files = a; }, esc: x => String(x), msg: t => log.push(t),
     showSelectedPdf: () => { state.record = null; state.tried = false; state.file = pdf.files[0] || null; log.push('open ' + (pdf.files[0] ? pdf.files[0].name : '-')); sb.vxWaitShow(); } };
   vm.createContext(sb); vm.runInContext(code + ';this.vxTake=vxTake;this.vxNextFile=vxNextFile;this.vxWaitShow=vxWaitShow;this.vxManyLeft=vxManyLeft', sb);
@@ -51,7 +51,7 @@ function page() {
   check('it is finished for this person: the next one of the own queue with one click', !p.bar().hidden && /Next: J2701-02 \u00b7 INV-2/.test(p.bar().innerHTML) && /Alpha Example, and 1 more after it/.test(p.bar().innerHTML) && /data-vx-mine="b">Open it/.test(p.bar().innerHTML), p.bar().innerHTML);
   p.state.record = { id: 'b' }; p.sb.vxWaitShow(); check('… the next one is open: no line', p.bar().hidden);
   p.state.record = { id: 'a' }; p.state.overview.queue = [{ id: 'a' }]; p.sb.vxWaitShow(); check('… nothing else waits: no line', p.bar().hidden); }
-check('approved, and its fees are not in Journey yet: that comes first', /state\.done=act==='coo_finalize'&&!d\.record\.inJourney\?'':d\.record\.id/.test(iv) && /state\.done=rec\.id;state\.overview=null;vxQueueSoon\(\)/.test(iv));
+check('approved, and its fees are not in Journey yet: that comes first', /state\.done=act==='coo_approve'&&!d\.record\.inJourney\?'':d\.record\.id/.test(iv) && /state\.done=rec\.id;state\.overview=null;vxQueueSoon\(\)/.test(iv));
 check('the field takes several files, and the drop too', /<input id="pdf" type="file" multiple /.test(web('invoice_verification.html')) && /vxTake\(all\)\}\);/.test(iv) && !/One file at a time/.test(iv));
 check('what was read says which one of how many, and can be skipped', /\$\{state\.nth\} of \$\{state\.total\}/.test(iv) && /data-vx-next>Skip this one/.test(iv));
 check('a scan that was stopped does not take the stop of the next one away', /if\(scanRequest&&scanRequest\.signal===signal\)scanRequest=null/.test(iv));

@@ -37,7 +37,7 @@ check('the address follows the job on the page (after Duplicate)', 'function ope
 
 import invoice_verification as iv   # noqa: E402
 check('an invoice that moved on meanwhile says so in words', issubclass(iv.Moved, ValueError) and iv.MOVED_ON['COO_APPROVED'] == 'This invoice is already approved.'
-      and set(iv.MOVED_ON) == {'USER_REVIEW', 'RETURNED_USER', 'MANAGER_REVIEW', 'RETURNED_MANAGER', 'COO_REVIEW', 'COO_APPROVED'})
+      and set(iv.MOVED_ON) == {'USER_REVIEW', 'RETURNED_USER', 'MANAGER_REVIEW', 'RETURNED_MANAGER', 'COO_REVIEW', 'WITH_COO', 'COO_APPROVED'})
 js = read('web/invoice_verification.js')
 check('… and the page is shown as it stands now', "except verification.Moved as exc:return self.respond(409,{'error':str(exc),'moved':True})" in srv
       and srv.index('except verification.Moved') < srv.index('except (ValueError,TypeError,json.JSONDecodeError)', srv.index('except verification.Moved')) and 'if(e.moved&&state.record?.id)await openReview(state.record.id)' in js)

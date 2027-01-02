@@ -71,7 +71,7 @@
   /** the manager sends it back */
   const back = o => open({ key: 'b:' + o.id, title: `Send ${o.name} back${o.to ? ' to ' + o.to : ''}`, ask: 'What has to change?', reasons: o.kind === 'invoice' ? INVOICE : JOB, about: o.about,
     words: { label: o.to ? `Message to ${o.to}` : 'Message', hint: o.kind === 'invoice' ? 'For example: the forwarding fee is RM 50 more than quoted. Ask for a new invoice.' : 'For example: this fee was RM 3,450 in December. Ask for the same price.' },
-    need: 'Click a reason, or write what has to change.', warn: o.warn, start: o.start, max: o.kind === 'invoice' ? 900 : 1200, say: `${o.to || 'The user'} is told, and sees this at the top of the ${o.kind === 'invoice' ? 'invoice' : 'job'}.`, button: 'Send back', send: o.send });
+    need: 'Click a reason, or write what has to change.', warn: o.warn, start: o.start, max: o.kind === 'invoice' ? 900 : 1200, say: `${o.to || 'The user'} is told, and sees this at the top of the ${o.kind === 'invoice' ? 'invoice' : 'job'}.${o.also ? ` ${o.also} is told too.` : ''}`, button: 'Send back', send: o.send });
   /** it goes to the manager again, with what was changed */
   const again = o => open({ key: 'a:' + o.id, title: `Send ${o.name} to ${o.to || 'the manager'} again`, asked: { title: 'What was asked', reason: o.reason }, ask: 'What did you change?', reasons: DONE[o.kind === 'invoice' ? 'invoice' : 'job'],
     words: { label: 'Your answer', hint: 'If there is more to say. It can stay empty.' }, max: o.kind === 'invoice' ? 900 : 1200, button: 'Send', send: o.send });

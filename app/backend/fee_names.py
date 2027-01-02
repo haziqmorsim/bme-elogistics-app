@@ -148,10 +148,14 @@ RULES = [
     # ── 1D62: names of suppliers' papers that no rule knew: short forms, spellings and Malay ──
     # what a paper writes behind the fee: "… Container No: ABCU1234567", "… ETA 12/08/2026", "… as per quotation QT-1"
     [r"([A-Z)])[\s,;/-]+(?:(?:CONTAINER|BOOKING|VESSEL|VOYAGE|JOB|PROJECT|INV(?:OICE)?|D/?O|B/?L|P/?O|TRUCK|LORRY)\s*(?:NO|NOS|NUMBER)\b\.?\s*[:#]?\s*\S*\d.*|(?:ETA|ETD)\b\s*[:.]?\s*\S.*|(?:REMARKS?|NOTES?)\s*[:.]\s*\S.*|AS\s+PER\s+(?:QUOTATION|QUOTE|ATTACH|AGREED|OUR)\b.*|[A-Z]{4}\s?\d{7}\b.*)$", "$1"],
+    # 1D85: the number of a box behind the fee ("Haulage ABCU1234567", "THC (ABCU 123456-7)"): which box it was for, no part of the name
+    [r"(?<=[A-Z)\d])[\s,;:/&(-]+[A-Z]{3}[UJZ][\s-]?\d{6}[\s-]?\d\b\s*\)?", ""],
+    [r"^\s*[A-Z]{3}[UJZ][\s-]?\d{6}[\s-]?\d\b[\s,;:/-]+(?=[A-Z])", ""],
     [r"\bT\s+H\s+C\b", "THC"],
     [r"^\s*E\s*-?\s*DO\s*$", "D/O"],
     [r"\bSMK\s+DAGANG\s*NET\b", "SMK"],
-    [r"\b(EDI|SMK)((?:\s+(?:FEES?|CHARGES?))?)\s*\(?\s*(?:FORM\s+)?K\s?[1289]\b\s*\)?", "$1$2"],
+    [r"\b(EDI|SMK)((?:\s+(?:FEES?|CHARGES?))?)\s*[-:]?\s*\(?\s*(?:FORM\s+)?K\s?[1289]\b(?!\s*(?:DECLARATION|CLEARANCE|PERMIT))\s*\)?", "$1$2"],
+    [r"\bK\s?[1289]\s+(EDI|SMK)\b(?!\s*[+&/])", "$1"],
     [r"\bFORWARDING\s+AGENCY\b", "FORWARDING"],
     [r"\bWAR\s+RISK\s+PREMIUM\b", "WAR RISK SURCHARGE"],
     [r"\bA\s*/\s*FREIGHT\b", "AIR FREIGHT"],

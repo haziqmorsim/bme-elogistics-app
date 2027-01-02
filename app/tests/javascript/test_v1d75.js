@@ -55,7 +55,7 @@ check('the button of the top bar', /verification:\['↓ Export invoices'/.test(w
   check('a fee of the lorry asks for its trip, a paper or a tax does not', ['Container haulage 40HC', 'Waiting time', 'Lorry 10T', 'Unstuffing', 'Delivery to site'].every(t) && !['Delivery order fee', 'Ocean freight', 'Seal', 'Documentation'].some(t), ['Container haulage 40HC', 'Waiting time', 'Lorry 10T', 'Unstuffing', 'Delivery to site', 'Delivery order fee', 'Ocean freight', 'Seal', 'Documentation'].map(t)); }
 
 /* 3b · the figures of the invoice add up, and the word on a fee says what it needs */
-{ const box = { state: { dashboardFilter: 'all', showAllFees: false }, esc: v => String(v ?? '') }; vm.createContext(box);
+{ const box = { state: { dashboardFilter: 'all', showAllFees: false }, esc: v => String(v ?? ''), BMFeeBoard: require('../../web/fee_match_board.js') }; vm.createContext(box);
   vm.runInContext(cut(iv, 'function dashboardData(rec){', 'const CODES=window.BM_VERIFICATION_CODES||{};') + ';globalThis.fn={dashboardData,dashboardHtml,feePill};', box);
   const fee = (id, netRM, quoteRowId, more = {}) => ({ id, description: id, netRM, quoteRowId, flags: [], status: 'Pending', ...more });
   const rec = { invoiceRef: 'T', quotationNumber: 'J', supplier: 'S', workflowStage: 'USER_REVIEW', lines: [fee('Sea', 4900, 'q1'), fee('THC', 1720, 'q2'), fee('Storage', 350, null)], quoteFeeOptions: [{ id: 'q1', total: 4900, description: 'Sea' }, { id: 'q2', total: 1600, description: 'THC' }] };
@@ -76,7 +76,7 @@ check('the button of the top bar', /verification:\['↓ Export invoices'/.test(w
 
 /* 5 · the page that scans an invoice: what comes first stands first */
 { const h = web('invoice_verification.html'), at = s => h.indexOf(s);
-  check('the file, then the job (it is found on the paper); what the system does by itself is not on the page', at('id="pdf"') > 0 && at('id="pdf"') < at('id="quoteFind"') && at('id="quoteFind"') < at('id="supplier"') && /<div class="vx-twice">[^\n]*id="pageMode"/.test(h) && /\.vx-twice\{[^}]*display:none/.test(web('bm_verification_v132.css') + h));
+  check('the job, its supplier, then the file (1D85); what the system does by itself is not on the page', at('id="quoteFind"') > 0 && at('id="quoteFind"') < at('id="vpSups"') && at('id="vpSups"') < at('id="pdf"') && /<div class="vx-twice">[^\n]*id="quote"[^\n]*id="supplier"[^\n]*id="pageMode"/.test(h) && /\.vx-twice\{[^}]*display:none/.test(web('bm_verification_v132.css') + h));
   check('every field is there once', ['pdf', 'scan', 'clearScan', 'quoteFind', 'quote', 'supplier', 'pageMode', 'pageRange', 'invoiceRef', 'feeCount', 'currencyVerified', 'pagesReviewed', 'supplierReason', 'create'].every(k => h.split(`id="${k}"`).length === 2)); }
 for (const f of ['bm_ask.js', 'invoice_sheet.js']) check('English only: ' + f, !/[\u3400-\u9fff]/.test(web(f)));
 console.log(`1D75: ${P} passed, ${F} failed`); process.exit(F ? 1 : 0);

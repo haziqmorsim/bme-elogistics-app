@@ -35,7 +35,7 @@ nt_js = read('web/bm_notify.js')
 # ── static ──────────────────────────────────────────────────────────────────────────────────────────────
 check('the quotation pick reads the printed references and the DO numbers', 'function vxPickBody(inv)' in vx and 'printedRefs:(inv.printedRefs||[])' in vx
       and "deliveryOrderRefs:f.deliveryOrderRefs||''" in vx)
-check('likely quotations are listed with why, one click to use', 'data-vx-use=' in vx and 'class="vx-pick-list"' in vx)
+check('likely jobs are listed with why, one click to take one (1D85: nothing is taken by itself)', 'PK.first(state.quotes,{likely,' in vx and 'data-vp-job=' in read('web/invoice_pick.js') and 'class="why"' in read('web/invoice_pick.js') and 'vxAutoPick' not in vx)
 check('the same invoice already being checked: shown after the scan, must be ticked to go on, sent to the server',
       'function vxDupHtml()' in vx and "duplicateOk:!!E('flowDupOk')?.checked" in vx and "'/api/invoice-verification/duplicates?'" in vx)
 check('"Check the supplier\'s invoice" opens AI Verification with the quotation and supplier chosen (#check=)',
@@ -52,7 +52,7 @@ check('delivery from a work order: the quotation\'s route, cargo, request and th
       'async function fillFromWo(b,woNo)' in dl_js and 'await loadLinks(true)' in dl_js)
 check('quotation list: rates ending or ended; no "Approved · no work order"', "status==='~ending'" in qwb and 'ending:ratesEnding(x)' in qwb and "['~ending','Validity ending ≤ 7 days',all.filter(r=>r.ending).length]" in read('web/job_dashboard.js')   # 1C69: the overview counts them
       and '~nowo' not in qwb and '~nowo' not in read('web/quotation_workbench.html'))
-check('the suggestion index is rebuilt for the new fields (finalized, winner)', "'quotation_suggest_index_1d80'" in read('backend/invoice_verification.py'))
+check('the suggestion index is rebuilt for the new fields (finalized, winner)', "'quotation_suggest_index_1d85'" in read('backend/invoice_verification.py'))
 
 # ── unit: company names compared as company names ──────────────────────────────────────────────────────
 import invoice_verification as ivu

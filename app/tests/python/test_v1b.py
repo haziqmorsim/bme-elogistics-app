@@ -58,7 +58,7 @@ check('idempotent DDL remembered after commit', '_DDL_DONE' in db and '_IDEMPOTE
 
 # ── front end
 ivjs = read('web/invoice_verification.js')
-check('no second quotation picker after a scan', 'Choose a quotation to compare' not in ivjs and 'vxUseSelection' not in ivjs and 'vx-pick-hint' in ivjs)
+check('no second quotation picker after a scan', 'Choose a quotation to compare' not in ivjs and 'vxUseSelection' not in ivjs and 'vxQuotePicker' not in ivjs and ivjs.count("E('quoteFindList').innerHTML") == 1)   # 1D85: one place to choose the job, before the scan
 check('choosing the supplier on the left opens the comparison', "E('supplier').addEventListener('change'" in ivjs)
 check('saving a fee does not wait for the list reload', 'render();await loadRecords();' not in ivjs)
 for page in ('web/index.html', 'web/quotation_workbench.html', 'web/invoice_verification.html'):

@@ -3,7 +3,7 @@
 function tm(hay,q){q=String(q||'').trim();if(!q)return true;const S0=typeof window!=='undefined'?window.BMSmartSearch:null;if(S0&&S0.textMatch)return S0.textMatch(hay,q);const h=[].concat(hay).map(v=>String(v==null?'':v)).join(' ').toLowerCase();return q.toLowerCase().split(/[,\uff0c;\uff1b\u3001]+/).every(p=>p.trim().split(/\s+/).filter(Boolean).every(w=>h.includes(w)))}
 const E=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const state={quotes:[],quote:null,ocr:null,record:null,scanToken:'',sourceFile:'',evidence:null,csrf:'',role:'',previewEdits:{},step:'details',showAllFees:false,selectedFee:null,dashboardFilter:'all'};
+const state={quotes:[],quote:null,ocr:null,record:null,scanToken:'',sourceFile:'',evidence:null,csrf:'',role:'',previewEdits:{},step:'details',showAllFees:false,selectedFee:null,dashboardFilter:'all',vp:{q:'',at:0,via:'',list:[]},jobsAt:0,fit:null};
 let scanRequest=null;
 function wizard(step){
  // V132A: Overview · Scan invoice · Review · Price history. Manager / COO work happens
@@ -30,7 +30,8 @@ function wizard(step){
  if(step==='history'&&typeof renderHistoryTool==='function')renderHistoryTool();
  if(step==='compare'&&ready)render();
  if(step==='details'&&state.many&&state.many.done.size&&state.many.done.size<state.many.x.invoices.length&&previous!=='details')vxManyShow();
- else if(step==='details'&&state.record&&previous!=='details'){E('review').innerHTML='';state.step='details';vxLook('start')}
+ else if(step==='details'&&state.record&&previous!=='details'){E('review').innerHTML='';state.step='details';vxLook('start');vxWide(false);if(state.ocr){state.ocr=null;vxDropPick()}else vxFreshPick()}
+ if(step==='details'){vpJobs().catch(()=>{});vpShow()}
  if(typeof window.vxScrollTop==='function')window.vxScrollTop();else window.scrollTo?.({top:0,behavior:'instant'});
 }
 document.querySelectorAll('.bm-wizard [data-step]').forEach(b=>b.onclick=()=>wizard(b.dataset.step));
@@ -50,19 +51,19 @@ async function busy(button,action){button=button||{};button.disabled=true;try{aw
    Now the overview goes first, the workspace around it says who it is, and the jobs and the reviews come behind it */
 function whoAround(){try{const P=window.parent;return P!==window&&P.BM_CURRENT_USER&&P.BM_CSRF?{user:P.BM_CURRENT_USER,csrf:P.BM_CSRF}:null}catch(_){return null}}
 async function init(){try{const start=(location.hash||'').replace('#',''),over=!/^(?:review|check)=|^(?:details|history)$/i.test(start),up=whoAround(),me=up?Promise.resolve(up):api('/api/auth/me');
-state.overviewSoon=over?api('/api/invoice-verification/overview'):null;const jobs=api('/api/quotation-board');for(const p of [state.overviewSoon,jobs])p&&p.catch(()=>{});
+state.overviewSoon=over?api('/api/invoice-verification/overview'):null;const jobs=vpJobs(true);for(const p of [state.overviewSoon,jobs])p&&p.catch(()=>{});
 const a=await me;state.csrf=a.csrf;state.role=a.user?.role||'';state.user=a.user||{};state.approver=canApproveUser(state.user);const chip=E('vxRole');if(chip){chip.hidden=false;chip.textContent=({user:'User',manager:'Manager',coo:'COO',admin:'Administrator'}[state.role]||state.role)+(state.approver&&!['manager','admin'].includes(state.role)?' · Approver':'')+' · '+(a.user?.displayName||a.user?.username||'');}
-if(over)wizard('overview');const q=await jobs;state.quotes=q.quotations||[];
-E('quote').innerHTML='<option value="">Choose job no.</option>'+state.quotes.map(x=>`<option value="${esc(x.id)}">${esc(x.quotationNumber||x.project||x.id)} · ${esc(x.project||'')}</option>`).join('');scanGate();if(/^review=[a-f0-9-]{36}$/i.test(start))await openReview(start.slice(7));else if(/^check=/i.test(start))await vxCheckFor(start);else if(!over)wizard(['details','history'].includes(start)?start:'overview');}catch(e){msg(e.message,true);const o=E('overviewView');if(o)o.innerHTML=`<div class="vx-empty"><b>Could not load verification data</b><span>${esc(e.message)}</span></div>`;}}
-E('supplier').addEventListener('change',()=>{if(state.selecting||!state.ocr||state.record||!state.quote||!E('supplier').value)return;state.pickWhy='';if(state.ocr.invoices?.length===1)vxRenderScan(state.ocr).catch(e=>msg(e.message,true));});
+if(over)wizard('overview');await jobs;scanGate();if(/^review=[a-f0-9-]{36}$/i.test(start))await openReview(start.slice(7));else if(/^check=/i.test(start))await vxCheckFor(start);else if(!over)wizard(['details','history'].includes(start)?start:'overview');}catch(e){msg(e.message,true);const o=E('overviewView');if(o)o.innerHTML=`<div class="vx-empty"><b>Could not load verification data</b><span>${esc(e.message)}</span></div>`;}}
+E('supplier').addEventListener('change',()=>{if(!state.selecting)vpGoOn().catch(e=>msg(e.message,true))});
 E('quote').onchange=async()=>{const id=E('quote').value;state.quote=null;state.pickUsed=false;E('supplier').innerHTML='<option value="">Loading…</option>';if(!id)return;
 try{const o=await api('/api/quotation-board/'+id),q=o.quotation;
  // 1D79: who does the fumigation, the insurance or the lorry beside the comparison sends an invoice of his own: he can be chosen too
  if((q.services||[]).some(x=>String(x?.supplier||'').trim()))try{for(const x of (await api(`/api/invoice-verification/quotation/${id}/suppliers`)).suppliers)if(x.service&&!q.suppliers.some(y=>y.id===x.id))q.suppliers.push(x)}catch(_){}
  if(E('quote').value!==id)return;state.quote=q;
- // 1D21: an approved job has one supplier that may send the invoice — it is marked and taken at once
+ // 1D21: an approved job has one supplier that may send the invoice. 1D85: taken at once only when nobody else can have sent it (who does the fumigation,
+ // the insurance or the lorry beside the comparison sends one too): otherwise the person says who
  const won=quoteWinner(state.quote);E('supplier').innerHTML='<option value="">Choose supplier</option>'+state.quote.suppliers.filter(s=>String(s.name||'').trim()||s.id===won).map(s=>`<option value="${esc(s.id)}">${esc(s.name)}${s.id===won?' · chosen':s.service?' · '+esc(s.what):''}</option>`).join('');
- if(won){E('supplier').value=won;if(E('supplier').value===won)E('supplier').dispatchEvent(new Event('change',{bubbles:true}))}}catch(e){msg(e.message,true)}};
+ const can=state.quote.suppliers.filter(s=>String(s.name||'').trim()&&(!won||s.id===won||s.service));if(can.length===1){E('supplier').value=can[0].id;E('supplier').dispatchEvent(new Event('change',{bubbles:true}))}}catch(e){msg(e.message,true)}};
 function quoteWinner(q){const st=q&&((q.managementDecision&&q.managementDecision.status)||q.status);return (st==='Finalized'||st==='Approved')&&q.selectedSupplierId&&(q.suppliers||[]).some(s=>s.id===q.selectedSupplierId)?q.selectedSupplierId:'';}
 // Navigation stays in the parent workspace, never inside this iframe.
 const returnQuote=new URLSearchParams(location.search).get('returnQuote');
@@ -75,9 +76,9 @@ E('goQuotation').addEventListener('click',()=>{
   window.location.assign('quotation_workbench.html'+(hasQuoteReturn?'#quote='+returnQuote:''));
  }
 });
-/* 1D81 · the tab shows one thing at a time: 'start' = the place to drop the invoice, 'busy' = it is being read, 'job' = which job it is for (the fields at
-   the left), 'read' = what was read, beside the invoice */
-function vxLook(look){const l=document.querySelector('.layout');if(!l)return;if(look)state.look=look;l.dataset.look=state.step==='compare'?'review':state.look||'start';const f=E('vxFor');if(f)f.hidden=!(l.dataset.look==='start'&&f.innerHTML)}
+/* 1D81 · the tab shows one thing at a time: 'start' = the job, the supplier and the place to drop the invoice (1D85), 'busy' = it is being read, 'job' = it
+   came before its job was chosen (the job at the left, the paper at the right), 'read' = what was read, beside the invoice */
+function vxLook(look){const l=document.querySelector('.layout');if(!l)return;if(look)state.look=look;l.dataset.look=state.step==='compare'?'review':state.look||'start'}
 /* 1D70 · the invoice itself stands beside what was read of it, from the moment it is chosen until the review is saved. "I checked it against the PDF" had to be
    ticked with no PDF in sight and the fees folded away. The list at the left (job, supplier, file) gives its place to the two; "Change" brings it back */
 const vxPaper={of:null,url:'',pdf:false,page:0};
@@ -94,32 +95,31 @@ function vxPaperShow(page){
 function vxWide(on){state.wide=!!on;const a=document.querySelector('.layout>aside');if(a)a.classList.toggle('bm-hide',state.step!=='details'||state.wide);vxPaperShow()}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-vx-job],[data-vx-again],[data-vx-page],[data-vx-stop]');if(!b)return;
  // "Change": the same question as for an invoice whose job was not found, the job it had first in the list
- if('vxJob' in b.dataset){vxFreshPick();const l=state.lastPick;state.quoteMatches=[...(l?[{...l,reasons:[]}]:[]),...(state.quoteMatches||[]).filter(m=>!l||m.quotationId!==l.quotationId||m.supplierId!==l.supplierId)];state.shareOn=false;
-  vxRenderScan(state.ocr).then(()=>{const q=E('quoteFind')||E('quote');q.focus({preventScroll:true})}).catch(err=>msg(err.message,true));return}
+ if('vxJob' in b.dataset){vxDropPick('the one chosen before');state.shareOn=false;
+  vxRenderScan(state.ocr).then(()=>E('quoteFind').focus({preventScroll:true})).catch(err=>msg(err.message,true));return}
  if('vxPage' in b.dataset){const i=E('vxPageNo'),v=String(i?.value||'').trim();if(!v){i?.focus();return}E('pageMode').value='selected';E('pageRange').value=v;E('scan').click();return}
  E('clearScan').click()});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target&&e.target.id==='vxPageNo'){e.preventDefault();document.querySelector('[data-vx-page]')?.click()}});
 function resetScanPreview(){
  scanRequest?.abort();vxWide(false);
  state.record=null;state.ocr=null;state.previewEdits={};state.scanToken='';state.evidence=null;state.sourceFile='';
- state.quoteMatches=[];state.aiPickNote='';state.pickWhy='';state.dashboardFilter='all';state.showAllFees=false;state.dups=[];vxShareSet(null);
+ state.quoteMatches=[];state.fit=null;state.dashboardFilter='all';state.showAllFees=false;state.dups=[];vxShareSet(null);
  E('invoiceRef').value='';E('feeCount').value='';E('supplierReason').value='';
  E('pagesReviewed').checked=false;E('currencyVerified').checked=false;E('completeInvoice').checked=false;
  E('create').disabled=true;
 }
-// 1D21: the job chosen for one invoice stayed on for the next PDF, which was then compared with the wrong job. It is offered
-// again ("the job of the invoice before") when the next invoice names none.
-function vxFreshPick(){
- const s=E('supplier');if(!state.pickUsed)return;
- if(state.quote&&s.value)state.lastPick={quotationId:state.quote.id,supplierId:s.value,quotationNumber:state.quote.quotationNumber||'',supplierName:(state.quote.suppliers.find(x=>x.id===s.value)||{}).name||'',
-  project:state.quote.meta?.projectNo||state.quote.meta?.project||'',reasons:['the job of the invoice before']};
- state.pickUsed=false;state.quote=null;E('quote').value='';if(E('quoteFind'))E('quoteFind').value='';s.innerHTML='<option value="">Select the job first</option>';
+// 1D21: the job chosen for one invoice stayed on for the next PDF, which was then compared with the wrong job. Once an invoice is saved with it (or another
+// one comes) it has to be chosen again; it stands in the list as the one before
+function vxDropPick(why){
+ const s=E('supplier');if(state.quote)state.lastPick={id:state.quote.id,why:why||'the job of the invoice before'};
+ state.pickUsed=false;state.quote=null;state.fit=null;E('quote').value='';s.innerHTML='<option value="">Select the job first</option>';Object.assign(state.vp,{q:'',at:0,via:''});E('quoteFind').value='';vpShow();
 }
+function vxFreshPick(){if(state.pickUsed)vxDropPick()}
 function showSelectedPdf(){
  vxFreshPick();state.many=null;
  E('pageMode').value='all';E('pageRange').value='';   // the pages chosen for one PDF say nothing about the next one
  resetScanPreview();state.file=E('pdf').files[0]||null;state.tried=false;
- vxLook(state.file?'busy':'start');wizard('details');
+ vxLook(state.file?vpReady()?'busy':'job':'start');wizard('details');
  E('message').classList.remove('vx-toast-on');E('review').innerHTML='';
 }
 E('clearScan').onclick=()=>{E('pdf').value='';showSelectedPdf()};
@@ -134,6 +134,7 @@ function vxTake(files){
  if(!all.length){showSelectedPdf();return}
  if(!good.length){vxSetFile(cur);msg('Choose the invoice as a PDF, or a photo of it (PNG, JPEG).',true);return}
  const left=odd?` ${odd} other file(s) left out: an invoice is a PDF or a photo.`:'';
+ if(state.ocr&&!state.record&&!(cur&&state.waiting.length))vxDropPick();   // another invoice in the place of one that was read
  if(cur&&state.waiting.length){   // one is open and others wait: the new ones come after them
   const more=good.filter(f=>!vxSameFile(f,cur)&&!state.waiting.some(w=>vxSameFile(w,f)));
   state.waiting.push(...more);state.total+=more.length;vxSetFile(cur);vxWaitShow();
@@ -143,7 +144,7 @@ function vxTake(files){
 }
 function vxNextFile(){
  const f=state.waiting.shift();if(!f){vxWaitShow();return}
- state.nth++;vxSetFile(f);showSelectedPdf();E('scan').click();
+ state.nth++;vxDropPick();vxSetFile(f);showSelectedPdf();E('scan').click();
 }
 const vxManyLeft=()=>state.many&&state.many.done.size?state.many.x.invoices.length-state.many.done.size:0;
 /** the list under the file, and the line that offers the next one: the rest of this PDF, the files that wait, or — when this one is finished for the person — the next invoice of the own queue */
@@ -190,8 +191,8 @@ E('scan').onclick=()=>busy(E('scan'),async()=>{
  if(!file||!/\.(pdf|png|jpe?g|webp|bmp|tiff?)$/i.test(file.name))throw Error('Choose the invoice PDF, or a photo / screenshot of it (PNG, JPEG)');
  if(file.size>50*1024*1024)throw Error('The PDF is larger than 50 MB. Split it, or save it with smaller pictures.');
  const pages=selectedPages();
- resetScanPreview();vxLook('busy');
- scanRequest=new AbortController();
+ resetScanPreview();vxLook(vpReady()?'busy':'job');
+ scanRequest=new AbortController();vpShow();vxPaperShow();
  const {signal}=scanRequest;
  const scanJob=vxScanJob(),stopProgress=vxScanProgress(file,scanJob);
  try{
@@ -199,8 +200,7 @@ E('scan').onclick=()=>busy(E('scan'),async()=>{
   if(signal.aborted)return;
   state.ocr=result;state.scanToken=result.pdfScanToken;state.sourceFile=result.sourceFile||file.name;
   state.dups=[];
-  if(result.invoices?.length===1&&(!state.quote||!E('supplier').value))await vxAutoPick(result,signal);
-  else if(result.invoices?.length===1)await vxCheckDuplicates(result.invoices[0]);
+  if(result.invoices?.length===1)await vxHold(result.invoices[0],signal);
   if(!signal.aborted)await vxRenderScan(result);
  }catch(error){
   if(signal.aborted)return;
@@ -210,7 +210,6 @@ E('scan').onclick=()=>busy(E('scan'),async()=>{
   throw error;
  }finally{stopProgress();if(scanRequest&&scanRequest.signal===signal)scanRequest=null;if(!signal.aborted){state.tried=true;vxWaitShow();}}
 });
-// V136A: scan first, then AI chooses the quotation and supplier column (the reviewer can change it).
 const vxDateFields=[
  ['flowInvoiceDate','invoiceDate','Invoice date'],
  ['flowServiceDate','serviceDate','Service date'],
@@ -267,20 +266,79 @@ function vxTripSummary(row){
   <span>Equipment <b>${esc(equipment)}</b></span></div>
   ${(row.warnings||row.ocrWarnings||[]).length?`<div class="notes">${esc((row.warnings||row.ocrWarnings).join(' · '))}</div>`:''}`;
 }
-/** the jobs it can be, above the fields of any other job: one click takes one */
-function vxQuotePicker(several){
- const c=(state.quoteMatches||[]).slice(0,4),firms=new Set(c.map(m=>m.supplierName)).size>1;   // 1C66: the likely ones, with why
- // 1D81: the supplier is the same for all of them, mostly: what tells them apart is the project and the fees
- const why=m=>(m.reasons||[]).filter(r=>!/^(?:This supplier was approved|Supplier name matches)/.test(r)).slice(0,2).map(r=>r.replace(/ match a quoted fee$/,' match').replace(/^(\d+) amount\(s\) equal a quoted total$/,'$1 at the quoted price')).join(' \u00b7 ');
- const list=c.length?`<ul class="vx-pick-list">${c.map(m=>`<li><button type="button" class="vx-pick-use" data-vx-use="${esc(m.quotationId)}:${esc(m.supplierId)}"><b>${esc([m.quotationNumber||'Job',m.project].filter(Boolean).join(' \u00b7 '))}</b>${firms?`<em>${esc(m.supplierName)}</em>`:''}<small>${esc(why(m))}</small></button></li>`).join('')}</ul>`:'';
- return list+(several?'<p class="vx-several"><button type="button" class="vx-linkbtn" data-vx-several>It is for several jobs</button></p>':'')+`<p class="vx-pick-hint">${c.length?'Another job':'No job was found for it. Choose the job and its supplier.'}</p>`;
+/* ═══ 1D85 (asked) · the person says which job the invoice is for and which supplier sent it, then the paper comes (invoice_pick.js). Nothing is taken by
+   itself: what is read only puts the likely jobs first, and is held against the choice. The hidden #quote and #supplier keep what is chosen ═══ */
+const PK=window.BMInvoicePick,vpJobOf=id=>state.quotes.find(x=>x.id===id),vpReady=()=>!!(state.quote&&E('supplier').value),vpOne=()=>state.ocr&&!state.record&&state.ocr.invoices?.length===1?state.ocr.invoices[0]:null;
+let vpComing=null;
+/** the jobs to choose from; read again when the tab is opened a minute later: a job approved meanwhile is in it */
+function vpJobs(fresh){
+ if(vpComing)return vpComing;if(!fresh&&state.jobsAt&&Date.now()-state.jobsAt<60000)return Promise.resolve();
+ return vpComing=api('/api/invoice-verification/jobs').then(o=>{const s=E('quote'),v=s.value;state.quotes=o.jobs||[];state.jobsAt=Date.now();
+  s.innerHTML='<option value="">Choose job no.</option>'+state.quotes.map(x=>`<option value="${esc(x.id)}">${esc([x.quotationNumber,x.project].filter(Boolean).join(' \u00b7 ')||x.id)}</option>`).join('');
+  if(v&&!vpJobOf(v)&&state.quote)s.add(new Option(state.quote.quotationNumber||v,v));s.value=v;vpShow()}).finally(()=>{vpComing=null});
 }
+/** the chosen job as the list has it; one that is newer than the list, from the job itself */
+function vpNow(){
+ const q=state.quote;if(!q)return null;const x=vpJobOf(q.id);if(x)return x;const m=q.meta||{},won=quoteWinner(q);
+ return {id:q.id,quotationNumber:q.quotationNumber||'',project:m.projectNo||m.project||'',customer:m.customer||'',origin:m.origin||'',destination:m.destination||'',status:won?'Finalized':'',invoices:[],
+  suppliers:(q.suppliers||[]).filter(s=>String(s.name||'').trim()&&(!won||s.id===won||s.service)).map(s=>({id:s.id,name:s.name,role:s.id===won?'chosen':s.service?'service':'',what:s.what||''}))};
+}
+function vpList(){
+ const V=state.vp;if(V.q.trim())return PK.find(state.quotes,V.q).slice(0,8);
+ const why=m=>(m.reasons||[]).filter(r=>!/^(?:This supplier was approved|Supplier name|Another project)/.test(r)).slice(0,2).map(r=>r.replace(/^Project number on the invoice matches this quotation$/,'its project number is on the invoice').replace(/ match a quoted fee$/,' match').replace(/^(\d+) amount\(s\) equal a quoted total$/,'$1 at the quoted price')).join(' \u00b7 ');
+ const likely=!vpOne()?[]:(state.quoteMatches||[]).filter((m,i,L)=>!m.projectOther&&L.findIndex(y=>y.quotationId===m.quotationId)===i).slice(0,4).map(m=>({id:m.quotationId,why:why(m)}));
+ return PK.first(state.quotes,{likely,before:state.lastPick,n:state.look==='job'?5:6});
+}
+/** the list under the field, drawn anew with every letter */
+function vpDraw(){
+ const V=state.vp,q=V.q.trim(),L=vpList(),inv=vpOne(),nos=inv?[...new Set([...(inv.projectCandidates||[]),inv.shipment].map(x=>String(x||'').trim()).filter(Boolean))].slice(0,3):[],wait=state.quotes.filter(x=>x.waiting).length,share=inv&&state.share&&state.share.several;
+ V.list=L;if(V.at>=L.length)V.at=0;const at=q||L[0]?.sure?V.at:-1;
+ E('quoteFindList').innerHTML=PK.rows(L,{at,wait:!q});E('quoteFindList').hidden=!L.length;
+ if(at>=0&&L.length)E('quoteFind').setAttribute('aria-activedescendant','vpj'+at);else E('quoteFind').removeAttribute('aria-activedescendant');
+ E('vpSay').textContent=q?L.length?'':`No job for \u201c${q}\u201d. An invoice is checked against its job: start the job first, under Jobs.`
+  :inv?(nos.length?`On the invoice: project ${nos.join(', ')}`:'No project number was read on the invoice.')
+  :scanRequest?'The invoice is being read. Choose its job meanwhile.'
+  :!state.jobsAt?'Loading the jobs\u2026':!state.quotes.length?'There is no job yet. An invoice is checked against its job: start the job first, under Jobs.':wait?`${wait} approved job${wait===1?' has':'s have'} no invoice yet`:'';
+ E('vxLikely').innerHTML=inv&&(inv.fees||[]).length>1?`<p class="vx-several">${share?'Its rows look like several jobs. ':''}<button type="button" class="${share?'ghost':'vx-linkbtn'}" data-vx-several>It is for several jobs</button></p>`:'';
+}
+function vpShow(){
+ const box=E('vp');if(!box||!PK)return;box.hidden=!canScan();const j=vpNow(),sup=E('supplier').value,inv=vpOne(),mark=(id,at)=>{E(id).dataset.at=at};
+ mark('vpJob',j?'done':'now');mark('vpSup',!j?'later':sup?'done':'now');mark('vpFile',j&&sup?'now':'later');
+ E('vpJobNow').hidden=!j;E('vpJobNow').innerHTML=j?PK.now(j,{via:state.vp.via}):'';E('vpJobFind').hidden=!!j;if(!j)vpDraw();
+ const names=Object.fromEntries((state.quoteMatches||[]).filter(m=>j&&m.quotationId===j.id).map(m=>[m.supplierId,m.nameScore]));
+ E('vpSups').innerHTML=!j?'<p>Choose the job first.</p>':PK.sups(j,{at:sup,printed:inv&&inv.supplier,names})||'<p>This job has no supplier yet. Add its suppliers in the job first.</p>';
+}
+async function vpTake(id){
+ const x=vpJobOf(id);if(!x)return;state.vp.via='';state.selecting=true;E('quote').value=id;
+ try{await E('quote').onchange()}finally{state.selecting=false}
+ if(E('quote').value!==id||!state.quote)return;
+ Object.assign(state.vp,{q:'',at:0});E('quoteFind').value='';await vpGoOn();
+}
+/** the job or the supplier is chosen: what comes next */
+async function vpGoOn(){
+ vpShow();if(!state.quote)return;
+ if(!E('supplier').value){E('vpSups').querySelector('button')?.focus({preventScroll:true});return}
+ const inv=vpOne();
+ if(inv){await vxHold(inv);await vxRenderScan(state.ocr)}
+ else if(scanRequest){vxLook('busy');vxPaperShow()}
+ else if(state.look==='start')E('pdf').focus({preventScroll:true});
+}
+E('quoteFind').addEventListener('input',()=>{Object.assign(state.vp,{q:E('quoteFind').value,at:0});vpDraw()});
+E('quoteFind').addEventListener('keydown',e=>{const V=state.vp,n=(V.list||[]).length;
+ if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(n){V.at=(V.at+(e.key==='ArrowDown'?1:-1)+n)%n;vpDraw();E('vpj'+V.at)?.scrollIntoView({block:'nearest'})}}
+ else if(e.key==='Enter'){e.preventDefault();const x=(V.q.trim()||V.list?.[0]?.sure)&&V.list[V.at];if(x)vpTake(x.j.id).catch(err=>msg(err.message,true))}
+ else if(e.key==='Escape'&&V.q){e.preventDefault();E('quoteFind').value='';Object.assign(V,{q:'',at:0});vpDraw()}});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-vp-job],[data-vp-sup],[data-vp-again]');if(!b||b.disabled)return;
+ if(b.dataset.vpJob){vpTake(b.dataset.vpJob).catch(err=>msg(err.message,true));return}
+ if('vpAgain' in b.dataset){vxDropPick('the one chosen before');E('quoteFind').focus({preventScroll:true});return}
+ E('supplier').value=b.dataset.vpSup;if(E('supplier').value!==b.dataset.vpSup){msg('This supplier is not in the job any more. Choose the job again.',true);return}
+ E('supplier').dispatchEvent(new Event('change',{bubbles:true}))});
 /* ═══ 1D80 · one invoice for several jobs: a haulier's trips of a month ═══
    The job stands under each fee; where the row and the jobs say so it is chosen already, the others are left open. One check for each job comes
    out of it, all of them at once (backend/invoice_parts.py). state.share = what the server found, state.sharePick = the job of each fee ('-' = none yet) */
 function vxShareSet(share,on){
  state.share=share&&(share.jobs||[]).length>1&&(share.fees||[]).length>1?share:null;
- state.shareOn=!!state.share&&(on===undefined?!!share.several:!!on);
+ state.shareOn=!!state.share&&!!on;   // 1D85: only when the person says that it is for several jobs
  state.sharePick=state.share?share.fees.map(f=>f.sure?f.job:''):null;
 }
 const vxShareName=j=>[j.quotationNumber,j.project,j.dest].filter(Boolean).join(' \u00b7 ');
@@ -321,7 +379,7 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
  b.disabled=true;(async()=>{
   if(!state.share){const o=await api('/api/invoice-verification/suggest-quotation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({invoice:vxPickBody(state.ocr.invoices[0])})});vxShareSet(o.share,true)}
   if(!state.share)throw Error('There is only one job of this supplier to choose from. Start the other jobs first, then scan the invoice again.');
-  state.shareOn=true;state.quote=null;E('quote').value='';if(E('quoteFind'))E('quoteFind').value='';E('supplier').innerHTML='<option value="">Select the job first</option>';
+  vxDropPick('the one chosen before');state.shareOn=true;
   await vxRenderScan(state.ocr)})().catch(err=>{b.disabled=false;msg(err.message,true)})});
 async function vxShareCreate(btn){
  syncFlowFields();const inv=state.ocr?.invoices?.[0],G=vxShareGroups(),issues=[],say=t=>{const v=E('flowValidation');v.textContent=t;v.focus()};if(!inv)return;
@@ -334,7 +392,7 @@ async function vxShareCreate(btn){
  if((state.dups||[]).length&&!E('flowDupOk')?.checked)issues.push('This invoice number is already being checked: open that review, or tick that it is a different invoice');
  if([...E('review').querySelectorAll('.preview-editor')].some(el=>!el.classList.contains('hidden')))issues.push('Confirm or cancel the open correction');
  if(issues.length)return say('Before continuing: '+issues.join(' \u00b7 '));
- if(G.groups.length===1&&!G.left.length){state.shareOn=false;const [q,sp]=[G.groups[0].job.quotationId,G.groups[0].job.supplierId];await vxSelectQuote(q,sp);await vxRenderScan(state.ocr);msg('All the fees are for one job. Look at it once more, then continue.');return}
+ if(G.groups.length===1&&!G.left.length){state.shareOn=false;const [q,sp]=[G.groups[0].job.quotationId,G.groups[0].job.supplierId];await vxSelectQuote(q,sp);await vxHold(inv);await vxRenderScan(state.ocr);msg('All the fees are for one job. Look at it once more, then continue.');return}
  btn.disabled=true;btn.textContent='Saving the checks\u2026';
  try{
   inv.invoiceRef=E('invoiceRef').value.trim();Object.assign(inv,Object.fromEntries(vxDateFields.filter(([id])=>E(id)).map(([id,key,label])=>[key,vxReadHeaderDate(id,label)])),{invoiceTerms:E('flowTerms')?.value.trim()||''});
@@ -352,7 +410,7 @@ async function vxShareCreate(btn){
  }catch(err){say('Nothing was saved: '+err.message);btn.disabled=false;btn.textContent=vxShareGo()}
 }
 /** the line in the head of a check that is a part: how much of the invoice it is, and the other jobs */
-const VX_PART={USER_REVIEW:'to check',RETURNED_USER:'sent back',MANAGER_REVIEW:'with the manager',RETURNED_MANAGER:'with the manager',COO_REVIEW:'with the manager',COO_APPROVED:'approved','':'deleted'};
+const VX_PART={USER_REVIEW:'to check',RETURNED_USER:'sent back',MANAGER_REVIEW:'with the manager',RETURNED_MANAGER:'with the manager',COO_REVIEW:'with the manager',WITH_COO:'with the COO',COO_APPROVED:'approved','':'deleted'};
 const vxPartLine=rec=>{const s=rec.split;if(!s||!(s.parts||[]).length)return '';const mine=s.parts.find(p=>p.id===rec.id)||{},left=s.left||[];
  return `<p class="vx-part">${s.of>1?`One invoice for ${s.of} jobs`:'A part of the invoice'}: this check has RM ${fmtMoney(mine.net)} of RM ${fmtMoney(s.net)}.${left.length?` ${left.length===1?'1 fee has':left.length+' fees have'} no job yet and ${left.length===1?'is':'are'} not checked.`:''}</p>`};
 function vxPartHtml(rec){
@@ -368,10 +426,10 @@ async function vxShareUndo(btn){
  return busy(btn,async()=>{
   await api('/api/invoice-verification/parts/undo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({group:s.id})});
   const again=state.ocr?.invoices?.[0]&&String(state.ocr.invoices[0].invoiceRef||'')===String(rec.invoiceRef||'')&&state.share;state.record=null;state.overview=null;state.dups=[];wizard('details');
-  if(again){state.shareOn=true;state.quote=null;E('quote').value='';await vxRenderScan(state.ocr);msg('The checks are removed. Choose the jobs again.')}else{resetScanPreview();msg('The checks are removed. Scan the invoice again to choose the jobs.')}})}
+  if(again){vxDropPick();state.shareOn=true;await vxRenderScan(state.ocr);msg('The checks are removed. Choose the jobs again.')}else{resetScanPreview();msg('The checks are removed. Scan the invoice again to choose the jobs.')}})}
 document.addEventListener('click',e=>{const o=e.target.closest&&e.target.closest('[data-dup-open]');if(o)openReview(o.dataset.dupOpen).catch(err=>msg(err.message,true))});
-document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-vx-use]');if(!b)return;const [q,sp]=b.dataset.vxUse.split(':');b.disabled=true;
- vxSelectQuote(q,sp).then(()=>state.ocr&&vxRenderScan(state.ocr)).catch(err=>{b.disabled=false;msg(err.message,true)})});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-vx-use]');if(!b)return;const at=b.dataset.vxUse.indexOf(':'),q=b.dataset.vxUse.slice(0,at),sp=b.dataset.vxUse.slice(at+1);b.disabled=true;   // a service has a colon of its own: svc:…
+ vxSelectQuote(q,sp).then(()=>vpGoOn()).catch(err=>{b.disabled=false;msg(err.message,true)})});
 /** the page of the PDF that was chosen (of a long PDF each invoice keeps its own pages, numbered from 1) */
 const vxPagesOf=inv=>(inv?.pages||[]).map(p=>inv.sourcePages?inv.sourcePages[p-1]||p:p);
 const vxPageWords=inv=>{const p=vxPagesOf(inv);return p.length?`page${p.length===1?'':'s'} ${p.length>2&&p[p.length-1]-p[0]===p.length-1?p[0]+' to '+p[p.length-1]:p.join(', ')}`:''};
@@ -387,14 +445,13 @@ function vxOthersHtml(x){const o=x.found?.others||[],l=x.found?.left||0;return o
 async function vxManyOpen(i){
  const m=state.many,inv=m&&m.x.invoices[i];if(!inv)return;
  vxFreshPick();
- state.record=null;state.previewEdits={};state.dups=[];state.quoteMatches=[];state.aiPickNote='';vxShareSet(null);
+ state.record=null;state.previewEdits={};state.dups=[];state.quoteMatches=[];state.fit=null;vxShareSet(null);
  if(inv.pdfScanToken)state.evidence=null;   // its own pages of the PDF
  state.scanToken=inv.pdfScanToken||m.x.pdfScanToken;state.sourceFile=inv.sourceFile||m.x.sourceFile||state.sourceFile;
  E('supplierReason').value='';E('currencyVerified').checked=false;
  m.now=i;vxWaitShow();state.ocr={...m.x,invoices:[inv],pageCount:(inv.pages||[]).length,pagesScanned:inv.pages||[]};
- vxLook('busy');E('review').innerHTML='<div class="notes" role="status">Looking for its job…</div>';
- if(!state.quote||!E('supplier').value)await vxAutoPick(state.ocr,new AbortController().signal);else await vxCheckDuplicates(inv);
- await vxRenderScan(state.ocr);
+ vxLook(vpReady()?'busy':'job');E('review').innerHTML='<div class="notes" role="status">Looking at the invoice…</div>';
+ await vxHold(inv);await vxRenderScan(state.ocr);
 }
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-many],[data-many-back]');if(!b||b.disabled)return;
  if('manyBack' in b.dataset){vxManyShow();return}
@@ -433,15 +490,14 @@ function vxNoInvoice(x){
 }
 const vxPageHtml=say=>`<p class="vx-page-pick"><label>${say} <input id="vxPageNo" inputmode="numeric" maxlength="20" placeholder="e.g. 3 or 3-4" aria-label="Page of the invoice"></label> <button type="button" class="ghost" data-vx-page>Read it</button></p>`;
 /** what was read comes to the top of the window; once more when the page has its new height */
-function vxTop(){const show=()=>E('review-focus').scrollIntoView({block:'start',behavior:'instant'});show();setTimeout(show,180)}
+function vxTop(){const show=()=>E(state.look==='job'?'vp':'review-focus').scrollIntoView({block:'start',behavior:'instant'});show();setTimeout(show,180)}
 async function vxRenderScan(x){
-const hasQuote=Boolean(state.quote&&E('supplier').value),sharing=!hasQuote&&state.shareOn&&state.share&&x.invoices?.length===1&&state.share.fees.length===(x.invoices[0].fees||[]).length;   // 1D80
+const hasQuote=vpReady(),sharing=!hasQuote&&state.shareOn&&state.share&&x.invoices?.length===1&&state.share.fees.length===(x.invoices[0].fees||[]).length;   // 1D80
 if(!x.invoices?.length){vxNoInvoice(x);return}
 if(x.invoices.length!==1){state.many={x,done:new Set(),now:-1};vxManyShow();vxTop();return;}
 const inv=x.invoices[0];state.ocrSupplier=inv.supplier||'';E('invoiceRef').value=inv.invoiceRef||'';E('feeCount').value=inv.fees?.length||'';E('create').disabled=!hasQuote||!(inv.fees?.length);
 const unresolved=(inv.fees||[]).filter(v=>v.netRM===null||v.netRM===undefined||v.netRM==='').length;
-const notes=scanNotes(inv);state.pickUsed=hasQuote;
-state.aiPickNote='';
+const notes=scanNotes(inv);
 const candidates=(inv.fees||[]);
 const rows=candidates.map((v,i)=>{
  const net=v.netRM===null||v.netRM===undefined||v.netRM===''?'Missing / review':Number.isFinite(Number(v.netRM))?'RM '+fmtMoney(v.netRM):'Invalid / review';
@@ -494,7 +550,7 @@ ${(measure.measurementWarnings||[]).length?`<div class="info" role="alert">${esc
 <div class="notes">${esc((measure.measurementEvidence||[]).join(' · ')||'No printed weight or m³ detected; leave blank if not supported by evidence.')}</div></details>`;
 const quotationSupplier=state.quote?.suppliers?.find(v=>v.id===E('supplier').value)?.name||'';
 const scannerSupplier=inv.supplier||'Not reliably detected';
-const sameSupplier=quotationSupplier&&scannerSupplier&&quotationSupplier.toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/SDNBHD$/,'')===scannerSupplier.toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/SDNBHD$/,'');
+const sameSupplier=!!state.fit?.chosen?.nameOk||quotationSupplier&&scannerSupplier&&quotationSupplier.toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/SDNBHD$/,'')===scannerSupplier.toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/SDNBHD$/,'');
 const supplierNotice=sameSupplier||!inv.supplier?'':`<section class="anchor-panel supplier-review"><p>The invoice is from <b>${esc(scannerSupplier)}</b>, the supplier of the job is <b>${esc(quotationSupplier)}</b>.</p><label>The same company? Write why<textarea id="flowSupplierReason" maxlength="500" placeholder="e.g. EFS is short for EXAMPLE FREIGHT SERVICES SDN BHD">${esc(E('supplierReason').value||'')}</textarea></label></section>`;
 const totals=`<dl class="vx-read-t"><div><dt>${trips?'Subtotal':'Before SST'}${net0==null?'':same?'<small>the same as on the invoice</small>':`<small class="bad">RM ${fmtMoney(net0)} on the invoice</small>`}</dt><dd>RM ${fmtMoney(previewTotal)}</dd></div>${sst0==null?'':`<div><dt>SST</dt><dd>RM ${fmtMoney(sst0)}</dd></div>`}${all0==null?'':`<div><dt>${trips?'Grand total':'Total on the invoice'}</dt><dd>RM ${fmtMoney(all0)}</dd></div>`}</dl>`;
 const preview=`<details class="bm-scan-fee-disclosure vx-read-fees${(x.pageCount||1)>1?'':' one'}" open><summary><span>${plu(`${candidates.length} fee(s)`)}${(x.pageCount||1)>1?' on '+plu(`${x.pageCount} page(s)`):''}</span><span>${unresolved?plu(`${unresolved} missing amount(s)`):'NET, before SST'}</span></summary><div class="bm-scan-fees">${candidates.length?rows:'<div class="notes">No fee rows found. Check the PDF and scan again.</div>'}</div></details>`;
@@ -506,21 +562,23 @@ const where=many?`<p class="vx-many-at">Invoice ${state.many.now+1} of ${state.m
  :of>1?`<details class="vx-read-at"><summary>${esc(vxPageWords(inv).replace(/^p/,'P'))} of ${of} in the PDF</summary>${vxPageHtml('The invoice is on another page?')}</details>${vxOthersHtml(x)}`:'';
 const flow=`<div class="scan-flow vx-read" id="scanFlow" role="region" aria-label="What was read on the invoice">
  <div><h3>What was read${state.total>1?` <small class="vx-nth">${state.nth} of ${state.total}</small>`:''}</h3>${jobSay}${where}</div>
+ ${hasQuote?vxAgreeHtml(inv):''}
  ${unsure?scanNotesHtml(inv):''}
  <div class="scan-verify"><label class="wide">Invoice number<input id="flowInvoiceRef" value="${esc(E('invoiceRef').value)}" maxlength="100"></label></div>
  ${preview}${totals}${sharing?vxShareSum():''}
  ${unresolved?`<div class="advice">${unresolved} amount${unresolved===1?' is':'s are'} missing. Press Edit and type ${unresolved===1?'it':'them'} from the PDF.</div>`:''}
- ${vxDupHtml()}${hasQuote?vxProjectHtml(inv):''}
+ ${vxDupHtml()}
  ${unsure&&(hasQuote||sharing)?'<div class="scan-verify"><label class="checkline wide"><input id="flowReviewed" type="checkbox"> I checked the amounts against the PDF</label></div>':''}
  ${hasQuote||sharing?`<div class="vx-read-go"><button type="button" id="${hasQuote?'flowCreate':'flowShare'}" class="flow-primary">${hasQuote?'Continue →':vxShareGo()}</button>${state.waiting.length?'<button type="button" class="ghost" data-vx-next>Skip this one</button>':'<button type="button" class="ghost" data-vx-again>Scan another</button>'}</div>`:''}
  <p class="advice" id="flowValidation" role="status" tabindex="-1"></p>
  </div>`;
 const head=sharing?`<details class="anchor-panel vx-ship"${dateDoubt?' open':''}><summary><span class="vx-ship-title"><b>Invoice details</b></span><span class="vx-ship-chips">${chip('Invoice date',vxDisplayDate(inv.invoiceDate)+(vxDateDoubt(inv.invoiceDate)?' \u2014 check the year':''))}${chip('Terms',inv.invoiceTerms)}</span></summary><div class="anchor-grid">${dates.flowInvoiceDate}<label>Payment terms<input id="flowTerms" maxlength="80" value="${esc(inv.invoiceTerms||'')}" placeholder="e.g. 30 days"></label></div></details>`:'';
-E('vxLikely').innerHTML=hasQuote||sharing?'':vxQuotePicker(candidates.length>1);vxLook(hasQuote||sharing?'read':'job');vxWide(hasQuote||sharing);E('review').innerHTML=flow+(hasQuote?supplierNotice+anchors:head);vxPaperShow(Number(vxPagesOf(inv)[0]||x.pagesScanned?.[0])||1);
-vxTop();
+vxLook(hasQuote||sharing?'read':'job');vpShow();vxWide(hasQuote||sharing);E('review').innerHTML=flow+(hasQuote?supplierNotice+anchors:head);vxPaperShow(Number(vxPagesOf(inv)[0]||x.pagesScanned?.[0])||1);
+if(!E('vp')?.contains(document.activeElement))vxTop();   // whoever is looking for the job meanwhile is left alone
 setTimeout(()=>(E('flowReviewed')||E('flowCreate')||E('flowShare'))?.focus({preventScroll:true}),40);
 }
 async function vxSelectQuote(quoteId,supplierId){
+ if(![...E('quote').options].some(o=>o.value===quoteId))E('quote').add(new Option(quoteId,quoteId));   // newer than the list
  E('quote').value=quoteId;state.selecting=true;try{await E('quote').onchange()}finally{state.selecting=false}
  if(!state.quote)throw Error('Quotation could not be loaded');
  E('supplier').value=supplierId;
@@ -535,7 +593,7 @@ function vxPickBody(inv){return {supplier:inv.supplier,supplierShort:inv.supplie
 async function vxCheckDuplicates(inv){
  const ref=(inv&&inv.invoiceRef)||'';if(!ref){state.dups=[];return}
  try{const o=await api('/api/invoice-verification/duplicates?'+new URLSearchParams({ref,supplier:inv.supplier||inv.supplierShort||''}));state.dups=o.duplicates||[]}catch(_){state.dups=state.dups||[]}}
-const VX_DUP_STAGE={USER_REVIEW:'being prepared',MANAGER_REVIEW:'with the manager',COO_REVIEW:'with the manager',COO_APPROVED:'approved',RETURNED_USER:'returned to the user',RETURNED_MANAGER:'returned to the manager'};
+const VX_DUP_STAGE={USER_REVIEW:'being prepared',MANAGER_REVIEW:'with the manager',COO_REVIEW:'with the manager',WITH_COO:'with the COO',COO_APPROVED:'approved',RETURNED_USER:'returned to the user',RETURNED_MANAGER:'returned to the manager'};
 // 1D21: in the same job and of the same supplier there is one check per number — it is opened, there is nothing to tick
 function vxDupHere(){const s=E('supplier')?.value;return (state.dups||[]).find(x=>x.quoteId&&x.quoteId===state.quote?.id&&x.supplierId===s)||null;}
 function vxDupHtml(){const d=state.dups||[];if(!d.length)return '';const here=vxDupHere();
@@ -548,25 +606,23 @@ function vxDupHtml(){const d=state.dups||[];if(!d.length)return '';const here=vx
 function projectKeys(list){return [...new Set([].concat(list).flatMap(v=>String(v||'').toUpperCase().split(/[,;&/\n]|\bAND\b/)).map(v=>v.replace(/[^A-Z0-9]/g,'')).filter(v=>v.length>2&&/\d/.test(v)))];}
 function projectDiffers(printed,job){const P=typeof BMProject==='undefined'?null:BMProject;if(P&&P.same&&[].concat(printed).some(x=>[].concat(job).some(y=>P.same(x,y))))return false;   // 1D62: PB958 is PB0958
  const a=projectKeys(printed),b=projectKeys(job);return !!(a.length&&b.length)&&!a.some(x=>b.some(y=>x.includes(y)||y.includes(x)));}
-function vxProjectHtml(inv){
- const m=state.quote?.meta;if(!m||!E('supplier').value)return '';
+/** 1D85: what the paper says of the job and the supplier that were chosen: it agrees, or what does not and what would */
+function vxAgreeHtml(inv){
+ const q=state.quote,m=q?.meta;if(!m)return '';const sup=q.suppliers.find(v=>v.id===E('supplier').value)?.name||'';
  const printed=[...(inv.projectCandidates||[]),inv.shipment].filter(Boolean),job=[m.projectNo,m.project,...(m.jobs||[]).map(j=>j&&(j.project||j.projectNo))].filter(Boolean);
- if(!projectDiffers(printed,job))return '';
- return `<div class="vx-dup" role="alert"><b>Is it the right job?</b><p>The invoice prints project <b>${esc([...new Set(printed)].slice(0,3).join(', '))}</b>; ${esc(state.quote.quotationNumber||'this job')} is for <b>${esc([...new Set(job)].slice(0,3).join(', '))}</b>. Press <b>Change</b> to choose another job, or go on if you are sure it belongs here.</p></div>`;}
-async function vxAutoPick(x,signal){
- const inv=x.invoices[0];
- let out;try{out=await api('/api/invoice-verification/suggest-quotation',{method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({invoice:vxPickBody(inv)})});}
- catch(e){out={candidates:[],confident:false};}
- if(signal.aborted)return;
- const c=out.candidates||[];state.dups=out.duplicates||[];vxShareSet(out.share);
- if(state.shareOn){state.quoteMatches=c;state.aiPickNote='This invoice is for several jobs: look at the job under each fee.';return false}
- if(out.confident&&c[0]){await vxSelectQuote(c[0].quotationId,c[0].supplierId);state.pickWhy='found on the invoice';state.aiPickNote=`AI matched ${c[0].quotationNumber} · ${c[0].supplierName} (${c[0].workLink?(c[0].reasons[0]||'work order on the invoice'):c[0].feeMatches+'/'+c[0].feeCount+' fees'}).`;return true;}
- if(state.lastPick&&!c.some(m=>m.quotationId===state.lastPick.quotationId&&m.supplierId===state.lastPick.supplierId))c.push(state.lastPick);
- state.quoteMatches=c;
- try{const sel=E('quote'),ids=[...new Set(c.map(m=>m.quotationId))];
-  for(const id of ids.slice().reverse()){const o=[...sel.options].find(x=>x.value===id);if(o){if(!o.textContent.startsWith('★ '))o.textContent='★ '+o.textContent;sel.insertBefore(o,sel.options[1]||null);}}}catch(_){}
- state.aiPickNote=c.length?'Choose the job this invoice belongs to.':'No matching job found: choose the job and its supplier.';
- return false;
+ const L=PK.agrees(inv,state.fit,{project:m.projectNo||m.project||'',job:q.quotationNumber||'',supplier:sup,printed,otherProject:projectDiffers(printed,job)});
+ const S=state.share&&state.share.several&&!L.some(x=>x.tone==='bad')?[...new Set(state.share.fees.map(f=>state.share.jobs.find(j=>j.key===f.job)).filter(Boolean).map(j=>j.project||j.quotationNumber))].slice(0,4):[];
+ if(S.length>1)L.splice(0,9,{tone:'bad',text:`Its rows look like several jobs: ${S.join(', ')}.`,several:true});
+ return L.map(x=>`<div class="vp-agree ${x.tone}" role="${x.tone==='bad'?'alert':'note'}"><i aria-hidden="true">${x.tone==='ok'?'\u2713':x.tone==='bad'?'!':'i'}</i><p>${esc(x.text)}</p>${x.use?`<button type="button" class="ghost" data-vx-use="${esc(x.use.quotationId)}:${esc(x.use.supplierId)}">Use ${esc(x.use.label)}</button>`:x.several?'<button type="button" class="ghost" data-vx-several>It is for several jobs</button>':''}</div>`).join('');
+}
+/** the jobs the paper can be for, whether it agrees with the one that was chosen, and the same invoice when it is being checked already */
+async function vxHold(inv,signal){
+ const q=state.quote?.id||'',sup=E('supplier').value,on=state.shareOn;state.fit=null;
+ try{const o=await api('/api/invoice-verification/suggest-quotation',{method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({invoice:{...vxPickBody(inv),...(q&&sup?{chosen:{quoteId:q,supplierId:sup}}:{})}})});
+  if(signal?.aborted)return;
+  state.dups=o.duplicates||[];state.quoteMatches=o.candidates||[];vxShareSet(o.share,on);
+  if(q&&sup&&q===state.quote?.id&&sup===E('supplier').value)state.fit={chosen:o.chosen||null,other:o.other||null};
+ }catch(_){if(!signal?.aborted)await vxCheckDuplicates(inv)}
 }
 // V1C·13: the scan reports where it is (page 3 of 8, OCR, checking) — the steps follow the server, not the clock
 function vxScanJob(){return 'vx'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
@@ -715,17 +771,20 @@ async function refreshLegacyMatches(rec){
   return d.record||rec;
  }catch(err){console.warn('Existing review matching refresh could not run:',err.message);return rec;}
 }
-const STAGE_NAMES={USER_REVIEW:'User reviewing',MANAGER_REVIEW:'Manager reviewing',COO_REVIEW:'Pending Manager approval',COO_APPROVED:'Approved',RETURNED_USER:'Returned to User',RETURNED_MANAGER:'Returned to Manager'};
+const STAGE_NAMES={USER_REVIEW:'User reviewing',MANAGER_REVIEW:'Manager reviewing',COO_REVIEW:'Pending Manager approval',WITH_COO:'Pending COO approval',COO_APPROVED:'Approved',RETURNED_USER:'Returned to User',RETURNED_MANAGER:'Returned to Manager'};
 const can=(...roles)=>roles.includes(state.role);
 const revCan=()=>window.BMReview?BMReview.can():can('coo','admin');   // 1C52: the Review right
 const revMine=rec=>window.BMReview?BMReview.mine(rec):!!rec.cooReviewedAt;
-// 1C36: two levels — 1 Prepared By (user), 2 Approved By (manager decides every fee and approves). The approval step
-// keeps its old internal name COO_REVIEW; the COO only marks an approved invoice as reviewed.
+// 1D85 (asked): the user checks it, the manager decides every fee and approves, then the COO approves: the last step before Journey.
+// "With the manager" keeps its old internal name COO_REVIEW, "with the COO" is WITH_COO. What the manager approved alone, before
+// that, stays approved (oldApproval): the COO can still mark it as reviewed.
 /* 1C91: the approving step goes with the Approve right (administrators; Manager accounts unless an administrator took it
    away; anyone given it) — the same rule as the server; the preparer's steps stay with user accounts (also approvers)
    and with a manager who cannot approve. Delete and Journey keep the account's own role. */
 function canApproveUser(u){u=u||{};if(u.role==='admin')return true;const p=u.permissions||{};return p.approve==null?u.role==='manager':p.approve==='edit'}
 const canApprove=()=>!!state.approver;
+const canFinal=()=>can('coo','admin');   // the last approval: the COO, or an administrator in his place
+const oldApproval=r=>(r.workflowStage||r.stage)==='COO_APPROVED'&&!(r.finalApprovedAt||r.finalApprovedBy);
 const canPrepare=()=>can('user','admin')||(state.role==='manager'&&!state.approver);
 /* 1D21: who may send a scanned invoice is said before the work: a manager scanned, checked and ticked everything, and only
    then read "User role required" (the server's rule, unchanged: who prepares an invoice check is not who approves it) */
@@ -736,7 +795,7 @@ function scanGate(){const form=document.querySelector('.layout aside .form');if(
  n.innerHTML=canPrepare()?'<b>View only.</b> Your account can open invoice checks but not add one.':`<b>A User account scans the invoice and sends it to you.</b> Your ${esc(state.role==='coo'?'COO':'Manager')} account checks and approves it, so the one who prepares a check is not the one who approves it.`;
  form.querySelectorAll('input,select,textarea,button').forEach(e=>{e.disabled=true})}
 const stageOf=()=>state.record?.workflowStage||'USER_REVIEW';
-const readonly=()=>stageOf()==='COO_APPROVED'||(stageOf()==='COO_REVIEW'&&!canApprove())||(stageOf()==='MANAGER_REVIEW'&&!canApprove());
+const readonly=()=>['WITH_COO','COO_APPROVED'].includes(stageOf())||(stageOf()==='COO_REVIEW'&&!canApprove())||(stageOf()==='MANAGER_REVIEW'&&!canApprove());
 function closeSide(){const panel=E('bmDetailSide'),overlay=E('bmDetailOverlay');if(panel)panel.hidden=true;if(overlay)overlay.hidden=true;}
 // 1D21: "INV-001 and INV-002" — the invoices of this job that charge the same quoted fee
 function billedOn(b){const n=[...new Set((b&&b.rows||[]).map(x=>x.invoiceRef))];return n.length>1?n.slice(0,-1).join(', ')+' and '+n[n.length-1]:n[0]||'another invoice';}
@@ -757,6 +816,8 @@ function feeDiagnosis(r,q,delta,split=false){
  if(split)return {key:'split',label:'Several invoice fees share one quoted line',question:'Compare the combined NET for all linked invoice fees with the single quoted total. Confirm no charges or tax have been counted twice.'};
  if(equipment){const c=equipmentConflict(ie,qe);return {key:'equipment',label:c.length?`Equipment differs: ${c.map(x=>`invoice ${x.invoice} vs quoted ${x.quote}`).join(', ')}`:'Equipment or tonnage may differ',question:'Check the booked versus actual equipment/lorry size, dispatch or trip record, and any authorized change.'};}
  if(flags.includes('SERVICE_EVIDENCE_REQUIRED'))return {key:'service',label:'The price is right, the delivery order is missing',question:'Ask the supplier for it. The price alone does not show that the lorry went.'};
+ if(r.quotedPart&&r.quotedPart.same===false&&delta!==null&&Number.isFinite(delta)&&Math.abs(delta)>.02&&!Number(r.quotedPart.total))return {key:'quantity',label:`RM ${fmtMoney(Math.abs(delta))} more than quoted: ${r.quotedPart.say}`,question:'It is more than the quoted quantity. Was it used? Compare it with the D/O or the days on the supplier\u2019s paper.'};
+ if(r.quotedPart&&r.quotedPart.same===false&&delta!==null&&Number.isFinite(delta)&&Math.abs(delta)>.02)return {key:'price',label:`RM ${fmtMoney(Math.abs(delta))} ${delta>0?'more':'less'} than quoted for ${r.quotedPart.say} (${delta>0?'+':'−'}${Math.abs(delta/Number(r.quotedPart.total)*100).toFixed(1)}%)`,question:'It is a part of the quoted quantity at another rate. Did the supplier change the rate? Ask for the new quotation or his letter.'};
  if(sig('part'))return {key:'part',label:sig('part').title.replace(/ CONTAINER$/,' containers')+' · the quoted rate',question:'The rate agrees with the quotation. Check that the quantity on this invoice is what was moved; the rest may come on another invoice.'};
  if(flags.includes('QUANTITY_MISMATCH'))return {key:'quantity',label:sig('quantity')?.title||'Quantity / billing basis may have changed',question:'Verify actual quantity, CBM, weight, container count, billing unit and rate with source documents.'};
  if(delta!==null&&Number.isFinite(delta)&&Math.abs(delta)>.02){
@@ -791,10 +852,10 @@ function sideSettle(){
  const a=s.getBoundingClientRect(),f=(s.querySelector('.bm-proof-form')||w).getBoundingClientRect(),z=w.getBoundingClientRect(),over=z.bottom+14-a.bottom,top=f.top-a.top-14;
  if(over>0)s.scrollTop+=Math.min(over,Math.max(0,top));
 }
+/** the fees of the invoice in the order they stand on the page (1D85: beside the fees of the job) */
 function feeNavIds(){
- const d=dashboardData(state.record);
- const order={variance:0,unmatched:1,evidence:2,matched:3,approved:4};
- return d.rows.slice().sort((a,b)=>order[a.className]-order[b.className]||a.index-b.index);
+ const d=dashboardData(state.record),by=new Map(d.rows.map(r=>[r.id,r])),M=typeof BMFeeBoard==='undefined'?null:BMFeeBoard.model(state.record);
+ return M?[...M.none,...M.rows.flatMap(x=>x.lines)].map(r=>by.get(r.id)).filter(Boolean):d.rows;
 }
 const SIDE_SUPPORT_TYPES=[['OTHER','Other supporting document'],['REVISED_QUOTE','Revised quotation'],
  ['DO','Delivery Order'],['POD','Proof of Delivery'],['TRIP_RECORD','Trip record'],['GATE_PASS','Gate pass']];
@@ -852,7 +913,7 @@ function showSide(lineId){
  const pdf=rec.pdfDocumentId?`/api/pdf-library/document/${Number(rec.pdfDocumentId)}#page=${Number(r.page)||1}`:'';
  const events=(rec.events||[]).filter(e=>e.lineId===lineId).slice(-10).reverse();
  const approved=r.status==='VerifiedQuotation';
- const asPart=part&&['part','split','clear','quantity','price'].includes(diagnosis.key),tone=approved||asPart?'ok':diagnosis.key==='clear'?'ok':['price','quantity','equipment','new'].includes(diagnosis.key)?'bad':'warn';
+ const asPart=part&&part.same!==false&&['part','split','clear','quantity','price'].includes(diagnosis.key),tone=approved||asPart?'ok':diagnosis.key==='clear'?'ok':['price','quantity','equipment','new'].includes(diagnosis.key)?'bad':'warn';
  const nav=feeNavIds(),pos=nav.findIndex(x=>x.id===lineId);
  const prev=pos>0?nav[pos-1].id:'',next=pos>=0&&pos<nav.length-1?nav[pos+1].id:'';
  const ie=study.invoice,qe=study.quote;
@@ -893,7 +954,7 @@ function showSide(lineId){
  const why=userCanExplain?(diagnosis.key==='clear'||diagnosis.key==='service'||r.reasonAuto)&&!r.evidencePending&&(r.reasonAuto||!r.reason)?(r.reasonAuto?`<p class="bm-why-said">${esc(r.reason)}</p>`:'')+fold('note','Write a note',explainForm):`<section class="bm-why"><p class="bm-ask">${esc(askWhy)}</p>${explainForm}</section>`
   :r.reason||r.reasonCategory||r.evidencePending?`<section class="bm-why"><h3>Reason</h3>${explainForm}</section>`:'';
  E('bmDetailSide').innerHTML=`<header class="bm-side-head"><div><small>Fee ${pos+1} of ${nav.length}</small><h2>${esc(r.description)}</h2><span class="bm-side-sub">${esc(rec.invoiceRef||'')} · ${esc(rec.quotationNumber||'')}</span></div><div class="bm-side-nav"><button type="button" class="ghost" data-side-go="${esc(prev)}" ${prev?'':'disabled'} aria-label="Previous fee (←)">←</button><button type="button" class="ghost" data-side-go="${esc(next)}" ${next?'':'disabled'} aria-label="Next fee (→)">→</button><button type="button" class="ghost" data-close-side aria-label="Close (Esc)">Close ×</button></div></header>
-  <div class="bm-verdict-banner bm-tone-${tone}"><span class="bm-verdict-icon" aria-hidden="true">${tone==='ok'?'✓':tone==='bad'?'!':'?'}</span><div><b>${approved?(part?`Approved: ${esc(part.say)}, at the quoted rate`:r.reconciliationStatus==='CONFIRMED_WITH_VARIANCE'?'Approved · difference explained':'Approved'):asPart?`${esc(part.say)}, at the quoted rate`:look&&diagnosis.key==='clear'?'The price is right. Is this its delivery order?':esc(diagnosis.label)}</b>${!approved&&!r.reasonAuto&&diagnosis.key!=='clear'?`<p>${esc(diagnosis.question)}</p>`:''}</div></div>
+  <div class="bm-verdict-banner bm-tone-${tone}"><span class="bm-verdict-icon" aria-hidden="true">${tone==='ok'?'✓':tone==='bad'?'!':'?'}</span><div><b>${approved?(part&&part.same!==false?`Approved: ${esc(part.say)}, at the quoted rate`:r.reconciliationStatus==='CONFIRMED_WITH_VARIANCE'?'Approved · difference explained':'Approved'):asPart?`${esc(part.say)}, at the quoted rate`:look&&diagnosis.key==='clear'?'The price is right. Is this its delivery order?':esc(diagnosis.label)}</b>${!approved&&!r.reasonAuto&&diagnosis.key!=='clear'?`<p>${esc(diagnosis.question)}</p>`:''}</div></div>
   <table class="bm-compare"><thead><tr><th></th><th>Invoice</th><th>Quote</th><th>Difference</th></tr></thead><tbody>${shown.map(([k,a,b,c,hot])=>`<tr class="${hot?'hot':''}"><th scope="row">${k}</th><td>${cell(a)}</td><td>${cell(b)}</td><td>${cell(c)}</td></tr>`).join('')}</tbody></table>
   ${grouped?`<div class="history-row"><span>Shared quotation scope</span><b>${peers.length} invoice lines · ${completeGroup?'Combined NET RM '+fmtMoney(scopedInvoice):'Incomplete group; no variance calculated'}</b></div>
   <div class="history-row bm-diff-row"><span>Group difference (combined NET − Quote)</span><b>${diffNum===null?esc(difference):(diffNum>0?'+':diffNum<0?'−':'')+'RM '+fmtMoney(Math.abs(diffNum))}</b></div>`:''}${userCanExplain&&!validMoney(r.netRM)?amountFormHtml(r):''}
@@ -970,9 +1031,10 @@ const fmtMoney=x=>Number(x).toLocaleString('en-MY',{minimumFractionDigits:2,maxi
 // V164C: fee review overview — SVG ring (crisp in every theme) + one tile per status.
 /** 1D81: a fee that bills a part of the quantity at the quoted rate (the server wrote so: part_says), with its part of the quoted price */
 function vxPart(r,q){
+ if(r&&q&&r.quotedPart&&typeof r.quotedPart==='object')return r.quotedPart;   // 1D85: the server says what was quoted for this quantity; same: at the quoted rate
  if(!r||!r.reasonAuto||!q)return null;const n=Number(r.quantity),m=Number(q.qty),t=Number(q.total);if(!(n>0&&m>n&&t>0))return null;
  const f=x=>String(Math.round(x*1000)/1000),total=Math.round(t/m*n*100)/100,inv=Number(r.netRM);
- return {total:Math.abs(total-inv)<=.02*Math.max(1,n)?inv:total,say:`${f(n)} of ${f(m)} ${q.uom||r.uom||''}`.trim()}}
+ return {total:Math.abs(total-inv)<=.02*Math.max(1,n)?inv:total,same:true,say:`${f(n)} of ${f(m)} ${q.uom||r.uom||''}`.trim()}}
 // V164C: AI findings — plain-English summary of the comparison + a ready supplier query (nothing is sent automatically).
 function aiFindings(rec,d){
  const open=d.rows.filter(r=>!r.approved);
@@ -1006,7 +1068,7 @@ function aiFindings(rec,d){
  if(noAmount.length)items.unshift({tone:'up',id:noAmount[0].id,text:`${noAmount.length} fee(s) have no amount yet. Open each and type it from the PDF, in ringgit.`});
  if(!items.length)items.push({tone:'ok',id:'',text:'Every fee matches the quotation. Nothing needs the supplier.'});
  const stage=rec.workflowStage||'USER_REVIEW';
- const next=d.reasonNeeded&&['USER_REVIEW','RETURNED_USER'].includes(stage)?`Explain ${d.reasonNeeded} difference(s), then submit to the Manager.`:stage==='MANAGER_REVIEW'?'Check the reasons and proof, then go on to the approval or return to the User.':stage==='COO_REVIEW'?'Approve or return each open fee, then finalize.':stage==='COO_APPROVED'?'Approved — the comparison is finished.':d.exceptions?'Resolve the open fees, then move the review on.':'Submit the review.';
+ const next=d.reasonNeeded&&['USER_REVIEW','RETURNED_USER'].includes(stage)?`Explain ${d.reasonNeeded} difference(s), then submit to the Manager.`:stage==='MANAGER_REVIEW'?'Check the reasons and proof, then go on to the approval or return to the User.':stage==='COO_REVIEW'?'Approve or return each open fee, then approve the invoice.':stage==='WITH_COO'?'Every fee is approved by the Manager. The COO approves the invoice, or sends it back.':stage==='COO_APPROVED'?'Approved — the comparison is finished.':d.exceptions?'Resolve the open fees, then move the review on.':'Submit the review.';
  return{items,next,queries:[...up,...unq,...again.filter(r=>!up.includes(r))],up,unq,down,ev};
 }
 function supplierQueryText(rec,f){
@@ -1114,21 +1176,38 @@ function matchSelect(rec,r){
  const like=all.filter(q=>near.includes(q.id)).sort((a,b)=>rank(a)-rank(b)),rest=all.filter(q=>!near.includes(q.id));
  return `<select data-match-line="${esc(r.id)}" aria-label="Fee of the job for ${esc(r.description||'this invoice fee')}"${canMatch(r)?'':' disabled'}><option value=""${r.quoteRowId?'':' selected'}>Not in the quotation</option>${group('Most alike',like)}${group('Not matched yet',rest.filter(q=>!users.has(q.id)))}${group('Matched to another invoice line',rest.filter(q=>users.has(q.id)))}</select>`;
 }
-function matchPanelHtml(rec){
- const L=rec.lines||[],Q=rec.quoteFeeOptions||[];if(!L.length||!Q.length)return '';
- const by=new Map(Q.map(q=>[q.id,q])),done=L.filter(r=>by.has(r.quoteRowId)).length,used=new Set(L.map(r=>r.quoteRowId)),left=Q.filter(q=>!q.group&&!used.has(q.id)&&!used.has(String(q.id).split('~')[0])&&q.total!==null&&q.total!==undefined);
- // 1D75: it opens by itself only for what can still be matched (a fee of the job is left over), and shows only those fees: the others are in the list above
- const edit=L.some(canMatch),said=state.matchOpen&&state.matchOpen.id===rec.id,loose=L.filter(r=>!by.has(r.quoteRowId)&&r.matchBasis!=='manual'),open=said?state.matchOpen.on:edit&&loose.length>0&&left.length>0,show=said?L:loose;
- const rows=!open?'':`<div class="vx-match-rows"><div class="vx-match-r head"><span>Fee on the invoice</span><span>Fee of the job</span><span></span></div>${show.map(r=>{const i=L.indexOf(r),q=by.get(r.quoteRowId),[tone,w]=matchWords(r,q),n=parseFloat(r.quantity);
-  return `<div class="vx-match-r"><span class="a"><b><em>${i+1}</em>${esc(r.description||'Unknown fee')}</b><small>${r.netRM===null||r.netRM===undefined||r.netRM===''?'no amount':'RM '+fmtMoney(r.netRM)}${Number.isFinite(n)?` (${+n.toFixed(3)} ${esc(r.uom||'')})`:''}</small></span>${matchSelect(rec,r)}<span class="w vx-match-${tone}">${esc(w)}</span></div>`;}).join('')}</div>${show.length<L.length?`<button type="button" class="vx-linkbtn vx-match-all" data-match-all>Show all ${L.length} fees</button>`:''}
-  ${left.length?`<p class="vx-match-left"><b>In the quotation, not on this invoice:</b> ${left.slice(0,12).map(q=>`${esc(q.description)} RM ${fmtMoney(q.total)}`).join(', ')}${left.length>12?` and ${left.length-12} more`:''}.</p>`:''}<p class="vx-match-msg" role="status"></p>`;
- return `<section class="vx-match" aria-label="Invoice fees and fees of the job"><button type="button" class="vx-match-head" data-match-open aria-expanded="${open}"><b>Match the fees</b><span>${done} of ${L.length} invoice fees are matched to a fee of the job${edit?'. Choose another one yourself when it is not right':''}</span><i aria-hidden="true">${open?'Close':edit?'Open':'Look'}</i></button>${rows}</section>`;
+/* ═══ 1D85 (asked) · the fees of the invoice beside the fees of the job, moved by hand where one stands beside the wrong fee (fee_match_board.js) ═══ */
+function fbSay(rec,move){
+ const at=state.fbPick&&rec.lines.find(r=>r.id===state.fbPick),M=state.fbMoved&&rec.lines.some(r=>r.id===state.fbMoved.id)?state.fbMoved:null;if(!move)return '';
+ const touch=typeof matchMedia==='function'&&matchMedia('(pointer:coarse)').matches;
+ return `<div class="fb-say" role="status">${at?`<span><b>${esc(at.description||'The fee')}</b>: now click the fee of the job it belongs to.</span><button type="button" class="vx-linkbtn" data-fb-cancel>Cancel</button>`
+  :M?`<span>${esc(M.text)}</span><button type="button" class="vx-linkbtn" data-fb-undo>Undo</button>`:`<span>${touch?'Beside the wrong fee? Tap its handle, then the right fee.':'Beside the wrong fee? Drag it to the right one.'}</span>`}</div>`;
+}
+function fbHtml(rec,d,only){
+ const L=new Map((rec.lines||[]).map(l=>[l.id,l])),stage=rec.workflowStage||'USER_REVIEW',move=(rec.lines||[]).some(canMatch);
+ return BMFeeBoard.html(rec,{figs:new Map(d.rows.map(r=>[r.id,r])),move,can:canMatch,pick:move?state.fbPick||null:null,all:!!state.fbAll,only,pill:f=>feePill(f,L.get(f.id),stage),says:feeSays,same:sameName,say:fbSay(rec,move)});
+}
+/** drawn again where it was; id: the fee that keeps the focus. While a fee is under way with the mouse it waits */
+let fbHand=null,fbLate=false;
+function fbDraw(id){if(fbHand&&fbHand.busy()){fbLate=true;return}fbLate=false;const y=window.scrollY;render();window.scrollTo(0,y);if(id)E('review').querySelector(`[data-fb-pick="${CSS.escape(id)}"]`)?.focus({preventScroll:true})}
+let fbLast=Promise.resolve(),fbN=0;
+function fbMove(id,rowId,back){
+ const rec=state.record,r=rec?.lines.find(x=>x.id===id),Q=rec?.quoteFeeOptions||[];if(!r||!canMatch(r))return;
+ const was=Q.some(q=>q.id===r.quoteRowId)?r.quoteRowId:'',to=Q.find(q=>q.id===rowId);state.fbPick=null;if(was===rowId){fbDraw(id);return}
+ state.fbMoved=back?null:{id,from:was,text:`${r.description||'The fee'} ${to?`is compared with ${to.description} now.`:'is not in the job now.'}`};
+ Object.assign(r,{quoteRowId:rowId,matchBasis:'manual',matchedBy:state.user?.displayName||state.user?.username||'',reasonAuto:false,quotedPart:null,maybe:null,flags:(r.flags||[]).filter(f=>['OCR_REVIEW_REQUIRED','SERVICE_EVIDENCE_REQUIRED'].includes(f))});   // it stands there at once; the server keeps it and looks at the differences anew
+ fbDraw(id);const n=++fbN;
+ fbLast=fbLast.then(async()=>{
+  try{const d=await api(`/api/invoice-verification/${rec.id}/lines/${id}/match`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({quoteRowId:rowId})});
+   if(n===fbN&&state.record?.id===rec.id){state.record=d.record;fbDraw(document.activeElement?.dataset?.fbPick)}}
+  catch(e){if(state.record?.id!==rec.id)return;state.fbMoved=null;msg(e.message,true);
+   try{const d=await api('/api/invoice-verification/'+encodeURIComponent(rec.id));if(state.record?.id===rec.id){state.record=d.record;fbDraw()}}catch(_){}}});
 }
 async function chooseMatch(sel){
  const rec=state.record,id=sel.dataset.matchLine,r=rec?.lines?.find(x=>x.id===id);if(!r)return;const was=r.quoteRowId||'',side=!!sel.closest('#bmDetailSide'),y=window.scrollY,box=side?E('bmDetailSide').scrollTop:0;
  sel.disabled=true;let words='',bad=false;
  try{const d=await api(`/api/invoice-verification/${rec.id}/lines/${id}/match`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({quoteRowId:sel.value})});
-  if(state.record?.id!==rec.id)return;state.record=d.record;
+  if(state.record?.id!==rec.id)return;state.record=d.record;state.fbMoved=null;
   const n=d.record.lines.find(x=>x.id===id),q=(d.record.quoteFeeOptions||[]).find(x=>x.id===n.quoteRowId);words=`Saved. ${n.description}: ${q?q.description:'not in the quotation'}.`;}
  catch(e){words=e.message;bad=true;if(!sel.isConnected)return;sel.value=was;sel.disabled=false;}
  if(!bad){render();window.scrollTo(0,y);if(side){showSide(id);E('bmDetailSide').scrollTop=box;}}
@@ -1137,7 +1216,7 @@ async function chooseMatch(sel){
  if(again)again.focus({preventScroll:true});
 }
 /** 1D75: the list of the fees stands over the charts: after a press on one of them it comes to the screen */
-function dashListShow(){const h=E('review')?.querySelector('.bm-dash-list-head,.bm-dash-fees');if(h)h.scrollIntoView({block:'start',behavior:'smooth'})}
+function dashListShow(){const h=E('review')?.querySelector('.bm-dash-list-head,.fb');if(h)h.scrollIntoView({block:'start',behavior:'smooth'})}
 /** the price is right, only the paper of the trip is missing */
 const needsPaper=r=>r.needsExplanation&&r.className==='evidence'&&(r.diagnostic||{}).key==='service';
 /** 1D81: one word on each fee: what it still needs, or that nothing is left to do */
@@ -1154,26 +1233,21 @@ function feePill(r,line,stage){
 }
 /** the difference in a few words, when the numbers beside it do not say it already */
 function feeSays(r){
- if(r.part)return r.part;const k=r.diagnostic&&r.diagnostic.key,l=String(r.diagnostic&&r.diagnostic.label||'');
+ const k=r.diagnostic&&r.diagnostic.key,l=String(r.diagnostic&&r.diagnostic.label||'');if(r.part&&k!=='again')return r.part;
  return k==='clear'||k==='service'||k==='new'?'':k==='price'?l.split(' · ').slice(1).join(' · '):l;
 }
 function dashboardHtml(rec){
  const d=dashboardData(rec),stage=rec.workflowStage||'USER_REVIEW',L=new Map((rec.lines||[]).map(l=>[l.id,l]));
  const causes=typeof causeBreakdown==='function'?causeBreakdown(rec):[],on=String(state.dashboardFilter||''),cause=on.startsWith('cause:')?causes.find(c=>'cause:'+c.key===on):null;
- const visible=d.rows.filter(r=>!cause||cause.ids.includes(r.id)).sort((a,b)=>{const order={variance:0,unmatched:1,evidence:2,matched:3,approved:4};return order[a.className]-order[b.className]||a.index-b.index});
- const rows=visible.map(r=>{const q=r.quote,iv=r.invoice,pct=q?` · ${r.diff>0?'+':'−'}${Math.abs(r.diff/q*100).toFixed(1)}%`:'';
-  const diffTxt=r.bundle&&r.split?(r.bundleOk?'Included · combined matches':'Included · check combined'):r.split?'Split fee · combined review':r.diff===null?(q===null||!r.quoteId?'Not quoted':'No comparison'):Math.abs(r.diff)<=.02?'Same as quote':`${r.diff>0?'+':'−'}RM ${fmtMoney(Math.abs(r.diff))}${pct}`;
-  const tone=r.bundleOk&&r.split?'same':r.split||r.diff===null?'none':Math.abs(r.diff)<=.02?'same':r.diff>0?'up':'down',[word,look]=feePill(r,L.get(r.id),stage),says=feeSays(r);
-  return `<button type="button" class="bm-dash-fee" data-dash-line="${esc(r.id)}" data-tone="${tone}"><span class="bm-dash-fee-name"><b><em>${r.index+1}</em>${esc(r.name)}</b>${(sameName(r.quoteName,r.name)||!r.quoteName)&&!r.includedIn&&!r.split?'':`<small>${esc(r.quoteName||'No quotation match')}${r.includedIn?' · included in this inclusive price':r.split?' · Shared quote, verify combined fees':''}</small>`}${says?`<small class="bm-dash-cause">${esc(says)}</small>`:''}${r.reason&&r.className!=='matched'&&!r.part?`<small class="bm-dash-reason">Reason: ${esc(r.reason.slice(0,100))}</small>`:''}</span><span class="bm-fee-qi"><span><small>Quoted</small>${q===null||!r.quoteId?'—':'RM '+fmtMoney(q)}</span><span class="arrow">→</span><span><small>Invoice</small><span class="bm-dash-fee-values">RM ${iv===null?'—':fmtMoney(iv)}</span></span></span><span class="bm-fee-diff bm-tone-${tone}">${diffTxt}</span><span class="bm-dash-fee-status bm-dash-${look}">${word}</span><span class="bm-fee-chev" aria-hidden="true">›</span></button>`}).join('');
+ const visible=d.rows.filter(r=>!cause||cause.ids.includes(r.id));
  const maxCause=Math.max(1,...causes.map(c=>c.ids.length));
  const causeGraph=causes.length?`<div class="bm-cause-graph" aria-label="Why invoice fees differ from the quotation">${causes.map(c=>`<button type="button" class="bm-cause-row bm-cause-${esc(c.key)}" data-dash-filter="cause:${esc(c.key)}" aria-pressed="${on==='cause:'+c.key}"><span>${esc(c.label)}</span><span class="bm-gap-track"><i style="width:${Math.max(8,c.ids.length/maxCause*100).toFixed(1)}%"></i></span><b>${c.ids.length}</b></button>`).join('')}</div>`:'<p class="bm-chart-empty">No open differences. Every fee agrees with the quotation or is approved.</p>';
  const left=d.missing?`${d.missing} fee(s) have no amount yet.`:'';
  // 1D81 (asked: simple): the numbers and the fees; everything else is one click away and stays open once it was opened
  return `<section class="bm-dash" aria-label="Invoice review summary dashboard">
  <div class="bm-dash-kpis" data-n="${2+(d.comparableScopes?2:0)+(d.noPrice?1:0)}"><div><small>Invoice before SST${d.missing?' · incomplete':''}</small><strong>RM ${fmtMoney(d.invoiceTotal)}</strong></div>${d.comparableScopes?`<div><small>Quoted for the same fees</small><strong>RM ${fmtMoney(d.quoteComparable)}</strong></div><div><small>Price difference</small><strong>${Math.abs(d.variance)<.005?'':d.variance>0?'+':'−'}RM ${fmtMoney(Math.abs(d.variance))}</strong></div>`:''}${d.noPrice?`<div><small>No quotation price</small><strong>RM ${fmtMoney(d.noPrice)}</strong></div>`:''}<div><small>Fees to check</small><strong>${d.exceptions} / ${d.rows.length}</strong></div></div>
- ${cause?`<div class="bm-dash-list-head"><strong>${esc(cause.label)+' · '+visible.length+' fee(s)'}</strong><button type="button" class="ghost" data-dash-filter="all">Show every fee</button></div>`:''}<div class="bm-dash-fees">${rows||'<p class="bm-dash-foot">No fees in this category.</p>'}</div>${left?`<p class="bm-dash-foot">${left}</p>`:''}
- <details class="vx-more-fold"${state.moreOpen?' open':''}><summary><b>More about this invoice</b><small>AI findings, matching of the fees, work order, details</small></summary>
- ${matchPanelHtml(rec)}
+ ${cause?`<div class="bm-dash-list-head"><strong>${esc(cause.label)+' · '+visible.length+' fee(s)'}</strong><button type="button" class="ghost" data-dash-filter="all">Show every fee</button></div>`:''}${visible.length?fbHtml(rec,d,cause?new Set(cause.ids):null):'<p class="bm-dash-foot">No fees in this category.</p>'}${left?`<p class="bm-dash-foot">${left}</p>`:''}
+ <details class="vx-more-fold"${state.moreOpen?' open':''}><summary><b>More about this invoice</b><small>AI findings, work order, details</small></summary>
  <div class="bm-dash-layout"><div>${aiFindingsHtml(rec,d)}${typeof bridgeHtml==='function'?bridgeHtml(rec):''}</div><aside class="bm-decision-rail">${typeof vxPartHtml==='function'?vxPartHtml(rec):''}${(loadWorkOrders(),woCardHtml(rec,d))}${typeof otherInvoicesHtml==='function'?otherInvoicesHtml(rec,d):''}<div class="bm-dash-sidecard bm-cause-card"><h4>Why the invoice differs</h4>${causeGraph}</div></aside></div>
  ${typeof vxSavedShipmentDetails==='function'?vxSavedShipmentDetails(rec):''}<p class="vx-more-forms"><button type="button" class="ghost" data-dash-all="1">${state.showAllFees?'Hide the full forms':'Full form of every fee'}</button></p></details></section>`;
 }
@@ -1209,13 +1283,13 @@ function investigateFee(r,q,peers){
  const flags=Array.isArray(r?.flags)?r.flags:[];
  const grouped=Array.isArray(peers)&&peers.length>1;
  const invAmount=grouped?(peers.every(p=>num(p.netRM)!==null)?peers.reduce((n,p)=>n+cents(p.netRM),0)/100:null):num(r?.netRM);
- const quoteAmount=q?num(q.total):null;
+ const whole=q?num(q.total):null,part=q&&!grouped&&r?.quotedPart&&num(r.quotedPart.total)!==null?r.quotedPart:null,quoteAmount=part?num(part.total):whole;   // 1D85: a part of the quantity against the price of that part
  const invQty=num(r?.quantity),quoteQty=q?num(q.qty):null;
  const genericUnit=u=>['','UNIT','UNITS','EACH','EA','PCS','PIECE','LOT','SET'].includes(String(u||'').trim().toUpperCase());
  const invUnitKnown=!genericUnit(r?.uom)||(invQty!==null&&invQty!==1);
  const printedUnit=num(r?.unitPrice)!==null&&num(r?.exRate)===null?num(r.unitPrice):null;
  const invUnitRate=!grouped&&invAmount!==null&&invQty?(printedUnit!==null&&Math.abs(printedUnit*invQty-invAmount)<=.05?printedUnit:invAmount/invQty):null;
- const quoteUnitRate=q&&num(q.rate)!==null?num(q.rate):(quoteAmount!==null&&quoteQty?quoteAmount/quoteQty:null);
+ const quoteUnitRate=q&&num(q.rate)!==null?num(q.rate):(whole!==null&&quoteQty?whole/quoteQty:null);
  const ie=equipmentOf(r,'invoice'),qe=equipmentOf(q,'quote');
  const conflicts=q?equipmentConflict(ie,qe):[];
  const eqText=e=>[...e.tonnage,...e.lengthFt,...e.containers,...e.vehicles].join(' · ')||null;
@@ -1243,7 +1317,9 @@ function investigateFee(r,q,peers){
  if(qtyDiffers){
   const sameRate=invUnitRate!==null&&quoteUnitRate!==null&&Math.abs(invUnitRate-quoteUnitRate)<=Math.max(.05,quoteUnitRate*.005);
   // 1D24: 3 of the 10 quoted containers at the quoted rate: a part bill, nothing to argue about
-  if(sameRate&&invQty<quoteQty)add('part','info',`Part of the quoted quantity: ${invQty} of ${quoteQty} ${q.uom||''}`.trim(),`The rate is the quoted one, RM ${fmtMoney(quoteUnitRate)}. The rest may come on another invoice.`,'','quoted rate, part of the quantity');
+  const P=part&&part.same===false?part:null,gapP=P?Math.round((invAmount-P.total)*100)/100:0;
+  if(P)add('unitrate','high',`${P.say} at another rate: RM ${fmtMoney(Math.abs(gapP))} ${gapP>0?'more':'less'} than quoted for it`,invUnitRate!==null&&quoteUnitRate!==null?`RM ${fmtMoney(invUnitRate)} each, quoted RM ${fmtMoney(quoteUnitRate)}. The rest of the quantity may come on another invoice.`:'The rest of the quantity may come on another invoice.','Did the supplier revise the rate? Ask for the revised quotation or the letter about it.','rate changed');
+  else if(sameRate&&invQty<quoteQty)add('part','info',`Part of the quoted quantity: ${invQty} of ${quoteQty} ${q.uom||''}`.trim(),`The rate is the quoted one, RM ${fmtMoney(quoteUnitRate)}. The rest may come on another invoice.`,'','quoted rate, part of the quantity');
   else add('quantity','high',`Quantity differs: invoice ${invQty} ${r.uom||''} vs quoted ${quoteQty} ${q.uom||''}`.replace(/\s+/g,' ').trim(),sameRate?`Unit rate is unchanged at RM ${fmtMoney(quoteUnitRate)} — the whole difference comes from quantity.`:invUnitRate!==null&&quoteUnitRate!==null?`Unit rate also changed: RM ${fmtMoney(invUnitRate)} vs RM ${fmtMoney(quoteUnitRate)}.`:'',sameRate?'Confirm the extra trips / units really happened (trip record, DO, weighbridge or CBM sheet).':'Both quantity and unit rate changed. Ask the supplier for the billing breakdown.',sameRate?'same rate, more quantity':'quantity and rate changed');
  }else if(flags.includes('QUANTITY_MISMATCH')&&!grouped)add('quantity','medium','Quantity / billing basis may have changed',`Invoice ${invQty??'?'} ${r?.uom||''} vs quoted ${quoteQty??'?'} ${q?.uom||''}`,'Verify actual quantity, CBM, weight or container count.');
  if(diff!==null&&!grouped&&Math.abs(diff)>.02&&quoteAmount){
@@ -1465,41 +1541,10 @@ document.addEventListener('keydown',e=>{
 });
 // Up/Down moves between dashboard fee rows; Enter opens the evidence drawer.
 E('review').addEventListener('keydown',e=>{
- const row=e.target.closest?.('.bm-dash-fee');if(!row||!['ArrowDown','ArrowUp'].includes(e.key))return;
- const all=[...E('review').querySelectorAll('.bm-dash-fee')];const i=all.indexOf(row);const next=all[i+(e.key==='ArrowDown'?1:-1)];
+ const row=e.target.closest?.('.fb-open');if(!row||!['ArrowDown','ArrowUp'].includes(e.key))return;
+ const all=[...E('review').querySelectorAll('.fb-open')];const i=all.indexOf(row);const next=all[i+(e.key==='ArrowDown'?1:-1)];
  if(next){e.preventDefault();next.focus();}
 });
-// Type-to-find job: "J-1000" (or the old "Q-1000"), project or customer → Enter. Supplier auto-picked when only one.
-(function quoteFinder(){
- const find=E('quoteFind'),select=E('quote');if(!find||!select)return;
- const box=document.createElement('ul');box.className='bm-palette';box.id='quoteFindList';box.setAttribute('role','listbox');box.hidden=true;find.insertAdjacentElement('afterend',box);
- let items=[],active=0;
- const label=x=>`${x.quotationNumber||'No job no.'} · ${x.project||''}${x.customer?' · '+x.customer:''}`;
- const draw=()=>{
-  const q=find.value.trim().toLowerCase().replace(/^[jq]-?0*/,'');
-  const words=q.split(/[\s,\uff0c;\uff1b\u3001]+/).filter(Boolean);   // 1C89: a comma is the next thing looked for
-  items=state.quotes.filter(x=>{const t=[x.quotationNumber,x.project,x.customer,x.destination].join(' ').toLowerCase().replace(/\b[jq]-0*/g,'j-');return words.every(w=>t.includes(w));}).slice(0,8);
-  if(active>=items.length)active=0;
-  box.innerHTML=items.map((x,i)=>`<li role="option" data-i="${i}" aria-selected="${i===active}">${esc(label(x))}${i===active?'<kbd>Enter</kbd>':''}</li>`).join('')||'<li class="empty">No quotation matches</li>';
-  box.hidden=document.activeElement!==find;
- };
- const choose=async x=>{
-  if(!x)return;select.value=x.id;find.value=x.quotationNumber||x.project||'';box.hidden=true;
-  await select.onchange?.();
-  const sup=E('supplier');const opts=[...sup.options].filter(o=>o.value);
-  if(sup.value){E('pdf').focus();msg(`${x.quotationNumber} · ${sup.selectedOptions[0].textContent.replace(' · chosen','')}, the supplier of the approved job.${state.ocr?'':' Now choose the invoice PDF.'}`);}
-  else if(opts.length===1){sup.value=opts[0].value;E('pdf').focus();msg(`${x.quotationNumber} · supplier ${opts[0].textContent} selected. Choose the invoice PDF.`);}
-  else{sup.focus();msg(`${x.quotationNumber} selected. Pick the supplier (↑↓), then the PDF.`);}
- };
- find.addEventListener('input',()=>{active=0;draw();});find.addEventListener('focus',draw);
- find.addEventListener('blur',()=>setTimeout(()=>box.hidden=true,120));
- box.addEventListener('mousedown',e=>{const li=e.target.closest('li[data-i]');if(li){e.preventDefault();choose(items[Number(li.dataset.i)]);}});
- find.addEventListener('keydown',e=>{
-  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(items.length){active=(active+(e.key==='ArrowDown'?1:-1)+items.length)%items.length;draw();}}
-  else if(e.key==='Enter'){e.preventDefault();choose(items[active]);}
-  else if(e.key==='Escape'){if(find.value){find.value='';draw()}else box.hidden=true}
- });
-})();
 E('bmDetailSide').onsubmit=e=>{const amt=e.target.closest?.('[data-amount-form]');if(amt){e.preventDefault();saveSideAmount(amt);return;}const proof=e.target.closest?.('[data-proof-form]');if(proof){e.preventDefault();saveSideProof(proof,e.submitter?.dataset.ref==='1'||!!document.activeElement?.classList.contains('bm-proof-ref'));return;}const form=e.target.closest?.('[data-explain-form]');if(!form)return;e.preventDefault();saveSideExplanation(form);};
 async function saveSideProof(form,onlyRef=false){
  const recId=state.record.id,lineId=form.dataset.proofForm,status=form.querySelector('.bm-proof-status'),keys=[...form.querySelectorAll('button')];
@@ -1522,9 +1567,9 @@ async function saveSideProof(form,onlyRef=false){
  }catch(err){say('Not saved: '+err.message,true);keys.forEach(b=>{b.disabled=false})}
 }
 
-// 1C53: the review stamp next to the invoice's title — "COO REVIEWED · name · date", or "WAITING FOR REVIEW" once the
-// manager has it (in the approval card at the top of the Review screen)
-function vxReviewSeal(rec){const st=rec.workflowStage||'USER_REVIEW';return window.BMReview?`<div class="vx-review-seal">${BMReview.seal(rec,{pending:['COO_REVIEW','COO_APPROVED'].includes(st),waitText:st==='COO_APPROVED'?'Approved by the manager · not reviewed by the COO yet':'With the manager · not reviewed by the COO yet'})}</div>`:'';}
+// 1C53: the review stamp next to the invoice's title — "COO REVIEWED · name · date", or "WAITING FOR REVIEW". 1D85: only on a check
+// the manager approved alone, before the COO became the last step: now his approval stands in the line of steps
+function vxReviewSeal(rec){return window.BMReview&&oldApproval(rec)?`<div class="vx-review-seal">${BMReview.seal(rec,{pending:true,waitText:'Approved by the manager · not reviewed by the COO yet'})}</div>`:'';}
 function render(){const rec=state.record;if(!rec)return;
 E('overall').textContent=`${rec.quotationNumber||''} · ${rec.lines.filter(x=>['Confirmed','VerifiedQuotation'].includes(x.status)).length}/${rec.lines.length} confirmed`;
 const verified=rec.lines.filter(x=>['Confirmed','VerifiedQuotation'].includes(x.status)).length;
@@ -1606,8 +1651,6 @@ E('bmDetailSide').addEventListener('change',e=>{const T='.bm-explain-support-typ
  const f=e.target.closest('.bm-proof-form');if(f&&e.target.files[0])saveSideProof(f)});   // 1D81: taken at once, nothing more to press
 E('bmDetailSide').addEventListener('change',e=>{const s=e.target.closest('select[data-match-line]');if(s)chooseMatch(s)});
 E('review').onclick=async e=>{
- const ma=e.target.closest('[data-match-all]');if(ma){const y=window.scrollY;state.matchOpen={id:state.record.id,on:true};render();window.scrollTo(0,y);return;}
- const mo=e.target.closest('[data-match-open]');if(mo){const y=window.scrollY;state.matchOpen={id:state.record.id,on:mo.getAttribute('aria-expanded')!=='true'};render();window.scrollTo(0,y);E('review').querySelector('[data-match-open]')?.focus({preventScroll:true});return;}
  const nextBtn=e.target.closest('[data-dash-explain-next]');if(nextBtn){openNextExplanation();return;}
  if(e.target.closest('[data-vx-print]')){vxPrintCheck();return;}
  const aiCopy=e.target.closest('[data-ai-copy]');if(aiCopy){const ok=await copyOut(aiSummaryText(state.record));msg(ok?'AI findings copied':'Copy failed',!ok);return;}
@@ -1703,7 +1746,7 @@ await busy(button,async()=>{const d=await api(`/api/invoice-verification/${state
 // ═════════════════════ V132A · Overview · Workflow · Price history ═════════════════════
 const VX_STAGE={USER_REVIEW:{label:'User review',tone:'sky',node:'user'},RETURNED_USER:{label:'Returned to User',tone:'rose',node:'user'},
  MANAGER_REVIEW:{label:'Manager check',tone:'violet',node:'manager'},RETURNED_MANAGER:{label:'Returned to Manager',tone:'rose',node:'manager'},
- COO_REVIEW:{label:'Manager approval',tone:'amber',node:'coo'},COO_APPROVED:{label:'Approved',tone:'green',node:'done'}};
+ COO_REVIEW:{label:'Manager approval',tone:'amber',node:'coo'},WITH_COO:{label:'COO approval',tone:'violet',node:'last'},COO_APPROVED:{label:'Approved',tone:'green',node:'done'}};
 const VX_ROLE_NAME={user:'User',manager:'Manager',coo:'COO',admin:'Administrator'};
 const VX_REASON_LABEL={RATE_REVISED:'Supplier rate revised',EXTRA_QUANTITY:'Extra quantity / trips',EQUIPMENT_CHANGED:'Different lorry / equipment',ADDITIONAL_SERVICE:'Extra service not quoted',WAITING_DETENTION:'Waiting / detention',TAX_INCLUDED:'SST / tax in amount',OCR_ERROR:'OCR / data error',AWAITING_SUPPLIER:'Waiting for supplier',OTHER:'Other'};
 const VX_FAMILY_LABEL={TRANSPORT:'Transport / lorry',BILL_OF_LADING:'Bill of Lading (B/L)',TERMINAL_HANDLING:'Terminal handling (THC)',OCEAN_FREIGHT:'Ocean freight',DOCUMENTATION:'Documentation',FORWARDING:'Forwarding',STORAGE:'Storage / warehouse',WAITING:'Waiting / standby',DETENTION:'Detention / demurrage',CUSTOMS_DECLARATION:'Customs declaration (K1/K2)',VGM:'VGM',FUMIGATION:'Fumigation',INSURANCE:'Insurance',CRANE:'Crane / lifting',EFC:'EFC',LSF:'LSF (low sulphur)',OOG:'Out of gauge (OOG)',SEAL:'Seal fee',DEPOT_GATE:'Depot gate',EDI:'EDI',FAF:'FAF (fuel)',SURVEY:'Survey',OTHER:'Other fees'};
@@ -1714,7 +1757,7 @@ const vxAgeTone=d=>d===null||d===undefined?'':d>=5?'vx-age-bad':d>=2?'vx-age-war
 const vxDay=v=>{const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(String(v||''));return m?m[3]+'/'+m[2]+'/'+m[1]:String(v||'');};
 const vxWhen=iso=>{const t=Date.parse(iso||'');if(!Number.isFinite(t))return '';const dt=new Date(t);return dt.toLocaleDateString('en-GB',{day:'2-digit',month:'short'})+' '+dt.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});};
 const vxInitials=name=>String(name||'?').trim().split(/\s+/).map(x=>x[0]).join('').slice(0,2).toUpperCase()||'?';
-function vxCanDelete(m){if(m.journeyPosted)return false;const r=state.role||state.overview?.role;if(r==='admin')return true;if(m.stage==='COO_APPROVED')return false;if(r==='coo'||r==='manager')return true;return r==='user'&&['USER_REVIEW','RETURNED_USER'].includes(m.stage);}
+function vxCanDelete(m){if(m.journeyPosted)return false;const r=state.role||state.overview?.role;if(r==='admin')return true;if(m.stage==='COO_APPROVED')return false;if(m.stage==='WITH_COO')return r==='coo';if(r==='coo'||r==='manager')return true;return r==='user'&&['USER_REVIEW','RETURNED_USER'].includes(m.stage);}
 const VX_ICON={trash:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',lock:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
  unlock:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 7.5-2"/></svg>',
  arrow:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'};
@@ -1746,11 +1789,12 @@ function vxMonthChart(months){
  const dots=data.map((m,i)=>`<circle cx="${x(i).toFixed(1)}" cy="${yp(drift[i]).toFixed(1)}" r="4.5" class="vx-line-dot"><title>${esc(m.month)} · price drift ${drift[i].toFixed(1)}% over comparable quotes</title></circle>`).join('');
  return `<svg class="vx-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Invoice value per month and price drift">${grid}${bars}${data.length>1?`<path d="${path}" class="vx-line"/>`:''}${dots}</svg><div class="vx-legend-row"><span><i class="vx-dot vx-teal"></i>Invoice value reviewed (RM)</span><span><i class="vx-dot vx-amber"></i>Price drift · over quotation %</span></div>`;
 }
-const vxNotReviewed=m=>m&&m.stage==='COO_APPROVED'&&!(window.BMReview?BMReview.list(m).length:(m.cooReviewedAt||m.cooReviewed));
+const vxNotReviewed=m=>m&&oldApproval(m)&&!(window.BMReview?BMReview.list(m).length:(m.cooReviewedAt||m.cooReviewed));
+const vxToJourney=m=>m&&m.stage==='COO_APPROVED'&&!m.journeyPosted;   // 1D85: approved, its fees are still to be added
 /** 1D81: where the invoices stand, as small buttons over the list (four large boxes said the same) */
 function vxStageChips(d){
  const b=d.byStage||{},c=(...k)=>k.reduce((n,x)=>n+(b[x]?.count||0),0),on=state.ov?.stage||'';
- const L=[['','All',(d.records||[]).length],['user','To explain',c('USER_REVIEW','RETURNED_USER')],['coo','With the manager',c('COO_REVIEW','MANAGER_REVIEW','RETURNED_MANAGER')],['done','Approved',c('COO_APPROVED')],['toreview','Not reviewed yet',(d.records||[]).filter(vxNotReviewed).length]];
+ const L=[['','All',(d.records||[]).length],['user','To explain',c('USER_REVIEW','RETURNED_USER')],['coo','With the manager',c('COO_REVIEW','MANAGER_REVIEW','RETURNED_MANAGER')],['last','With the COO',c('WITH_COO')],['done','Approved',c('COO_APPROVED')],['tojourney','Not in Journey yet',(d.records||[]).filter(vxToJourney).length],['toreview','Not reviewed yet',(d.records||[]).filter(vxNotReviewed).length]];
  return `<div class="vx-stages" role="group" aria-label="Show">${L.filter(([k,,n])=>!k||n||on===k).map(([k,t,n])=>`<button type="button" class="${on===k?'on':''}" data-ov-stage="${k}" aria-pressed="${on===k}">${t} <b>${n}</b></button>`).join('')}</div>`;
 }
 
@@ -1781,9 +1825,9 @@ function overviewHtml(d){
  const reasonTotal=reasons.reduce((n,r)=>n+r.value,0);
  const list=overviewRows(d),mine=new Set((d.queue||[]).map(q=>q.id));
  const sortMark=k=>state.ov.sort===k?(state.ov.dir<0?' ↓':' ↑'):'';
- return `<div class="vx-hero vx-hero-line"><div><h2>${summary}</h2>${t.awaitingMe&&myOldest!=null?`<p>The oldest has waited ${vxAge(myOldest)}.</p>`:''}</div><div class="vx-hero-actions">${d.queue?.length?`<button type="button" class="vx-btn vx-btn-primary vx-btn-lg" data-ov-open="${esc(d.queue[0].id)}">Open my next task ${VX_ICON.arrow}</button>`:''}${canScan()?`<button type="button" class="vx-btn ${d.queue?.length?'':'vx-btn-primary vx-btn-lg'}" data-vx-go="details">+ Scan new invoice</button>`:''}</div></div>
+ return `<div class="vx-hero vx-hero-line"><div><h2>${summary}</h2>${t.awaitingMe&&myOldest!=null&&myOldest>=1/24?`<p>The oldest has waited ${vxAge(myOldest)}.</p>`:''}</div><div class="vx-hero-actions">${d.queue?.length?`<button type="button" class="vx-btn vx-btn-primary vx-btn-lg" data-ov-open="${esc(d.queue[0].id)}">Open my next task ${VX_ICON.arrow}</button>`:''}${canScan()?`<button type="button" class="vx-btn ${d.queue?.length?'':'vx-btn-primary vx-btn-lg'}" data-vx-go="details">+ Scan new invoice</button>`:''}</div></div>
  <section class="vx-card vx-table-card"><header><div><h3>All invoices</h3>${vxStageChips(d)}</div><input type="search" class="vx-search" id="vxOvSearch" placeholder="Search job no., invoice, supplier, project…" value="${esc(state.ov.q)}" aria-label="Search reviews"></header>
- <div class="vx-table-wrap"><table class="vx-table"><thead><tr><th><button type="button" data-ov-sort="quotationNumber">Job · invoice${sortMark('quotationNumber')}</button></th><th><button type="button" data-ov-sort="supplier">Supplier${sortMark('supplier')}</button></th><th><button type="button" data-ov-sort="stage">Stage${sortMark('stage')}</button></th><th>Progress</th><th class="num"><button type="button" data-ov-sort="invoiceNet">Invoice NET${sortMark('invoiceNet')}</button></th><th class="num"><button type="button" data-ov-sort="overRM">Above quote${sortMark('overRM')}</button></th><th class="num"><button type="button" data-ov-sort="unmatchedRM">Not quoted${sortMark('unmatchedRM')}</button></th><th class="num"><button type="button" data-ov-sort="waiting">Waiting${sortMark('waiting')}</button></th><th class="vx-th-del"></th></tr></thead><tbody>${list.map(m=>`<tr data-ov-open="${esc(m.id)}" tabindex="0"${mine.has(m.id)?' class="vx-mine"':''}><td><b>${esc(m.quotationNumber||'—')}</b><small>${esc(m.invoiceRef||'')}${m.project?' · '+esc(m.project):''}</small></td><td>${esc(m.supplier||'—')}</td><td>${vxStageChip(m.stage)}${window.BMReview?' '+BMReview.badge(m,{pending:m.stage==='COO_APPROVED'}):''}${m.stage.startsWith('RETURNED')&&m.lastAction?.reason?`<small class="vx-sent-back">Sent back: ${esc(m.lastAction.reason.replace(/\s+/g,' ').slice(0,90))}</small>`:''}</td><td><span class="vx-progress" title="${m.approvedCount}/${m.lineCount} fees approved"><i style="width:${m.lineCount?(m.approvedCount/m.lineCount*100).toFixed(0):0}%"></i></span><small>${m.approvedCount}/${m.lineCount} approved${m.unexplainedCount?` · ${m.unexplainedCount} reason${m.unexplainedCount===1?'':'s'} missing`:''}</small></td><td class="num">${vxRM(m.invoiceNet)}</td><td class="num ${m.overRM>0?'vx-t-amber':''}">${m.overRM>0?'+'+vxRM(m.overRM):'—'}</td><td class="num ${m.unmatchedRM>0?'vx-t-rose':''}">${m.unmatchedRM>0?vxRM(m.unmatchedRM):'—'}</td><td class="num"><span class="vx-age ${vxAgeTone(m.waitingDays)}">${m.stage==='COO_APPROVED'?'done':vxAge(m.waitingDays)}</span></td><td class="vx-td-del">${vxCanDelete(m)?`<button type="button" class="vx-del" data-ov-del="${esc(m.id)}" title="Delete this review">${VX_ICON.trash}</button>`:''}</td></tr>`).join('')||'<tr><td colspan="9" class="vx-td-empty">No review matches. Clear the filter or scan a new invoice.</td></tr>'}</tbody></table></div></section>
+ <div class="vx-table-wrap"><table class="vx-table"><thead><tr><th><button type="button" data-ov-sort="quotationNumber">Job · invoice${sortMark('quotationNumber')}</button></th><th><button type="button" data-ov-sort="supplier">Supplier${sortMark('supplier')}</button></th><th><button type="button" data-ov-sort="stage">Stage${sortMark('stage')}</button></th><th>Progress</th><th class="num"><button type="button" data-ov-sort="invoiceNet">Invoice NET${sortMark('invoiceNet')}</button></th><th class="num"><button type="button" data-ov-sort="overRM">Above quote${sortMark('overRM')}</button></th><th class="num"><button type="button" data-ov-sort="unmatchedRM">Not quoted${sortMark('unmatchedRM')}</button></th><th class="num"><button type="button" data-ov-sort="waiting">Waiting${sortMark('waiting')}</button></th><th class="vx-th-del"></th></tr></thead><tbody>${list.map(m=>`<tr data-ov-open="${esc(m.id)}" tabindex="0"${mine.has(m.id)?' class="vx-mine"':''}><td><b>${esc(m.quotationNumber||'—')}</b><small>${esc(m.invoiceRef||'')}${m.project?' · '+esc(m.project):''}</small></td><td>${esc(m.supplier||'—')}</td><td>${vxStageChip(m.stage)}${window.BMReview&&oldApproval(m)?' '+BMReview.badge(m,{pending:true}):''}${m.stage.startsWith('RETURNED')&&m.lastAction?.reason?`<small class="vx-sent-back">Sent back: ${esc(m.lastAction.reason.replace(/\s+/g,' ').slice(0,90))}</small>`:''}</td><td><span class="vx-progress" title="${m.approvedCount}/${m.lineCount} fees approved"><i style="width:${m.lineCount?(m.approvedCount/m.lineCount*100).toFixed(0):0}%"></i></span><small>${m.approvedCount}/${m.lineCount} approved${m.unexplainedCount?` · ${m.unexplainedCount} reason${m.unexplainedCount===1?'':'s'} missing`:''}</small></td><td class="num">${vxRM(m.invoiceNet)}</td><td class="num ${m.overRM>0?'vx-t-amber':''}">${m.overRM>0?'+'+vxRM(m.overRM):'—'}</td><td class="num ${m.unmatchedRM>0?'vx-t-rose':''}">${m.unmatchedRM>0?vxRM(m.unmatchedRM):'—'}</td><td class="num"><span class="vx-age ${vxAgeTone(m.waitingDays)}">${m.stage==='COO_APPROVED'?'done':vxAge(m.waitingDays)}</span></td><td class="vx-td-del">${vxCanDelete(m)?`<button type="button" class="vx-del" data-ov-del="${esc(m.id)}" title="Delete this review">${VX_ICON.trash}</button>`:''}</td></tr>`).join('')||'<tr><td colspan="9" class="vx-td-empty">No review matches. Clear the filter or scan a new invoice.</td></tr>'}</tbody></table></div></section>
  <section class="vx-more"><button type="button" class="vx-btn" data-ov-more aria-expanded="${!!state.ov.more}">${state.ov.more?'Hide the numbers':'Show the numbers'}</button><span>What was invoiced, who charges above the quotation, which fees and why</span></section>
  ${state.ov.more?`<div class="vx-kpis">${kpi('Open reviews',t.open||0,`${t.returned||0} returned for rework`,'','data-ov-stage-all="open"')}${kpi('Approved',t.approved||0,t.avgCycleDays!=null?t.avgCycleDays<1/24?'on average within an hour of the scan':`on average ${vxAge(t.avgCycleDays)} after the scan`:'no approvals yet','vx-kpi-green','data-ov-stage="done"')}${kpi('Invoice value reviewed',vxRM(t.invoiceNet,0),`${t.reviews||0} invoice${t.reviews===1?'':'s'} · NET excl. SST`)}${kpi('Above quotation',vxRM(t.overRM,0),t.underRM?`${vxRM(t.underRM,0)} below quotation`:'on comparable fees','vx-kpi-amber')}${kpi('Not in quotation',vxRM(t.unmatchedRM,0),'charges without a quoted line','vx-kpi-rose')}</div>
  <div class="vx-grid2"><section class="vx-card"><header><div><h3>Who charges above the quotation</h3><p>Amber: above quoted price · Rose: charges not in the quotation. Click a supplier to list its invoices.</p></div></header>${vxBarList(sup,{empty:'No differences recorded yet'})}</section>
@@ -1792,11 +1836,11 @@ function overviewHtml(d){
  <section class="vx-card"><header><div><h3>Why invoices differ</h3><p>Reasons recorded by Users (keys 1–9 in the review)</p></div></header>${vxDonut(reasons,{center:String(reasonTotal),sub:reasonTotal===1?'reason':'reasons',empty:'No reasons recorded yet'})}</section></div>`:''}`;
 }
 function overviewRows(d){
- const nodeStages={user:['USER_REVIEW','RETURNED_USER'],manager:['MANAGER_REVIEW','RETURNED_MANAGER'],coo:['COO_REVIEW','MANAGER_REVIEW','RETURNED_MANAGER'],done:['COO_APPROVED'],open:['USER_REVIEW','RETURNED_USER','MANAGER_REVIEW','RETURNED_MANAGER','COO_REVIEW']};
+ const nodeStages={user:['USER_REVIEW','RETURNED_USER'],manager:['MANAGER_REVIEW','RETURNED_MANAGER'],coo:['COO_REVIEW','MANAGER_REVIEW','RETURNED_MANAGER'],last:['WITH_COO'],done:['COO_APPROVED'],open:['USER_REVIEW','RETURNED_USER','MANAGER_REVIEW','RETURNED_MANAGER','COO_REVIEW','WITH_COO']};
  const q=state.ov.q.trim().toLowerCase();
- let list=(d.records||[]).filter(m=>(!state.ov.stage||(state.ov.stage==='toreview'?vxNotReviewed(m):(nodeStages[state.ov.stage]||[]).includes(m.stage)))&&tm([m.quotationNumber,m.invoiceRef,m.supplier,m.project],q));
+ let list=(d.records||[]).filter(m=>(!state.ov.stage||(state.ov.stage==='toreview'?vxNotReviewed(m):state.ov.stage==='tojourney'?vxToJourney(m):(nodeStages[state.ov.stage]||[]).includes(m.stage)))&&tm([m.quotationNumber,m.invoiceRef,m.supplier,m.project],q));
  const key=state.ov.sort,dir=state.ov.dir;
- const val=m=>key==='waiting'?(m.stage==='COO_APPROVED'?-1:m.waitingDays??0):key==='stage'?['RETURNED_USER','USER_REVIEW','RETURNED_MANAGER','MANAGER_REVIEW','COO_REVIEW','COO_APPROVED'].indexOf(m.stage):m[key];
+ const val=m=>key==='waiting'?(m.stage==='COO_APPROVED'?-1:m.waitingDays??0):key==='stage'?['RETURNED_USER','USER_REVIEW','RETURNED_MANAGER','MANAGER_REVIEW','COO_REVIEW','WITH_COO','COO_APPROVED'].indexOf(m.stage):m[key];
  list=list.slice().sort((a,b)=>{const x=val(a),y=val(b);return (typeof x==='number'&&typeof y==='number'?x-y:String(x??'').localeCompare(String(y??'')))*dir;});
  return list;
 }
@@ -1807,7 +1851,7 @@ function renderOverview(){
  if(focused){const s=E('vxOvSearch');s.focus();s.setSelectionRange(caret,caret);}
 }
 async function openReview(id){
- try{const d=await api('/api/invoice-verification/'+encodeURIComponent(id));state.postCodes=null;state.journeyDraft=null;state.record=typeof refreshLegacyMatches==='function'?await refreshLegacyMatches(d.record):d.record;state.dashboardFilter='all';state.showAllFees=false;state.wf={};wizard('compare');}
+ try{const d=await api('/api/invoice-verification/'+encodeURIComponent(id));state.postCodes=null;state.journeyDraft=null;state.record=typeof refreshLegacyMatches==='function'?await refreshLegacyMatches(d.record):d.record;state.fbPick=null;state.fbMoved=null;state.fbAll=false;state.dashboardFilter='all';state.showAllFees=false;state.wf={};wizard('compare');}
  catch(e){msg(e.message,true);}
 }
 state.ovDel='';
@@ -1956,7 +2000,7 @@ function journeyWorkflowHtml(rec){
  const total=receipt?.netRM??rec.lines.reduce((sum,line)=>sum+Number(line.netRM||0),0);
  const again=receipt?null:rec.inJourney;   // 1D21: the same invoice came in another way (Invoice Intelligence, Excel)
  const heading=receipt?'Added to Journey':again?'Already in Journey':'Ready for Journey';
- const approval=`Approved by ${esc(rec.cooApprovedBy||'the Manager')}${rec.cooApprovedAt?' · '+esc(vxWhen(rec.cooApprovedAt)):''}`;
+ const [okBy,okAt]=rec.finalApprovedAt?[rec.finalApprovedBy||'the COO',rec.finalApprovedAt]:[rec.cooApprovedBy||'the Manager',rec.cooApprovedAt],approval=`Approved by ${esc(okBy)}${okAt?' · '+esc(vxWhen(okAt)):''}`;
  const header=`<div class="vx-post-header"><div class="vx-post-heading"><span class="vx-post-check" aria-hidden="true">✓</span><div><h4>${heading}</h4><p>${approval}</p></div></div>
   <div class="vx-post-total"><strong>${vxRM(total)}</strong><span>${rec.lines.length} fee${rec.lines.length===1?'':'s'} · NET</span></div></div>`;
  if(receipt)return `<div class="vx-action vx-action-done vx-post-panel">${header}
@@ -1966,30 +2010,32 @@ function journeyWorkflowHtml(rec){
   <a class="vx-btn" href="${esc(link)}" target="_blank" rel="noopener">Open in Journey ↗</a></div>`;
  const permitted=state.role==='admin'||(can('manager','coo')&&state.user?.permissions?.journey==='edit'&&state.user?.permissions?.verification==='edit');
  if(!permitted)return `<div class="vx-action vx-action-done vx-post-panel">${header}<p>${again?esc(again.text):'Manager, COO or Admin can add these approved fees to Journey.'}</p></div>`;
- const posting=again?`<p class="vx-post-note">${esc(again.text)} Adding it again would count the same invoice twice. If those fees are wrong, ${again.excel?'delete them in Excel Import Center':'archive them in Manage Fees'} first, then open this check again.</p>${again.excel?'':`<a class="vx-btn" href="${esc(link)}" target="_blank" rel="noopener">Open in Journey ↗</a>`}`:state.postCodes?journeyPostingForm(rec):'<button type="button" class="vx-btn vx-btn-primary vx-btn-lg" data-journey-prepare>Review & add to Journey</button>';
- const correction=canApprove()?`<div class="vx-post-correction"><button type="button" class="vx-btn" data-wf="return_manager">Send back to be corrected</button></div>`:'';
+ const posting=again?`<p class="vx-post-note">${esc(again.text)} Adding it again would count the same invoice twice. If those fees are wrong, ${again.excel?'delete them in Excel Import Center':'archive them in Manage Fees'} first, then open this check again.</p>${again.excel?'':`<a class="vx-btn" href="${esc(link)}" target="_blank" rel="noopener">Open in Journey ↗</a>`}`:state.postCodes?journeyPostingForm(rec):`<button type="button" class="vx-btn vx-btn-primary vx-btn-lg" data-journey-prepare>Review & add to Journey</button>${state.role==='coo'?'<p class="vx-post-note">You can do it now, or leave it to the Manager.</p>':''}`;
+ const correction=canFinal()||canApprove()?`<div class="vx-post-correction"><button type="button" class="vx-btn" data-wf="${canFinal()?'return_coo':'return_manager'}">Send back to be corrected</button></div>`:'';
  return `<div class="vx-action vx-action-done vx-post-panel">${header}${posting}${correction}</div>`;
 }
 
 function vxWorkflowHtml(rec){
  const stage=stageOf(),d=dashboardData(rec),history=(rec.workflowHistory||[]).slice();
  const last=a=>[...history].reverse().find(h=>h.action===a);
- const userDone=last('USER_COMPLETE'),mgrDone=last('MANAGER_SUBMIT'),cooDone=last('COO_FINALIZE');
- const order={USER_REVIEW:1,RETURNED_USER:1,MANAGER_REVIEW:2,RETURNED_MANAGER:2,COO_REVIEW:2,COO_APPROVED:3}[stage]||1;
- const node=(i,title,who,when,sub)=>{const st=i<order||stage==='COO_APPROVED'&&i<3?'done':i===order?'now':'todo';return `<li class="vx-step vx-step-${st}"><span class="vx-step-dot">${st==='done'?'✓':i+1}</span><div><b>${title}</b><small>${st==='done'?esc(who||'')+(when?' · '+esc(vxWhen(when)):''):st==='now'?esc(sub):'Waiting'}</small></div></li>`;};
+ const userDone=last('USER_COMPLETE'),mgrDone=last('MANAGER_SUBMIT'),cooDone=last('COO_FINALIZE'),lastDone=last('COO_APPROVE');
+ const old=oldApproval(rec),put=rec.journeyPosting,order={USER_REVIEW:1,RETURNED_USER:1,MANAGER_REVIEW:2,RETURNED_MANAGER:2,COO_REVIEW:2,WITH_COO:3,COO_APPROVED:put?5:4}[stage]||1;
+ const node=(i,title,who,when,sub)=>{const st=i<order?'done':i===order?'now':'todo';return `<li class="vx-step vx-step-${st}"><span class="vx-step-dot">${st==='done'?'✓':i+1}</span><div><b>${title}</b><small>${st==='done'?esc(who||'')+(when?' · '+esc(vxWhen(when)):''):st==='now'?esc(sub):'Waiting'}</small></div></li>`;};
  // 1C52: every review (anyone with the Review right), with name, role and date — everyone sees them here
- const revList=window.BMReview?BMReview.list(rec):(rec.cooReviewedAt?[{by:rec.cooReviewedBy,role:'COO',at:rec.cooReviewedAt}]:[]);
- const reviewed=revList.length?revList.map(r=>`<li class="vx-step vx-step-done"><span class="vx-step-dot">✓</span><div><b>Reviewed — ${esc(r.by||'')}${r.role?' ('+esc(r.role)+')':''}</b><small>${esc(r.at?vxWhen(r.at):'')}${r.note?' · '+esc(r.note):''}</small></div></li>`).join(''):['COO_REVIEW','COO_APPROVED'].includes(stage)?`<li class="vx-step vx-step-now"><span class="vx-step-dot">◷</span><div><b>Reviewed</b><small>Waiting</small></div></li>`:'';
- const steps=`<ol class="vx-steps">${node(0,'Scanned',rec.createdBy,rec.createdAt,'')}${node(1,'Checked',userDone?.by||rec.userReviewedBy,userDone?.at||rec.userReviewedAt,stage==='RETURNED_USER'?'Returned for rework':'In progress')}${node(2,'Approved by the Manager',cooDone?.by||rec.cooApprovedBy,cooDone?.at||rec.cooApprovedAt,'Deciding')}${reviewed}</ol>`;
+ const revList=!old?[]:window.BMReview?BMReview.list(rec):(rec.cooReviewedAt?[{by:rec.cooReviewedBy,role:'COO',at:rec.cooReviewedAt}]:[]);
+ const reviewed=revList.length?revList.map(r=>`<li class="vx-step vx-step-done"><span class="vx-step-dot">✓</span><div><b>Reviewed — ${esc(r.by||'')}${r.role?' ('+esc(r.role)+')':''}</b><small>${esc(r.at?vxWhen(r.at):'')}${r.note?' · '+esc(r.note):''}</small></div></li>`).join(''):'';
+ const steps=`<ol class="vx-steps" data-n="${4+(old?revList.length:1)}">${node(0,'Scanned',rec.createdBy,rec.createdAt,'')}${node(1,'Checked',userDone?.by||rec.userReviewedBy,userDone?.at||rec.userReviewedAt,stage==='RETURNED_USER'?'Returned for rework':'In progress')}${node(2,'Approved by the Manager',cooDone?.by||rec.cooApprovedBy,cooDone?.at||rec.cooApprovedAt,'Deciding')}${old?reviewed:node(3,'Approved by the COO',(lastDone?.by||rec.finalApprovedBy||'')+(rec.finalApprovedRole==='Administrator'?' (Administrator)':''),lastDone?.at||rec.finalApprovedAt,'Deciding')}${node(4,'Added to Journey',put?.by,put?.at,rec.inJourney?'Already there':'The last step')}</ol>`;
  const lastEntry=history[history.length-1];
  // 1D72 (asked): what has to change as a list (bm_sendback.js); for whoever checks it again, what was asked and what was answered
- const moves=history.filter(h=>h&&/^(USER_COMPLETE|MANAGER_SUBMIT|RETURN_|COO_FINALIZE)/.test(String(h.action||''))),lastMove=moves[moves.length-1],SB=window.BMSendBack,me=String(state.user?.id||'');
- const wasAsked=lastMove&&lastMove.action==='USER_COMPLETE'&&/^RETURN_/.test(String(moves[moves.length-2]?.action||''))&&moves[moves.length-2].reason?moves[moves.length-2]:null;
+ const moves=history.filter(h=>h&&/^(USER_COMPLETE|MANAGER_SUBMIT|RETURN_|COO_FINALIZE|COO_APPROVE)/.test(String(h.action||''))),lastMove=moves[moves.length-1],SB=window.BMSendBack,me=String(state.user?.id||'');
+ // the COO sees what he asked for and the answer, with the manager's approval between them (1D85)
+ const sent=stage==='WITH_COO'&&lastMove?.action==='COO_FINALIZE'?moves.slice(0,-1).reverse().find(h=>h.action!=='MANAGER_SUBMIT'):lastMove,back=sent?moves[moves.indexOf(sent)-1]:null;
+ const wasAsked=sent&&sent.action==='USER_COMPLETE'&&back&&back.reason&&(stage==='WITH_COO'?back.action==='RETURN_COO':/^RETURN_/.test(String(back.action||'')))?back:null;
  const returned=stage.startsWith('RETURNED')&&lastEntry?.reason?`<div class="vx-returned">${SB.note({title:me&&String(lastEntry.byId||'')===me?'You sent this back':`Sent back${lastEntry.by?' by '+lastEntry.by:''}`,at:lastEntry.at,reason:lastEntry.reason})}</div>`
-  :wasAsked&&['MANAGER_REVIEW','COO_REVIEW'].includes(stage)?`<div class="vx-returned again">${SB.note({title:`Sent again${lastMove.by?' by '+lastMove.by:''}`,at:lastMove.at,reason:lastMove.reason,more:`<p class="bsb-h"><b>${me&&String(wasAsked.byId||'')===me?'You asked for':wasAsked.by?esc(wasAsked.by)+' asked for':'What was asked'}</b></p>`+SB.listHtml(wasAsked.reason)})}</div>`:'';
+  :wasAsked&&['MANAGER_REVIEW','COO_REVIEW','WITH_COO'].includes(stage)?`<div class="vx-returned again">${SB.note({title:`Sent again${sent.by?' by '+sent.by:''}`,at:sent.at,reason:sent.reason,more:`<p class="bsb-h"><b>${me&&String(wasAsked.byId||'')===me?'You asked for':wasAsked.by?esc(wasAsked.by)+' asked for':'What was asked'}</b></p>`+SB.listHtml(wasAsked.reason)})}</div>`:'';
  const L2=new Map((rec.lines||[]).map(l=>[l.id,l])),total=rec.lines.length,approved=d.approved,unexplained=d.reasonNeeded,trip=(rec.lines||[]).filter(l=>lineBlockers(l).some(b=>!/^(Explain exceptions|Explain why|Unquoted fee)/.test(b))).length,pending=d.rows.filter(r=>r.pending).length;
  const check=(ok,text,warn=false)=>`<li class="${ok?'vx-ok':warn?'vx-warn':'vx-bad'}"><span>${ok?'✓':warn?'!':'×'}</span><div>${text}</div></li>`;
- const mine=(['USER_REVIEW','RETURNED_USER'].includes(stage)&&canPrepare())?'user':(['MANAGER_REVIEW','RETURNED_MANAGER'].includes(stage)&&canApprove())?'manager':(stage==='COO_REVIEW'&&canApprove())?'coo':'';
+ const mine=(['USER_REVIEW','RETURNED_USER'].includes(stage)&&canPrepare())?'user':(['MANAGER_REVIEW','RETURNED_MANAGER'].includes(stage)&&canApprove())?'manager':(stage==='COO_REVIEW'&&canApprove())?'coo':(stage==='WITH_COO'&&canFinal())?'last':'';
  const inJ=rec.inJourney?check(false,esc(rec.inJourney.text)+' It cannot be added a second time.',true):'';   // 1D21
  const T=vxTogether(rec,d),all=T&&T.against?check(!T.over,`${T.name} for this job: <b>RM ${fmtMoney(T.all)}</b>, ${esc(T.against)}`,true):'';   // 1D79
  let action='';
@@ -2000,27 +2046,31 @@ function vxWorkflowHtml(rec){
  const seen=(rec.lines||[]).filter(l=>lineBlockers(l).some(b=>/inspect the uploaded/.test(b))).length;
  if(mine==='user'){
   const noReason=d.rows.filter(r=>r.needsExplanation&&!needsPaper(r)).length,list=todo(need(noReason,'<b>1</b> fee needs a reason','# fees need a reason'),need(proof,'<b>1</b> trip needs its delivery order','# trips need their delivery orders'),need(seen,'<b>1</b> delivery order was found in the PDF: look whether it is the right one','# delivery orders were found in the PDF: look whether they are the right ones',true),need(other,`<b>1</b> fee cannot be approved yet: ${openIt(1)}`,`# fees cannot be approved yet: ${openIt(other)}`,true),need(pending,'<b>1</b> answer is still pending','# answers are still pending',true),T&&T.over?all:'',inJ);
-  action=`<div class="vx-action">${list||`<p class="vx-clear">✓ Nothing is left to do here. Send it to the Manager.</p>`}<div class="vx-action-buttons">${unexplained||seen||proof?`<button type="button" class="vx-btn ${unexplained||seen?'vx-btn-primary':''}" data-dash-explain-next="1">${noReason?'Explain the next fee':unexplained||!seen?'Add the next delivery order':'Look at the next delivery order'}</button>`:''}${unexplained?'':`<button type="button" class="vx-btn ${seen?'':'vx-btn-primary'}" data-wf="user_complete">Send to the Manager ${VX_ICON.arrow}</button>`}</div></div>`;
+  action=`<div class="vx-action">${list||(stage==='RETURNED_USER'&&lastEntry?.reason?'<p class="vx-clear">Put right what was asked, then send it to the Manager again and say what you did.</p>':'<p class="vx-clear">✓ Nothing is left to do here. Send it to the Manager.</p>')}<div class="vx-action-buttons">${unexplained||seen||proof?`<button type="button" class="vx-btn ${unexplained||seen?'vx-btn-primary':''}" data-dash-explain-next="1">${noReason?'Explain the next fee':unexplained||!seen?'Add the next delivery order':'Look at the next delivery order'}</button>`:''}${unexplained?'':`<button type="button" class="vx-btn ${seen?'':'vx-btn-primary'}" data-wf="user_complete">Send to the Manager ${VX_ICON.arrow}</button>`}</div></div>`;
  }else if(mine==='manager'){
   action=`<div class="vx-action">${todo(need(pending,'<b>1</b> answer is still pending','# answers are still pending',true),need(trip,'<b>1</b> fee cannot be approved yet','# fees cannot be approved yet',true),T&&T.over?all:'')}<label class="vx-field">Note for the approval (optional)<textarea id="vxWfNote" maxlength="500" placeholder="e.g. Rate revision confirmed with supplier email 12 Nov">${esc(state.wf.note||'')}</textarea></label><div class="vx-action-buttons"><button type="button" class="vx-btn vx-btn-primary" data-wf="manager_submit">Go on to the approval ${VX_ICON.arrow}</button><button type="button" class="vx-btn vx-btn-ghost" data-wf="return_user">Send back</button></div></div>`;
  }else if(mine==='coo'){
   const left=total-approved,look1=(rec.lines||[]).filter(l=>{const b=lineBlockers(l);return l.status!=='VerifiedQuotation'&&b.length===1&&/inspect the uploaded/.test(b[0])}).length,stuck=trip-look1,clear=d.rows.filter(r=>r.className==='matched'&&!lineBlockers(L2.get(r.id)).length).length;
   action=`<div class="vx-action">${todo(need(left,'<b>1</b> fee to approve','# fees to approve',true),need(look1,'Look at the delivery order of <b>1</b> of them','Look at the delivery orders of # of them',true),need(stuck,`<b>1</b> of them has an open point (its delivery order or a reason): approve it with a note, or <button type="button" class="vx-linkbtn" data-wf-return-proof="1">send it back</button>`,`# of them have an open point (a delivery order or a reason): approve them with a note, or <button type="button" class="vx-linkbtn" data-wf-return-proof="1">send them back</button>`,true),T&&T.over?all:'',mgrDone?.reason?check(true,'Note: '+esc(mgrDone.reason)):'',inJ)||`<p class="vx-clear">✓ Every fee is approved.</p>`}<div class="vx-action-buttons">${!left?'<button type="button" class="vx-btn vx-btn-primary" data-wf="coo_finalize">✓ Approve the invoice</button>':`${clear?`<button type="button" class="vx-btn vx-btn-primary" data-wf-clean="1" title="Only fees that are the same as quoted, with no open point">✓ Approve the ${clear===1?'fee that agrees':clear+' fees that agree'}</button>`:''}${left>clear?`<button type="button" class="vx-btn ${clear?'':'vx-btn-primary'}" data-wf-next-approve="1">Open the next fee</button>`:''}`}<button type="button" class="vx-btn vx-btn-ghost" data-wf="return_user" title="The user gets an e-mail with your reason">Send back</button></div></div>`;
+ }else if(mine==='last'){
+  // 1D85 (asked): the COO approves last: who approved it, which fees are not as quoted and why, then his answer
+  const other=d.rows.filter(r=>r.varianceApproved||r.quote===null||!r.quoteId||L2.get(r.id)?.cooOverride?.note),by=esc(cooDone?.by||rec.cooApprovedBy||'The Manager');
+  const say=r=>{const q=r.quote!==null&&r.quoteId,note=String(L2.get(r.id)?.cooOverride?.note||'').trim(),why=[r.reason?esc(r.reason):'',note&&note!==r.reason?`${by}: ${esc(note)}`:''].filter(Boolean).join(' \u00b7 ');
+   return `<b>${esc(r.name)}</b>: ${!q?`RM ${fmtMoney(r.invoice)}, not in the job`:r.diff!==null&&Math.abs(r.diff)>.02?`RM ${fmtMoney(Math.abs(r.diff))} ${r.diff>0?'more':'less'} than quoted`:'as quoted, approved with a note'}${why?`<small class="vx-why">${why}</small>`:''}`};
+  action=`<div class="vx-action"><p class="vx-clear">\u2713 ${by} approved ${total===1?'the fee':`all ${total} fees`}. ${other.length?`Look at ${other.length===1?'this one':`these ${other.length}`}:`:'Every one is the same as quoted.'}</p>${todo(...other.slice(0,6).map(r=>check(false,say(r),true)),other.length>6?check(false,`${other.length-6} more: they are marked in the list below`,true):'',T&&T.over?all:'',inJ)}<div class="vx-action-buttons"><button type="button" class="vx-btn vx-btn-primary" data-wf="coo_approve">\u2713 Approve the invoice</button><button type="button" class="vx-btn vx-btn-ghost" data-wf="return_coo" title="The user gets an e-mail with your reason">Send back</button></div></div>`;
  }else if(stage==='COO_APPROVED'){
-  // 1C36: the COO only marks it as reviewed
-  // 1C52: one review is enough — when someone already reviewed it, another reviewer may add his own (optional)
-  const cooBox=revCan()&&!revMine(rec)?(revList.length
+  // 1C52: one review is enough — when someone already reviewed it, another reviewer may add his own (optional). 1D85: only on a check the
+  // manager approved alone, before the COO became the last step
+  const cooBox=old&&revCan()&&!revMine(rec)?(revList.length
     ?`<div class="vx-action"><h4>✓ Reviewed</h4><p>${esc(window.BMReview?BMReview.text(rec):'')}. Nothing more is needed — you can add your own review if you looked at it too.</p><div class="vx-action-buttons"><button type="button" class="vx-btn" data-wf="coo_review">✓ Add my review</button></div></div>`
     :`<div class="vx-action"><h4>Review</h4><p>The manager approved this invoice. Look through it, then mark it as reviewed — nothing else changes.</p><div class="vx-action-buttons"><button type="button" class="vx-btn vx-btn-primary" data-wf="coo_review">✓ Mark as reviewed</button></div></div>`):'';
   action=cooBox+journeyWorkflowHtml(rec);
  }else{
-  const who={USER_REVIEW:'the User',RETURNED_USER:'the User',MANAGER_REVIEW:'the Manager',RETURNED_MANAGER:'the Manager',COO_REVIEW:'the Manager (approval)'}[stage]||'the next reviewer';
-  action=`<div class="vx-action vx-action-wait"><h4>Waiting for ${who}</h4></div>`;
-  // 1C37: the COO can review it as soon as the user has sent it to the manager
-  if(stage==='COO_REVIEW'&&revCan()&&!revMine(rec)&&!revList.length)action=`<div class="vx-action"><h4>Review</h4><p>Sent to the manager for approval. You can look through it now and mark it as reviewed — nothing else changes.</p><div class="vx-action-buttons"><button type="button" class="vx-btn vx-btn-primary" data-wf="coo_review">✓ Mark as reviewed</button></div></div>`+action;
-  else if(stage==='COO_REVIEW'&&revList.length)action=`<div class="vx-action"><h4>✓ Reviewed</h4><p>${esc(window.BMReview?BMReview.text(rec):'')}</p></div>`+action;
+  const who={USER_REVIEW:'the User',RETURNED_USER:'the User',MANAGER_REVIEW:'the Manager',RETURNED_MANAGER:'the Manager',COO_REVIEW:'the Manager',WITH_COO:'the COO'}[stage]||'the next reviewer';
+  // the manager can take his approval back while the COO has not decided yet
+  action=`<div class="vx-action vx-action-wait"><h4>Waiting for ${who}</h4>${stage==='WITH_COO'&&canApprove()?'<div class="vx-action-buttons"><button type="button" class="vx-btn vx-btn-ghost" data-wf="return_manager">Send back to be corrected</button></div>':''}</div>`;
  }
- const timeline=history.length?`<details class="vx-activity"><summary>Activity · ${history.length} step${history.length>1?'s':''}</summary><ol>${history.slice().reverse().map(h=>`<li><span class="vx-avatar">${esc(vxInitials(h.by))}</span><div><b>${esc(({USER_COMPLETE:'Prepared — sent to the Manager',MANAGER_SUBMIT:'Moved to approval',RETURN_USER:'Manager returned to User',RETURN_MANAGER:'Approval withdrawn — returned to User',COO_FINALIZE:'Approved by the Manager',COO_REVIEW:'Reviewed by the COO'})[h.action]||h.action)}</b><small>${esc(h.by||'')} · ${esc(vxWhen(h.at))}</small>${h.reason?`<p>${esc(h.reason)}</p>`:''}</div></li>`).join('')}<li><span class="vx-avatar">${esc(vxInitials(rec.createdBy))}</span><div><b>Invoice scanned & review created</b><small>${esc(rec.createdBy||'')} · ${esc(vxWhen(rec.createdAt))}</small></div></li></ol></details>`:'';
+ const timeline=history.length?`<details class="vx-activity"><summary>Activity · ${history.length} step${history.length>1?'s':''}</summary><ol>${history.slice().reverse().map(h=>`<li><span class="vx-avatar">${esc(vxInitials(h.by))}</span><div><b>${esc(({USER_COMPLETE:'Prepared — sent to the Manager',MANAGER_SUBMIT:'Moved to approval',RETURN_USER:'Manager returned to User',RETURN_MANAGER:'Approval withdrawn — returned to User',COO_FINALIZE:'Approved by the Manager',COO_APPROVE:'Approved by the COO',RETURN_COO:'COO returned to User',COO_REVIEW:'Reviewed by the COO'})[h.action]||h.action)}</b><small>${esc(h.by||'')} · ${esc(vxWhen(h.at))}</small>${h.reason?`<p>${esc(h.reason)}</p>`:''}</div></li>`).join('')}<li><span class="vx-avatar">${esc(vxInitials(rec.createdBy))}</span><div><b>Invoice scanned & review created</b><small>${esc(rec.createdBy||'')} · ${esc(vxWhen(rec.createdAt))}</small></div></li></ol></details>`:'';
  return `<section class="vx-flow ${stage==='COO_APPROVED'?'vx-flow-approved':''}" aria-label="Approval workflow"><div class="vx-flow-head"><div><span class="vx-eyebrow">${esc(rec.quotationNumber||'')} · ${esc(rec.supplier||'')}</span><h3>${esc(rec.invoiceRef||'Invoice')} ${vxStageChip(stage)}</h3><p>${esc([rec.project,rec.invoiceDate?`${rec.project?'i':'I'}nvoice date ${vxDay(rec.invoiceDate)}`:''].filter(Boolean).join(' · '))}</p></div>${vxReviewSeal(rec)}<div class="vx-flow-tools"><button type="button" class="vx-btn vx-btn-ghost" data-vx-print title="This check on one sheet: every fee, its reason, who approved it">Print / PDF</button><button type="button" class="vx-btn vx-btn-ghost" data-vx-go="overview">← Overview</button></div></div>${vxPartLine(rec)}${steps}${returned}<div class="vx-flow-body">${action}${timeline}</div></section>`;
 }
 /* 1D72 (asked) · the reason an invoice is sent back for, and the answer when it comes again: one box (bm_sendback.js) */
@@ -2028,34 +2078,35 @@ function vxAskBack(act,start){
  const rec=state.record,d=dashboardData(rec),moves=(rec.workflowHistory||[]).filter(h=>h&&h.action==='USER_COMPLETE'),to=String(moves[moves.length-1]?.by||rec.createdBy||'').trim();
  const open=new Set(d.rows.filter(x=>['variance','unmatched','evidence'].includes(x.className)||x.varianceApproved).map(x=>x.id)),fees=[...new Set([...rec.lines].sort((a,b)=>open.has(b.id)-open.has(a.id)).map(l=>String(l.description||'').trim().slice(0,70)).filter(Boolean))].slice(0,8);
  const left=rec.inJourney?'Its fees are in Journey already. They stay there until they are taken out in Manage Fees.':'';
- BMSendBack.back({id:rec.id,kind:'invoice',name:rec.invoiceRef?'invoice '+rec.invoiceRef:'this invoice',to,about:{label:'Which fee?',items:fees},warn:act==='return_manager'?`The approval is taken back. ${left}`.trim():'',start,
+ const ok=act==='return_coo'&&String(rec.cooApprovedBy||'').trim();
+ BMSendBack.back({id:rec.id,kind:'invoice',also:ok&&ok!==to?ok:'',name:rec.invoiceRef?'invoice '+rec.invoiceRef:'this invoice',to,about:{label:'Which fee?',items:fees},warn:act==='return_manager'||act==='return_coo'&&stageOf()==='COO_APPROVED'?`The approval is taken back. ${left}`.trim():'',start,
   send:async text=>{const was=state.record.workflowStage;await vxWorkflowAction(act,null,text);if(state.record.workflowStage===was)throw new Error(E('message')?.textContent||'');return true}})}
 function vxAskAgain(){
  const rec=state.record,H=rec.workflowHistory||[],b=H[H.length-1]||{};
- BMSendBack.again({id:rec.id,kind:'invoice',name:rec.invoiceRef?'invoice '+rec.invoiceRef:'this invoice',to:b.by||'',reason:b.reason||'',
+ BMSendBack.again({id:rec.id,kind:'invoice',name:rec.invoiceRef?'invoice '+rec.invoiceRef:'this invoice',to:b.action==='RETURN_COO'?'the Manager':b.by||'',reason:b.reason||'',
   send:async text=>{const was=state.record.workflowStage;await vxWorkflowAction('user_complete',null,text||' ');if(state.record.workflowStage===was)throw new Error(E('message')?.textContent||'');return true}})}
 /* 1D75 · the question before something that counts: a box of the system with what it is about (bm_ask.js) */
 const askYes=async o=>window.BMAsk?BMAsk.yes(o):confirm([o.title,o.warn,o.text].filter(Boolean).join('\n\n'));
 const askFor=async o=>{if(window.BMAsk)return BMAsk.why(o);const r=prompt(o.title);if(r===null)return null;if(r.trim().length<(o.min||5)){msg(o.need,true);return null;}return r.trim();};
 function approveAsk(rec){const d=dashboardData(rec),more=Math.round((d.invoiceTotal-d.quoteComparable)*100)/100,T=vxTogether(rec,d);
  return {title:`Approve ${rec.invoiceRef||'this invoice'}?`,rows:[['Supplier',rec.supplier],['Job',[rec.quotationNumber,rec.project].filter(Boolean).join(' · ')],['Invoice',`RM ${fmtMoney(d.invoiceTotal)} before SST`],['Against the job',!d.comparableScopes?'':Math.abs(more)<.01?'the same as quoted':`RM ${fmtMoney(Math.abs(more))} ${more>0?'more':'less'} than quoted`],...(T&&T.against?[[T.name,`RM ${fmtMoney(T.all)}, ${T.against}`]]:[])],
-  warn:rec.inJourney?rec.inJourney.text:'',text:rec.inJourney?'Its fees are not added to Journey a second time.':'Its fees can go into Journey after this.',button:'Approve the invoice'};}
+  warn:rec.inJourney?rec.inJourney.text:'',text:stageOf()==='COO_REVIEW'?'It goes to the COO after this.':rec.inJourney?'Its fees are not added to Journey a second time.':'Its fees can go into Journey after this.',button:'Approve the invoice'};}
 async function vxWorkflowAction(act,button,said){
  const noteBox=E('vxWfNote');state.wf.note=noteBox?.value||'';
  let reason=String(said||'').trim();
  if(act.startsWith('return_')&&reason.length<10)return vxAskBack(act);
  if(act==='user_complete'&&said===undefined&&stageOf()==='RETURNED_USER'&&(state.record.workflowHistory||[]).slice(-1)[0]?.reason)return vxAskAgain();
  if(act==='manager_submit')reason=(noteBox?.value||'').trim();
- if(act==='coo_finalize'){const rec=state.record;if(!(await askYes(approveAsk(rec)))||state.record!==rec)return;}
+ if(act==='coo_finalize'||act==='coo_approve'){const rec=state.record;if(!(await askYes(approveAsk(rec)))||state.record!==rec)return;}
  return busy(button,async()=>{
   const d=await api(`/api/invoice-verification/${state.record.id}/workflow`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:act,reason})});
-  state.record=d.record;state.wf={};state.postCodes=null;state.journeyDraft=null;state.done=act==='coo_finalize'&&!d.record.inJourney?'':d.record.id;render();state.overview=null;
-  msg({user_complete:'Sent to the Manager for approval.',manager_submit:'Moved to approval.',return_user:'Sent back. What has to change stands at the top of the invoice.',return_manager:'Sent back. What has to change stands at the top of the invoice.',coo_finalize:state.record?.inJourney?'Invoice approved.':'Invoice approved. Its fees can go into Journey now: check them below.',coo_review:'Marked as reviewed — everyone on it can see your review.'}[act]);window.BMNotifySent&&BMNotifySent(d.notified);
+  state.record=d.record;state.wf={};state.postCodes=null;state.journeyDraft=null;state.done=act==='coo_approve'&&!d.record.inJourney?'':d.record.id;render();state.overview=null;
+  msg({user_complete:'Sent to the Manager for approval.',manager_submit:'Moved to approval.',return_user:'Sent back. What has to change stands at the top of the invoice.',return_manager:'Sent back. What has to change stands at the top of the invoice.',return_coo:'Sent back. What has to change stands at the top of the invoice.',coo_finalize:'Approved. It is with the COO now for the last approval.',coo_approve:state.record?.inJourney?'Invoice approved.':'Invoice approved. Its fees can go into Journey now: check them below.',coo_review:'Marked as reviewed — everyone on it can see your review.'}[act]);window.BMNotifySent&&BMNotifySent(d.notified);
   vxQueueSoon();
  });
 }
 /* 1D75 · the check on paper (invoice_sheet.js) and the list in Excel (the button of the top bar: bm_export_switch.js) */
-const vxStageWords=s=>({USER_REVIEW:'Being prepared, not approved yet',RETURNED_USER:'Sent back, not approved yet',MANAGER_REVIEW:'With the manager, not approved yet',RETURNED_MANAGER:'With the manager, not approved yet',COO_REVIEW:'With the manager, not approved yet',COO_APPROVED:'Approved'})[s]||'Not approved yet';
+const vxStageWords=s=>({USER_REVIEW:'Being prepared, not approved yet',RETURNED_USER:'Sent back, not approved yet',MANAGER_REVIEW:'With the manager, not approved yet',RETURNED_MANAGER:'With the manager, not approved yet',COO_REVIEW:'With the manager, not approved yet',WITH_COO:'With the COO, not approved yet',COO_APPROVED:'Approved'})[s]||'Not approved yet';
 async function vxPrintCheck(){
  const rec=state.record;if(!rec||!window.BMInvoiceSheet)return;
  const d=dashboardData(rec),L=new Map((rec.lines||[]).map(l=>[l.id,l])),used=new Set((rec.lines||[]).map(l=>l.quoteRowId));
@@ -2377,11 +2428,18 @@ async function vxCheckFor(h){
  resetScanPreview();wizard('details');
  vxLook('start');
  try{await vxSelectQuote(m[1],m[2])}catch(e){msg(e.message,true);return}
- const q=state.quote||{},sup=(q.suppliers||[]).find(x=>x.id===m[2])||{},via=decodeURIComponent(m[3]||'');
- E('vxFor').innerHTML=`For job <b>${esc(q.quotationNumber||'')}</b>, <b>${esc(sup.name||'the supplier')}</b>${via?' · '+esc(via):''}`;vxLook('start');
+ state.vp.via=decodeURIComponent(m[3]||'');vpShow();   // the job and the supplier are chosen already: only the invoice is missing
  try{history.replaceState(null,'',location.pathname+location.search)}catch(_){}
  setTimeout(()=>E('pdf')?.focus(),60);
 }
+// 1D85: the fees of the invoice are moved by hand (fbMove)
+fbHand=BMFeeBoard.attach(E('review'),{after:()=>{if(fbLate)fbDraw()},rec:()=>state.record||{},can:id=>state.step==='compare'&&canMatch(state.record?.lines?.find(x=>x.id===id)),picked:()=>state.step==='compare'?state.fbPick||null:null,pick:id=>{const was=state.fbPick;state.fbPick=id;fbDraw(id||was)},move:fbMove});
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-fb-cancel],[data-fb-undo],[data-fb-all],[data-fb-yes]');if(!b)return;
+ if(b.dataset.fbYes){fbMove(b.dataset.fbFor,b.dataset.fbYes);return}
+ if('fbAll' in b.dataset){state.fbAll=!!b.dataset.fbAll;fbDraw();E('review').querySelector('[data-fb-all]')?.focus({preventScroll:true});return}
+ if('fbUndo' in b.dataset){const M=state.fbMoved;if(M)fbMove(M.id,M.from,true);return}
+ state.fbPick=null;fbDraw()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&state.fbPick&&E('bmDetailSide').hidden){const id=state.fbPick;e.preventDefault();state.fbPick=null;fbDraw(id)}});
 init();
 })();
 

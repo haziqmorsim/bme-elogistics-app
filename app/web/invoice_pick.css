@@ -1,0 +1,67 @@
+/* BoilerMech 1D85 · AI Verification: the job, its supplier, the invoice (invoice_pick.js) */
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp{display:grid;grid-template:"job file" auto "sup file" 1fr/minmax(0,1.3fr) minmax(0,1fr);gap:26px 34px;align-items:start;min-width:0}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp[hidden]{display:none}
+#vpJob{grid-area:job}#vpSup{grid-area:sup}#vpFile{grid-area:file}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp-s{display:grid;gap:12px;min-width:0;align-content:start}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp #vpFile{align-self:stretch;grid-template-rows:auto minmax(0,1fr)}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp-s>h2{display:flex;align-items:center;gap:10px;margin:0;padding:0;border:0;font-size:16px;font-weight:700;line-height:1.3;color:var(--c-ink)}
+.vp-s>h2>i{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;font-style:normal;font-size:13px;font-weight:700;line-height:1;background:var(--c-plate3);color:var(--c-ink3);box-shadow:inset 0 0 0 1px var(--c-line2)}
+#vpJob:not([data-at="done"])>h2>i::before{content:"1"}#vpSup:not([data-at="done"])>h2>i::before{content:"2"}#vpFile>h2>i::before{content:"3"}
+.vp-s[data-at="now"]>h2>i{background:var(--c-cobaltFill);color:var(--c-onCobalt);box-shadow:none}
+.vp-s[data-at="done"]>h2>i{background:var(--c-goodSoft);color:var(--c-good);box-shadow:none}
+.vp-s[data-at="done"]>h2>i::before{content:"\2713"}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp-s[data-at="later"]>h2{color:var(--c-ink3)}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 #quoteFind{width:100%;min-height:46px;margin:0;padding:10px 14px;font-size:15px}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp :is(.vp-say,.vp-sups>p){margin:0;font-size:13px;line-height:1.5;color:var(--c-ink3)}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp .vp-say{margin:10px 0 8px}
+.vp-say:empty{display:none}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp-list{list-style:none;margin:10px 0 0;padding:0;border:1px solid var(--c-line2);border-radius:12px;overflow:hidden;background:var(--c-plate);container-type:inline-size}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp-list[hidden]{display:none}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp-say:not(:empty)+.vp-list{margin-top:0}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp-list>li{display:grid;grid-template-columns:96px 84px minmax(0,1fr) auto;gap:2px 12px;align-items:baseline;margin:0;padding:10px 14px;font-size:13.5px;line-height:1.45;color:var(--c-ink2);cursor:pointer}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp-list>li+li{border-top:1px solid var(--c-line)}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp-list>li:is(:hover,[aria-selected="true"]){background:var(--c-cobaltSoft)}
+.vp-list b{color:var(--c-ink);font-size:14px;overflow-wrap:anywhere}
+.vp-list .no{white-space:nowrap}
+.vp-list .go{display:grid;gap:1px;min-width:0;overflow-wrap:anywhere}
+.vp-list small{font-size:12.5px;color:var(--c-ink3)}
+.vp-list small.why{color:var(--c-cobalt)}
+.vp-list em{font-style:normal;font-size:12.5px;white-space:nowrap;color:var(--c-ink3)}
+.vp-list em.p{color:var(--c-warn)}
+@container (max-width:560px){.vp-list>li{grid-template-columns:minmax(0,1fr) auto!important}.vp-list .go{grid-column:1/-1}.vp-list em{grid-column:1/-1}}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp .vx-several{margin:12px 0 0;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp-now{display:flex;align-items:center;gap:14px;padding:12px 16px;border:1px solid var(--c-line2);border-radius:12px;background:var(--c-plate)}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp-now[hidden]{display:none}
+.vp-now>div{display:grid;gap:2px;min-width:0;flex:1}
+.vp-now b{font-size:15px;color:var(--c-ink);overflow-wrap:anywhere}
+.vp-now small{font-size:13px;color:var(--c-ink3);overflow-wrap:anywhere}
+.vp-sups{display:grid;gap:8px;min-width:0}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp-sups>button{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;min-height:52px;margin:0;padding:10px 16px;border:1px solid var(--c-line2);border-radius:12px;background:var(--c-plate);color:var(--c-ink);text-align:left;font-weight:500;box-shadow:none}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp-sups>button:hover{border-color:var(--c-cobalt)}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp-sups>button[aria-checked="true"]{border-color:var(--c-cobalt);background:var(--c-cobaltSoft);box-shadow:inset 0 0 0 1px var(--c-cobalt)}
+.vp-sups>button>i{width:18px;height:18px;border-radius:50%;border:2px solid var(--c-line3);background:var(--c-plate)}
+.vp-sups>button[aria-checked="true"]>i{border:5px solid var(--c-cobalt)}
+.vp-sups>button>span{display:grid;gap:1px;min-width:0;overflow-wrap:anywhere}
+.vp-sups b{font-size:14.5px}
+.vp-sups small{font-size:12.5px;color:var(--c-ink3)}
+.vp-sups em{font-style:normal;font-size:12.5px;color:var(--c-good);white-space:nowrap}
+/* where it is dropped: as high as the two steps beside it */
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .layout[data-look="start"] .vp label.vx-drop{align-content:center;min-height:300px;padding:28px 20px!important}
+.layout[data-look="job"] #vpFile{display:none!important}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .layout[data-look="job"] .vp{grid-template:"job" auto "sup" auto/minmax(0,1fr)}
+.layout[data-look="job"]{grid-template-columns:minmax(0,420px) minmax(0,1fr)}
+@media(max-width:980px){html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp{grid-template:"job" auto "sup" auto "file" auto/minmax(0,1fr)}
+ html:not(#r1):not(#r2):not(#r3) body.bm-v130 .layout[data-look="start"] .vp label.vx-drop{min-height:190px}
+ .layout[data-look="job"]{grid-template-columns:minmax(0,1fr)}}
+/* does the paper agree with what was chosen */
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp-agree{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0;padding:10px 14px;border-radius:12px;font-size:13.5px;line-height:1.45;background:var(--c-plate3);color:var(--c-ink2)}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp-agree>p{flex:1 1 220px;margin:0;min-width:0;overflow-wrap:anywhere;color:inherit;font-size:inherit}
+.vp-agree>i{flex:none;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;font-style:normal;font-size:12px;font-weight:700;background:var(--c-plate);color:var(--c-ink3)}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp-agree.ok{background:var(--c-goodSoft);color:var(--c-good)}
+.vp-agree.ok>i{color:var(--c-good)}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp-agree.bad{background:var(--c-warnSoft);color:var(--c-ink);box-shadow:inset 0 0 0 1px var(--c-warn)}
+.vp-agree.bad>i{background:var(--c-warn);color:var(--c-warnSoft)}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .vp-agree>button{flex:none;margin:0}
+/* the five steps of an invoice (1D85: the COO approves last, then Journey); the reasons the COO reads */
+@media(min-width:861px){.vx-steps[data-n="5"]{grid-template-columns:repeat(5,minmax(0,1fr))}.vx-steps[data-n="6"]{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.vx-checks small.vx-why{display:block;margin-top:1px;font-size:12.5px;line-height:1.45;color:var(--vx-ink-3);overflow-wrap:anywhere}

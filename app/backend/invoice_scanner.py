@@ -2471,7 +2471,9 @@ def invoice_quality(doc):
  if doc.get('feeCoverage',{}).get('sourceRows',0)>len(rows):
   flag('OCR_POSSIBLE_MISSING_SOURCE_ROWS','Source row indicators exceed detected fee candidates')
  if any(x.get('rawText') in (None,'') for x in rows):flag('NO_LINE_EVIDENCE','At least one fee has no source-text evidence; inspect original PDF')
- if len({(x.get('page'),str(x.get('rawText') or '').strip()) for x in rows})<len(rows):flag('DUPLICATED_LINE_EVIDENCE','Two candidates reference identical source evidence; verify whether they are distinct charges')
+ # 1D85: one row for each container reads the same twice; when the fees add up to the printed amount before tax, both rows are on the paper
+ printed=summary.get('netRM');adds=printed is not None and not missing and abs(round(sum(float(x['netRM']) for x in rows)-float(printed),2))<=.03
+ if len({(x.get('page'),str(x.get('rawText') or '').strip()) for x in rows})<len(rows) and not adds:flag('DUPLICATED_LINE_EVIDENCE','Two candidates reference identical source evidence; verify whether they are distinct charges')
  if any(x.get('netRM') is not None and (not isinstance(x['netRM'],(int,float)) or not -1e9<=x['netRM']<=1e9) for x in rows):flag('INVALID_OCR_AMOUNT','Unexpected fee amount; verify original PDF')
  net=summary.get('netRM');sst=summary.get('sstRM');gross=summary.get('grossRM')
  if net is None:flag('NET_TOTAL_NOT_PRINT_VERIFIED','No independently readable printed NET subtotal')

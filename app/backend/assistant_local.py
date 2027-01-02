@@ -348,7 +348,7 @@ def _plain_text(v):
 STATUS = {'Preparing': 'Preparing', 'Manager Review': 'With the manager', 'COO Review': 'With the manager', 'Manager Approved': 'Approved — waiting for the invoice', 'Approved': 'Approved & locked',
           'Finalized': 'Approved & locked', 'Rejected': 'Rejected'}
 STAGE = {'USER_REVIEW': 'With the user (explain differences)', 'RETURNED_USER': 'Sent back to the user', 'MANAGER_REVIEW': 'With the manager', 'RETURNED_MANAGER': 'With the manager',
-         'COO_REVIEW': 'With the manager', 'COO_APPROVED': 'Approved'}
+         'COO_REVIEW': 'With the manager', 'WITH_COO': 'With the COO', 'COO_APPROVED': 'Approved'}
 _JOB_WORD = r'\b(?:jobs?|quotations?|quotes?|comparisons?)\b'
 _INV_WORD = r'\b(?:invoices?|invoice reviews?|bills?|verifications?)\b'
 _WO_WORD = r'\b(?:work ?-?orders?|purchase orders?)\b'
@@ -675,8 +675,10 @@ def _q_reviews(ctx, t, page, history):
         pick, name = [d for d in docs if stage(d).startswith('RETURNED')], 'sent back to the user'
     elif re.search(r'\bapproved\b', t) and not re.search(_WAIT, t):
         pick, name = [d for d in docs if stage(d) == 'COO_APPROVED'], 'approved'
+    elif re.search(r'\bcoo\b', t):
+        pick, name = [d for d in docs if stage(d) == 'WITH_COO'], 'waiting for the COO'
     elif re.search(_WAIT, t):
-        pick, name = [d for d in docs if stage(d) in ('COO_REVIEW', 'MANAGER_REVIEW', 'RETURNED_MANAGER')], 'waiting for the manager'
+        pick, name = [d for d in docs if stage(d) in ('COO_REVIEW', 'MANAGER_REVIEW', 'RETURNED_MANAGER', 'WITH_COO')], 'waiting for approval'
     elif re.search(_LATEST, t) and not state:
         pick, name = docs[:1], 'latest'
     elif why and len(docs) == 1:
@@ -703,14 +705,16 @@ def _review_one(ctx, doc):
     # 1D21: who prepared it, who approved it ("who approved INV-…")
     if doc.get('createdBy'):
         text += '\n- Prepared by **%s** on %s' % (cell(doc['createdBy']), when(doc.get('createdAt')))
-    if str(d['stage']) == 'COO_APPROVED' and doc.get('cooApprovedBy'):
+    if str(d['stage']) in ('WITH_COO', 'COO_APPROVED') and doc.get('cooApprovedBy'):
         text += '\n- Approved by **%s** on %s' % (cell(doc['cooApprovedBy']), when(doc.get('cooApprovedAt')))
+    if str(d['stage']) == 'COO_APPROVED' and doc.get('finalApprovedBy'):      # 1D85: then the COO
+        text += '\n- Approved by the COO, **%s**, on %s' % (cell(doc['finalApprovedBy']), when(doc.get('finalApprovedAt')))
     back = next((h for h in reversed(hist + [e for e in doc.get('events') or [] if isinstance(e, dict)]) if 'RETURN' in str(h.get('action') or '').upper() or str(h.get('to') or '').startswith('RETURNED')), None)
     if back and str(d['stage']).startswith('RETURNED'):
         text += '\n- Sent back by **%s** on %s: %s' % (cell(back.get('by') or 'the manager'), when(back.get('at')), cell(back.get('reason') or 'no reason written', 300))
     bad = [l for l in d['lines'] if l.get('openFlags')] if isinstance(d['lines'], list) else []
     if bad:
-        text += '\n\n%s%s\n\n' % (plural(len(bad), 'line'), ' differed from the job — the reason that was given:' if str(d['stage']) == 'COO_APPROVED' else ' to look at:') + table(['Fee', '>NET', 'Reason given'], [[cell(l.get('fee'), 50), rm(l.get('netRM')), cell(l.get('reason'), 80) or 'needed'] for l in bad[:10]])
+        text += '\n\n%s%s\n\n' % (plural(len(bad), 'line'), ' differed from the job — the reason that was given:' if str(d['stage']) in ('WITH_COO', 'COO_APPROVED') else ' to look at:') + table(['Fee', '>NET', 'Reason given'], [[cell(l.get('fee'), 50), rm(l.get('netRM')), cell(l.get('reason'), 80) or 'needed'] for l in bad[:10]])
     elif not str(d['stage']).startswith('RETURNED'):
         text += '\n- No line needs attention'
     return _out('Invoice ' + str(d['invoiceRef']), text + '\n\n[%s]' % d['ref'], [d], ['Which invoices are still open?'], 1, 'review')
@@ -989,7 +993,12 @@ def _approvals(ctx, t):
     if ctx.can('verification'):
         rv = [job_numbers.tree(ai_tools._review_brief(d)) for d in ctx.reviews() if str(d.get('workflowStage')) in ('COO_REVIEW', 'MANAGER_REVIEW', 'RETURNED_MANAGER')]
         objs += rv
-        parts.append('**%s** with the manager%s' % (plural(len(rv), 'invoice'), '\n\n' + table(['Invoice', 'Supplier', '>NET'], [[cell(x['invoiceRef'], 24), cell(x['supplier'], 34), rm(x['netRM'])] for x in rv[:6]]) + '\n\n' + ' '.join('[%s]' % x['ref'] for x in rv[:4]) if rv else '.'))
+        show = lambda l: '\n\n' + table(['Invoice', 'Supplier', '>NET'], [[cell(x['invoiceRef'], 24), cell(x['supplier'], 34), rm(x['netRM'])] for x in l[:6]]) + '\n\n' + ' '.join('[%s]' % x['ref'] for x in l[:4]) if l else '.'   # noqa: E731
+        parts.append('**%s** with the manager%s' % (plural(len(rv), 'invoice'), show(rv)))
+        last = [job_numbers.tree(ai_tools._review_brief(d)) for d in ctx.reviews() if str(d.get('workflowStage')) == 'WITH_COO']      # 1D85
+        objs += last
+        if last:
+            parts.append('**%s** with the COO%s' % (plural(len(last), 'invoice'), show(last)))
     if not parts:
         return None
     return _out('Waiting for approval', '\n\n'.join(parts), objs, ['How do I approve a job?'], len(objs), 'approvals')

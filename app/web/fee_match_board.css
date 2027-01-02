@@ -1,0 +1,48 @@
+/* BoilerMech 1D85 · AI Verification: the fees of the job beside the fees of the invoice (fee_match_board.js) */
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .fb{margin:0;border:1px solid var(--c-line2);border-radius:14px;background:var(--c-plate);overflow:hidden;min-width:0}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 :is(.fb-h,.fb-r){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) 126px;gap:4px 18px;align-items:center;margin:0;padding:8px 16px}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .fb-h{padding:11px 16px 9px;font-size:12.5px;font-weight:600;color:var(--c-ink3);background:var(--c-plate2)}
+.fb-h>span:last-child{text-align:right}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .fb-r{min-height:58px;border-top:1px solid var(--c-line)}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .fb-say{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin:0;padding:10px 16px;font-size:13px;line-height:1.45;color:var(--c-ink2);border-bottom:1px solid var(--c-line)}
+.fb-say b{color:var(--c-ink)}
+.fb-picking .fb-say{background:var(--c-cobaltSoft)}
+.fb-q{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+.fb :is(.n),.fb-ghost .n{display:grid;gap:1px;min-width:0;overflow-wrap:anywhere}
+:is(.fb,.fb-ghost) b{font-size:13.5px;font-weight:600;color:var(--c-ink)}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 :is(.fb,.fb-ghost) small{display:block;font-size:12px;line-height:1.4;font-weight:400;color:var(--c-ink3)}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 :is(.fb,.fb-ghost) small.why{color:var(--c-ink2)}
+:is(.fb,.fb-ghost) .rm{flex:none;font-size:13.5px;font-weight:600;color:var(--c-ink);white-space:nowrap;font-variant-numeric:tabular-nums}
+.fb-i{display:grid;gap:6px;min-width:0}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .fb-c{display:flex;align-items:stretch;min-width:0;border:1px solid var(--c-line2);border-radius:10px;background:var(--c-plate2);overflow:hidden}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .fb-c>.fb-grip{flex:none;display:grid;place-items:center;width:30px;min-height:0;margin:0;padding:0;border:0;border-right:1px solid var(--c-line);border-radius:0!important;background:transparent;color:var(--c-ink4);box-shadow:none;cursor:grab;touch-action:none}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .fb-c>.fb-grip:is(:hover,:focus-visible,[aria-pressed="true"]){background:var(--c-cobaltSoft);color:var(--c-cobalt)}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .fb-c>.fb-open{flex:1;display:grid;grid-template-columns:minmax(0,1fr) auto auto 8px;gap:2px 12px;align-items:center;min-width:0;min-height:42px;margin:0;padding:7px 12px;border:0;border-radius:0!important;background:transparent;box-shadow:none;text-align:left;font-weight:400;white-space:normal;cursor:pointer}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .fb-c>.fb-open:hover{background:var(--c-cobaltSoft)}
+.fb-open>i{font-style:normal;font-size:17px;line-height:1;color:var(--c-ink4)}
+.fb-open .bm-dash-fee-status{justify-self:end}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .fb-ask{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:2px 0 4px;font-size:13px;color:var(--c-ink2)}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .fb-ask>button{min-height:32px;margin:0;padding:4px 12px;font-size:12.5px}
+.fb-can .fb-c{cursor:grab}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .fb-c.on{border-color:var(--c-cobalt);box-shadow:inset 0 0 0 1px var(--c-cobalt)}
+.fb-no{display:block;padding:9px 12px;border:1px dashed var(--c-line2);border-radius:10px;font-size:12.5px;color:var(--c-ink3)}
+.fb-free .fb-q :is(b,.rm){font-weight:500;color:var(--c-ink3)}
+.fb-d{text-align:right;min-width:0;font-variant-numeric:tabular-nums}
+.fb-d b{white-space:nowrap}
+.fb-d b.same{color:var(--c-good)}.fb-d b.up{color:var(--c-warn)}.fb-d b.down{color:var(--c-cobalt)}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .fb-r.fb-none{background:var(--c-warnSoft)}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .fb-r.fb-none.fb-away{display:none;background:var(--c-plate2)}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 :is(.fb-moving,.fb-picking) .fb-r.fb-none.fb-away{display:grid}
+.fb-moving{cursor:grabbing;-webkit-user-select:none;user-select:none}
+.fb-moving :is(.fb-c,.fb-grip,.fb-open){cursor:grabbing!important}
+.fb-gone{opacity:.35}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .fb-picking .fb-r{cursor:pointer}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 :is(.fb-moving .fb-r.fb-over,.fb-picking .fb-r:is(:hover,:focus-visible)){background:var(--c-cobaltSoft);box-shadow:inset 0 0 0 2px var(--c-cobalt);outline:0}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .fb-ghost{position:fixed;left:0;top:0;z-index:2147483000;margin:0;background:var(--c-plate);border-color:var(--c-cobalt);box-shadow:var(--c-sh2);pointer-events:none}
+html:not(#r1):not(#r2):not(#r3) body.bm-v130 .fb-more{margin:0;padding:12px 16px;border-top:1px solid var(--c-line);font-size:13px}
+@media(max-width:860px){html:not(#r1):not(#r2):not(#r3) body.bm-v130 .fb-h{display:none}
+ html:not(#r1):not(#r2):not(#r3) body.bm-v130 .fb-r{grid-template:"q d" auto "i i" auto/minmax(0,1fr) auto;gap:8px 14px;padding:12px 14px}
+ html:not(#r1):not(#r2):not(#r3) body.bm-v130 .fb-r.fb-none.fb-away{padding:14px}
+ .fb-q{grid-area:q;align-items:baseline}.fb-i{grid-area:i}.fb-d{grid-area:d;align-self:start}
+ html:not(#r1):not(#r2):not(#r3) body.bm-v130 .fb-c>.fb-open{grid-template-columns:minmax(0,1fr) auto}.fb-open>i{display:none}.fb-open .bm-dash-fee-status{grid-column:1/-1;justify-self:start!important}
+ html:not(#r1):not(#r2):not(#r3) body.bm-v130 .fb-c>.fb-grip{width:38px}}

@@ -133,7 +133,7 @@ def step_people(history):
     history of a job or an invoice review (what came before the last return belongs to an older version)."""
     out={}
     rows=[h for h in history or [] if isinstance(h,dict)]
-    back=lambda h:str(h.get('action') or '').lower() in ('to_preparing','reopen_by_invoice','return_user','return_manager')
+    back=lambda h:str(h.get('action') or '').lower() in ('to_preparing','reopen_by_invoice','return_user','return_manager','return_coo')
     if rows and back(rows[-1]):rows=rows[:-1]                      # the return just made: the version it ends
     for h in reversed(rows):
         if back(h):break

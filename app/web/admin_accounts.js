@@ -29,8 +29,8 @@ const groups = [
     users: ['User Management', 'This page (COO accounts only)']
   }],
   ['Rights', {
-    review: ['Review records', 'Mark jobs, invoice reviews, work orders and quote records as reviewed'],
-    approve: ['Approve', 'Approve or return jobs and invoice reviews \u2014 the manager\u2019s step; need not be a manager']
+    review: ['Review records', 'Mark jobs, work orders and quote records as reviewed'],
+    approve: ['Approve', 'Approve or return jobs and invoices \u2014 the manager\u2019s step; need not be a manager. An invoice goes to the COO after it']
   }]
 ];
 const modules = Object.assign({}, ...groups.map(group => group[1]));

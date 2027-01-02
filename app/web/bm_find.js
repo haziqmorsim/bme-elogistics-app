@@ -37,7 +37,7 @@ const isoDay=v=>{const s=String(v||'').trim();if(/^\d{4}-\d{2}-\d{2}/.test(s))re
 const tabFor=k=>k==='quote'||k==='asked'?'lorry':k;
 const STATUS_WORD={Finalized:'Approved & locked','Manager Approved':'Approved','Manager Review':'In review'};
 // 1D21: the stage of an invoice check in words, not in code; the vendors of a packing list are records now (they read "[object Object]")
-const INV_WORD={USER_REVIEW:'Being prepared',MANAGER_REVIEW:'With the manager',COO_REVIEW:'With the manager',COO_APPROVED:'Approved',RETURNED_USER:'Returned to the user',RETURNED_MANAGER:'Returned to the manager'};
+const INV_WORD={USER_REVIEW:'Being prepared',MANAGER_REVIEW:'With the manager',COO_REVIEW:'With the manager',WITH_COO:'With the COO',COO_APPROVED:'Approved',RETURNED_USER:'Returned to the user',RETURNED_MANAGER:'Returned to the manager'};
 const vendorNames=x=>(x.vendors||[]).map(v=>typeof v==='string'?v:(v&&(v.name||v.vendor))||'').filter(v=>v&&typeof v==='string');
 const SOURCES=[
  {k:'quotation',label:'Jobs',url:'/api/quotation-board',arr:'quotations',

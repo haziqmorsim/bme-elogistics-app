@@ -6,7 +6,7 @@ const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const vsrc=fs.readFileSync(__dirname+'/../../web/invoice_verification.js','utf8');
 const context={state:{record:null,dashboardFilter:'all',showAllFees:false},E:()=>({}),esc,can:()=>false,canPrepare:()=>false,canApprove:()=>false,   /* 1C91: the page's own helpers for the two steps */
  closeSide:()=>{},wizard:()=>{},render:()=>{},stageOf:()=>'USER_REVIEW',console};
-vm.createContext(context);
+context.BMFeeBoard=require(__dirname+'/../../web/fee_match_board.js');vm.createContext(context);
 const a=vsrc.indexOf('function feeDiagnosis(r,q,delta,split=false){'),b=vsrc.indexOf('const CODES=window.BM_VERIFICATION_CODES||{};',a);
 assert(a>0&&b>a);
 vm.runInContext(vsrc.slice(a,b)+';globalThis.qa={bridgeData,bridgeHtml,dashboardHtml,vxRM,vxCompact};',context);

@@ -145,7 +145,7 @@ async function refreshReconciliationMarks(){
   const result=await response.json();
   if(!isCurrent())return;
   reconciliationMarks=result.lines||[];
-  const stages={USER_REVIEW:'Being prepared',MANAGER_REVIEW:'With the Manager',COO_REVIEW:'With the Manager',
+  const stages={USER_REVIEW:'Being prepared',MANAGER_REVIEW:'With the Manager',COO_REVIEW:'With the Manager',WITH_COO:'With the COO',
     RETURNED_USER:'Returned to User',RETURNED_MANAGER:'Returned to Manager',COO_APPROVED:'Approved'};
   const reviews=result.reviews||[];
   renderLinkedInvoices(reviews.length?reviews.map(r=>{
@@ -244,10 +244,10 @@ function showReconciliationMarks(){
  if(!doc)return;document.querySelectorAll('[data-verification-badge]').forEach(e=>e.remove());const at=new Map();
  for(const m of reconciliationMarks){if(!m.quoteRowId||!m.supplierId)continue;const k=String(m.quoteRowId).split('~')[0]+':'+m.supplierId;(at.get(k)||at.set(k,[]).get(k)).push(m)}
  for(const [k,M] of at){const cell=document.querySelector('[data-computed="'+CSS.escape(k)+'"]');if(!cell)continue;
-  const say=m=>{const st=m.workflowStage||'USER_REVIEW',final=st==='COO_APPROVED'&&m.status==='VerifiedQuotation',stale=m.status==='STALE_REVIEW',back=st.startsWith('RETURNED'),mgr=st==='COO_REVIEW'||st==='MANAGER_REVIEW';
-   const words=stale?'Re-review quote changes':final?'Invoice approved'+({CONFIRMED_WITH_VARIANCE:' · difference',CONFIRMED_WITH_NOTES:' · noted'}[m.reconciliationStatus]||''):mgr?'Invoice with the Manager':st==='RETURNED_USER'?'Returned to User':st==='RETURNED_MANAGER'?'Returned to Manager':st==='COO_APPROVED'?'Invoice approved':'Invoice being checked';
+  const say=m=>{const st=m.workflowStage||'USER_REVIEW',final=st==='COO_APPROVED'&&m.status==='VerifiedQuotation',stale=m.status==='STALE_REVIEW',back=st.startsWith('RETURNED'),coo=st==='WITH_COO',mgr=coo||st==='COO_REVIEW'||st==='MANAGER_REVIEW';
+   const words=stale?'Re-review quote changes':final?'Invoice approved'+({CONFIRMED_WITH_VARIANCE:' · difference',CONFIRMED_WITH_NOTES:' · noted'}[m.reconciliationStatus]||''):coo?'Invoice with the COO':mgr?'Invoice with the Manager':st==='RETURNED_USER'?'Returned to User':st==='RETURNED_MANAGER'?'Returned to Manager':st==='COO_APPROVED'?'Invoice approved':'Invoice being checked';
    const net=m.netRM!==null&&m.netRM!==undefined&&m.netRM!==''&&Number.isFinite(Number(m.netRM))?' · Invoice RM '+MONEY(Number(m.netRM)):'';
-   return {final,stale,back,mgr,chip:stale?'⚠ Re-check':final?'✓ Approved':mgr?'◷ Manager':back?'↩ Returned':'○ In review',text:words+net+' · '+(m.invoiceRef||'')+' · '+(m.invoiceFee||'')+(m.reason?' · Reason: '+m.reason:'')}};
+   return {final,stale,back,mgr,chip:stale?'⚠ Re-check':final?'✓ Approved':coo?'◷ COO':mgr?'◷ Manager':back?'↩ Returned':'○ In review',text:words+net+' · '+(m.invoiceRef||'')+' · '+(m.invoiceFee||'')+(m.reason?' · Reason: '+m.reason:'')}};
   const S=M.map(say),n=S.length,fin=S.filter(x=>x.final).length,one=S.find(x=>x.stale)||S.find(x=>x.back)||S[0],all=fin===n;
   const badge=document.createElement('span');badge.dataset.verificationBadge='1';badge.className='bm-verify-badge '+(all?'final':S.some(x=>x.stale)?'stale':'progress');
   badge.textContent=n===1||one.stale||one.back?one.chip:all?`✓ ${n} approved`:`○ ${fin} of ${n} approved`;

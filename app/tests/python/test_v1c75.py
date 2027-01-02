@@ -88,8 +88,8 @@ console.log(JSON.stringify([r('Q-73').terms,r('q73').terms,r('Q1 2026').period&&
                       os.path.join(ROOT, 'web', 'bm_smart_search.js')], capture_output=True, text=True, timeout=60)
 check('searching the old way (Q-73, q73) finds J-73; Q1 2026 stays a quarter',
       out.stdout.strip() == '[["J-73"],["J-73"],"Q1 2026",["PB1409","J-2"]]', out.stdout + out.stderr)
-check('the AI Verification job picker says job', '<label>Job <select id="quote"><option value="">Load jobs…</option>' in read('web/invoice_verification.html')
-      and re.search(r'placeholder="e\.g\. J(-1000000|2612-01) or MP0815"', read('web/invoice_verification.html')))
+check('the AI Verification job picker says job', '<span>Job</span></h2>' in read('web/invoice_verification.html') and '<select id="quote" aria-label="Job"><option value="">Load jobs…</option>' in read('web/invoice_verification.html')
+      and 'placeholder="Project no. or job no., e.g. PB0958"' in read('web/invoice_verification.html'))
 
 # ── job → work order ─────────────────────────────────────────────────────────────────────────────────────────────
 check('after the approval: a next-step bar under the job\'s title — the work order, where it has got to, one button to it',

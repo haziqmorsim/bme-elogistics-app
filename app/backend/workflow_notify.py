@@ -10,8 +10,9 @@ Who is told (1C23 — every step, all through the Power Automate flow of the sen
   · the person who pressed the button gets a confirmation (what he did, what happens next);
   · the person who made it hears every step; the other managers hear when a colleague already handled it.
 Who also gets an e-mail (1D05): sent to the manager → the user and the managers who can approve it; sent back before the
-approval → the user and that manager; approved, reviewed, or an approval taken back → the user, the manager who approved it
-and the COO (every account with the Review right). Everybody else sees it in the bell only.
+approval → the user and that manager; an invoice approved by the manager, approved by the COO, or sent back after that (1D85) →
+the user, the manager who approved it and the COO; a job approved, reviewed, or an approval taken back → the user, that manager
+and every account with the Review right. Everybody else sees it in the bell only.
 Only active accounts with access to the module are told; the person who pressed the button only gets the confirmation. When no account has the role yet, the administrators are told instead, so a step never waits unseen.
 Never log passwords; e-mail failures are recorded per notification ("failed"), never raised to the person who acted.
 """
@@ -35,9 +36,10 @@ ROUTES = {
     'verification': {
         'MANAGER_REVIEW': (('manager',), False, 'waiting for your check'),
         'COO_REVIEW': (('manager',), False, 'waiting for your approval'),   # 1C36: the manager approves
+        'WITH_COO': (('coo',), True, 'waiting for your approval'),          # 1D85: then the COO, the last step
         'RETURNED_USER': ((), True, 'returned to you'),
         'RETURNED_MANAGER': (('manager',), False, 'returned to the manager'),
-        'COO_APPROVED': (('reviewer',), True, 'approved by the manager'),
+        'COO_APPROVED': (('manager',), True, 'approved by the COO'),
         'COO_REVIEWED': (('manager', 'reviewer'), True, 'reviewed'),
     },
     'quotation': {
@@ -58,16 +60,22 @@ ROUTES = {
 #   (roles who must act, roles only told, tell the creator, subject for who acts, subject for the others, {who: text})
 # who = a role, 'creator', 'actor' or '*'. A text starting with '!' means "you must act now". '{by}' = who pressed.
 PLAN = {
-    # 1C36: two levels — 1 Prepared By, 2 Approved By (manager, finalizes and locks); the COO only reviews afterwards
+    # 1D85 (asked): an invoice: the user checks it, the manager approves it, the COO approves it (the last step), then Journey.
+    # A job keeps its two levels (1C36): prepared by, approved by the manager; the COO only reviews it afterwards
     ('verification', 'COO_REVIEW', '*'): (('manager',), (), True, 'waiting for your approval', 'sent to the manager for approval',
-        {'manager': '!{by} prepared it. Please approve it (this finalizes it) or return it to the user.',
+        {'manager': '!{by} prepared it. Please approve it (it goes to the COO then) or return it to the user.',
          'creator': 'It was sent to the manager for approval. You will get an e-mail when the manager decides.',
          'actor': 'You sent it to the manager for approval. You will get an e-mail when the manager decides.'}),
+    ('verification', 'WITH_COO', '*'): (('coo',), ('manager',), True, 'waiting for your approval', 'approved by the manager, now with the COO',
+        {'coo': '!The manager ({by}) approved it. Please approve it, or send it back with the reason.',
+         'creator': 'The manager ({by}) approved it. The COO has the last word. You will get an e-mail when the COO decides.',
+         '*': 'The manager ({by}) approved it. It is with the COO now. Nothing is needed from you.',
+         'actor': 'You approved it. It is with the COO now. You will get an e-mail when the COO decides.'}),
+    ('verification', 'COO_APPROVED', '*'): ((), ('manager',), True, 'approved by the COO', 'approved by the COO',
+        {'creator': 'The COO ({by}) approved it. Nothing more is needed from you.',
+         '*': 'The COO ({by}) approved it. Its fees can go into Journey now.',
+         'actor': 'You approved it. Its fees can go into Journey now.'}),
     # 1C52: 'reviewer' = every account with the Review right (User Management → Review records), not only the COO
-    ('verification', 'COO_APPROVED', '*'): (('reviewer',), ('manager',), True, 'approved by the manager — please review', 'approved by the manager',
-        {'reviewer': '!The manager ({by}) approved it. Please open it and press Review.',
-         '*': 'The manager ({by}) approved it. Nothing more is needed.',
-         'actor': 'You approved it. The reviewers were asked to review it.'}),
     ('verification', 'COO_REVIEWED', '*'): ((), ('manager', 'reviewer'), True, 'reviewed by {by}', 'reviewed by {by}',
         {'*': '{by} ({role}) reviewed it. Nothing more is needed.', 'actor': 'You reviewed it. Everyone on it can see your review.'}),
     ('quotation', 'Finalized', '*'): (('reviewer',), ('manager',), True, 'approved by the manager — please review', 'approved and locked by the manager',
@@ -77,14 +85,19 @@ PLAN = {
     ('quotation', 'COO Reviewed', '*'): ((), ('manager', 'reviewer'), True, 'reviewed by {by}', 'reviewed by {by}',
         {'*': '{by} ({role}) reviewed it. Nothing more is needed.', 'actor': 'You reviewed it. Everyone on it can see your review.'}),
     ('verification', 'MANAGER_REVIEW', '*'): (('manager',), (), True, 'waiting for your check', 'sent to the manager',
-        {'manager': '!{by} completed it. Please check it, then approve it (this finalizes it) or return it to the user.',
+        {'manager': '!{by} completed it. Please check it, then approve it (it goes to the COO then) or return it to the user.',
          'creator': 'It was sent to the manager for checking. You will get an e-mail when the manager has checked it.',
          'actor': 'You completed it and sent it to the manager. You will get an e-mail when the manager has checked it.'}),
-    # 1D05: an approved invoice sent back: the COO, who was asked to review it, is told as well
-    ('verification', 'RETURNED_USER', 'COO_APPROVED'): ((), ('manager', 'reviewer'), True, 'approved invoice sent back to you', 'approval taken back by the manager',
-        {'creator': '!The manager ({by}) took the approval back and returned it to you. Please correct it and send it to the manager again.',
-         '*': '{by} took the approval back and returned it to the user. Nothing is needed from you now.',
-         'actor': 'You took the approval back and returned it to the user. You will get an e-mail when it is sent again.'}),
+    # 1D85: sent back while it waits for the COO (by him, or the manager took his approval back): the other of the two is told as well
+    ('verification', 'RETURNED_USER', 'WITH_COO'): ((), ('manager', 'coo'), True, 'sent back to you', 'sent back to the user',
+        {'creator': '!{by} ({role}) sent it back to you. Please correct it and send it to the manager again. The COO sees it after the manager.',
+         '*': '{by} ({role}) sent it back to the user. Nothing is needed from you now.',
+         'actor': 'You sent it back to the user. He corrects it, the manager approves it again, then it comes to the COO.'}),
+    # 1D05: an approved invoice sent back: everybody who approved it is told as well
+    ('verification', 'RETURNED_USER', 'COO_APPROVED'): ((), ('manager', 'coo'), True, 'approved invoice sent back to you', 'approval taken back',
+        {'creator': '!{by} ({role}) took the approval back and returned it to you. Please correct it and send it to the manager again.',
+         '*': '{by} ({role}) took the approval back and returned it to the user. Nothing is needed from you now.',
+         'actor': 'You took the approval back and returned it to the user. He corrects it, then the manager and the COO approve it again.'}),
     ('verification', 'RETURNED_USER', '*'): ((), ('manager',), True, 'returned to you', 'returned to the user',
         {'creator': '!The manager ({by}) returned it to you. Please correct it and send it to the manager again.',
          'manager': '{by} returned it to the user. Nothing is needed from you now.',
@@ -301,12 +314,13 @@ def recipients(conn, kind, stage, creator_id=None, actor_id=None, previous=None,
     for o in out:
         o['mail'] = not o['why'].startswith('admin') and (
             o['id'] in own or o['why'] in act or o['why'] == 'reviewer'
+            or o['why'] == 'coo'                                                 # 1D85: the COO is asked to approve, and told when it is sent back
             or reviewed and passed is None and o['why'] == 'manager')          # reviewed before anyone approved it
     return out
 
 
 # 1D21: the step in words — the notices and e-mails said "Step: COO Review" for an invoice that is with the manager
-STEP = {'verification': {'USER_REVIEW': 'Being prepared', 'RETURNED_USER': 'Returned to the user', 'MANAGER_REVIEW': 'With the manager', 'COO_REVIEW': 'With the manager',
+STEP = {'verification': {'USER_REVIEW': 'Being prepared', 'RETURNED_USER': 'Returned to the user', 'MANAGER_REVIEW': 'With the manager', 'COO_REVIEW': 'With the manager', 'WITH_COO': 'With the COO',
                          'RETURNED_MANAGER': 'Returned to the manager', 'COO_APPROVED': 'Approved', 'COO_REVIEWED': 'Reviewed'},
         'quotation': {'Preparing': 'Returned for changes', 'Manager Review': 'With the manager', 'COO Review': 'With the COO', 'Manager Approved': 'Approved, waiting for the invoice',
                       'Finalized': 'Approved and locked', 'COO Reviewed': 'Reviewed'}}
@@ -406,10 +420,12 @@ def notify(kind, ref_id, stage, actor, info=None, creator_id=None, base_url='', 
 def _button(p, kind):
     if not p.get('act'):
         return 'Open in BoilerMech'
-    if p.get('why') == 'reviewer' or p.get('role') == 'coo':
+    if p.get('why') == 'reviewer':
         return 'Open to review'                     # 1C36/1C52: reviewers only review
     if 'approve' in p.get('todo', ''):
-        return 'Open to approve or return'
+        return 'Open to approve or return'          # the manager, and for an invoice the COO (1D85)
+    if p.get('role') == 'coo':
+        return 'Open to review'
     return 'Open and check it' if kind == 'verification' else 'Open the job'
 
 

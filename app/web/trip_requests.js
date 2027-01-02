@@ -206,7 +206,7 @@ function chainHtml(t){const c=chainOf(t);if(!c)return '';
     `<button type="button" class="tr-btn sm ${dls.length?'ghost':''}" data-opendl="${esc(dls.length?dls[0].id:'')}" data-dltrip="${esc(t.id)}">${dls.length?I.open+'<span>Open</span>':I.plus+'<span>Plan delivery</span>'}</button>`);
   // 1C66: the supplier's invoice, checked in AI Verification (only for those who may see AI Verification)
   if(c.invoices){const iv=c.invoices,ok=iv.length&&iv.every(r=>r.stage==='COO_APPROVED'),ck=c.checkable;
-    const W={USER_REVIEW:'being checked',RETURNED_USER:'returned for changes',MANAGER_REVIEW:'with the manager',RETURNED_MANAGER:'returned to the manager',COO_REVIEW:'with the manager',COO_APPROVED:'approved'};
+    const W={USER_REVIEW:'being checked',RETURNED_USER:'returned for changes',MANAGER_REVIEW:'with the manager',RETURNED_MANAGER:'returned to the manager',COO_REVIEW:'with the manager',WITH_COO:'with the COO',COO_APPROVED:'approved'};
     h+=node(ok?'done':iv.length||done?'now':'','Supplier\'s invoice',iv.length?iv.map(r=>`<button type="button" class="tr-link" data-openinv="${esc(r.id)}">${esc(r.invoiceRef)}</button>`).join(', '):'Not checked yet',
       iv.length?iv.map(r=>`${esc(r.supplier)} · ${esc(W[r.stage]||r.stage)}`).join(' / '):ck?'Checked in AI Verification against the approved job':'After the job is approved',
       ck?`<button type="button" class="tr-btn sm ${iv.length?'ghost':''}" data-chkinv="${esc(ck.quoteId)}:${esc(ck.supplierId)}" title="${iv.length?'Check another invoice of this supplier':'Check the supplier\'s invoice in AI Verification'}">${iv.length?I.plus+'<span>Another</span>':I.check+'<span>Check it</span>'}</button>`:'')}
