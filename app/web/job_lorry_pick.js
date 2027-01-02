@@ -433,7 +433,7 @@ function wholeLaid(){const seen=new Set();   // one quotation a supplier (the va
       // 1D41: a small rate in rupiah (IDR 350 per kg = RM 0.0946) loses too much as RM 0.09: the fee comes in as its amount
       else if(fx!==1&&u!=='%'){const x=Math.round(l.rate*fx*qty*100)/100;if(Math.abs(Math.round(rate*qty*100)/100-x)>Math.max(.5,Math.abs(x)*.002)){rate=x;qty=1;uom='LOT'}}
       // 1C87: the quote's rate is the rate as it went into the job (in ringgit); what the quotation says, when not that, with it
-      cells.set(r.id+'|'+g.id,{typeKey:g.id,rate,qty,uom,sst:l.sst?r6(rate*qty*sstR(r)/100):0,quote:{src:'qr',id:paperId(r.id),lineId:String(i),ref:r.recordNo||'Quote record',where:'Quote records',vehicle:normTxt(l.type),rate,per:uom,lorries:1,
+      cells.set(r.id+'|'+g.id,{typeKey:g.id,rate,qty,uom,sst:l.sst?r6(rate*qty*sstR(r)/100):0,quote:{src:'qr',id:paperId(r.id),lineId:String(i),ref:r.recordNo||'Quote record',where:'Quote records',vehicle:normTxt(l.type),rate,per:uom,lorries:1,sst:l.sst?sstR(r):0,
         validUntil:r.validUntil||'',state:r.state==='Valid'?'valid':'expired',route:`${normTxt(r.origin)} → ${normTxt(r.destination)}`,at:today(),...(fx!==1?{currency:l.currency,fx}:{}),...(isMin?{min:true}:{}),...(quoted?{quoted}:{})}})})}
   // 1D51: a supplier with a price for the 40ft and none for the low loader: that row waits for its price
   const openKeys=new Map();if(KR){const of=id=>{const x=rowInfo.get(id);return groups.filter(g=>g.fkind===x.kind&&g.size===x.size).sort((a,b)=>b.sups.size-a.sups.size)};recs.forEach((r,n)=>{for(const x of QC().lackingRows(KR,n,recs.length,(i,id)=>of(id).some(g=>g.sups.has(recs[i].id)))){const g=of(x.id)[0];if(g)(openKeys.get(r.id)||openKeys.set(r.id,new Set()).get(r.id)).add(g.id)}})}
@@ -464,7 +464,7 @@ function wholeByKind(recs,open){const cg=jobCargo();const C0=QC();const cells=ne
         validUntil:r.validUntil||'',state:r.state==='Valid'?'valid':'expired',route:`${normTxt(r.origin)} → ${normTxt(r.destination)}`,at:today()}};
       c.rate=Math.round((c.rate+row.amount)*100)/100;if(row.line.sst)c.sst=r6(c.sst+row.amount*sstR(r)/100);
       // 1D30: the fees themselves are kept with the price: the invoice is compared with them, the work order lists them
-      {const q=Number(row.qty)>0?Number(row.qty):1,rt=Math.round(row.amount/q*1e4)/1e4;(c.quote.parts=c.quote.parts||[]).push({d:normTxt(row.line.type).slice(0,200),a:Math.round(row.amount*100)/100,r:Math.abs(rt*q-row.amount)<.006?rt:Math.round(row.amount*100)/100,q:Math.abs(rt*q-row.amount)<.006?q:1,u:String(row.line.uom||'')})}
+      {const q=Number(row.qty)>0?Number(row.qty):1,rt=Math.round(row.amount/q*1e4)/1e4;(c.quote.parts=c.quote.parts||[]).push({d:normTxt(row.line.type).slice(0,200),a:Math.round(row.amount*100)/100,r:Math.abs(rt*q-row.amount)<.006?rt:Math.round(row.amount*100)/100,q:Math.abs(rt*q-row.amount)<.006?q:1,u:String(row.line.uom||''),s:row.line.sst?sstR(r):0});const k=window.BMSstFollow&&BMSstFollow.ofParts(c.quote.parts);if(k){c.quote.sst=k.pct;if(k.mix)c.quote.sstMix=k.mix;else delete c.quote.sstMix}}
       c.fees.push(`${normTxt(row.line.type)} ${money(row.amount)}`);c.quote.rate=c.rate;c.quote.vehicle=c.fees.join(' · ').slice(0,300);
       cells.set(r.id+'|'+id,c);seen.add(id)}}
   const openKeys=new Map(),wait=(r,id)=>(openKeys.get(r.id)||openKeys.set(r.id,new Set()).get(r.id)).add(id);

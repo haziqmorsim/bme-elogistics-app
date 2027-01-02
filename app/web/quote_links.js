@@ -3,6 +3,7 @@
    1D63: the supplier's other valid quotations for the same project and route are looked at too. A fee that only moved to a newer quotation, at the same price, is not a change.
      BMQuoteLinks.check(doc, records, {paperId, normSup}) → [{row, no, name, sid, supplier, kind, was, now, type, as, ref, id, lineId, quoteRef, route, file, parts, sig}]
         kind: 'price' another price now · 'line' the fee is not there any more · 'gone' the quotation was deleted · 'old' it is out of use · 'parts' several fees in one price
+              (now: what they come to with the new figures, next: the fees; neither when it cannot be worked out)
         ref, id: the quotation the price came from; toRef, toId: the one that has the fee now, when it is another
      BMQuoteLinks.where(q, supplier, project, records, {…}) → {ref, id} of the quotation that has this price now, null when it is where it was
    records: the quotations as Quote Data has them ([] says nothing). Pure: no page, no network. */
@@ -30,19 +31,29 @@
         .sort((x, y) => String(y.R[0].quoteDate || y.R[0].createdAt || '').localeCompare(String(x.R[0].quoteDate || x.R[0].createdAt || ''))); };
     return { id, by, others };
   }
+  /** 1D84: what a price of several fees comes to with the new figures, {now, next: its fees}. Only when it can be worked out: nobody typed another total over it, and each fee that
+      changed has its quantity and is still charged in the same way */
+  function whole(q, P, was) {
+    const cent = v => Math.round(v * 100 + 1e-6) / 100, again = (p, x) => { const n = num(p.q); return n > 0 && near(num(p.r) * n, num(p.a)) && plain(x.unit) === plain(p.u) ? { ...p, r: x.now, a: cent(x.now * n) } : null; }, by = new Map(P.map(x => [x.p, x])); if (!near(q.parts.reduce((n, p) => n + (num(p.a) || 0), 0), was) || q.parts.some(p => words(p.u) === '%')) return {}; const next = [];      // (a surcharge in % of the others: its figure changes with them)
+    for (const p of q.parts) { const x = by.get(p); if (!x) { next.push(p); continue; } if (x.now == null) continue;
+      const y = again(p, x); if (!y) return {}; next.push(y); }
+    for (const x of P) if (x.was == null) { const y = again(x.p, x); if (!y) return {}; next.push(y); }
+    return { now: cent(next.reduce((n, p) => n + num(p.a), 0)), next };
+  }
   function check(doc, records, o) {
     const out = []; if (!doc || !(records || []).length) return out; const B = book(records, o); let no = 0;
     for (const s of doc.sections || []) for (const row of s.rows || []) { no++; for (const sup1 of doc.suppliers || []) {
       const b = (row.bids || {})[sup1.id], q = b && b.quote; if (!q || q.src !== 'qr' || !q.id || b.notApplicable || num(b.rate) == null) continue;
       const R = B.by.get(B.id(q.id)), r0 = R ? R[0] : {}, base = { row: row.id, no, name: words(String(row.name || '').split('\n')[0]), sid: sup1.id, supplier: words(sup1.name), ref: q.ref || '', id: R ? B.id(q.id) : '', quoteRef: words(r0.quoteRef), route: R ? [r0.origin, r0.destination].map(words).filter(Boolean).join(' \u2192 ') : words(q.route), file: words((r0.source || {}).name), was: num(b.rate), type: words(q.vehicle) };
-      const say = (kind, more) => { const x = { ...base, kind, ...more }; x.sig = [kind, x.now ?? '', (x.parts || []).map(p => p.type + ':' + (p.now ?? '')).join(',')].join('|'); if (q.kept !== x.sig) out.push(x); };
+      const say = (kind, more) => { const x = { ...base, kind, ...more }; x.sig = [kind, kind === 'parts' ? '' : x.now ?? '', (x.parts || []).map(p => p.type + ':' + (p.now ?? '')).join(',')].join('|'); if (q.kept !== x.sig) out.push(x); };
       const used = R && !R.every(r => r.state === 'Withdrawn'), mine = used ? lines(R) : []; let rest = null; const more = () => rest || (rest = B.others(q, sup1.name, (doc.meta || {}).project));
       if (Array.isArray(q.parts) && q.parts.length) {                       // several fees in one price: each of them
         const P = [], per = p => Number(p.q) === 1 && /^(?:CBM|M3|W\/?M|RT|KGS?|TONS?|MT)$/i.test(words(p.u)), same = (l, p) => near(Number(l.rate), num(p.r)) || near(Number(l.rate), num(p.a));
         for (const p of q.parts) { const l = lineOf(mine, p.d, p.r); if (l && (!simple(l) || same(l, p) || per(p))) continue;
           const at = more().map(x => ({ x, l: lineOf(lines(x.R), p.d, p.r, 80) })).filter(z => z.l), hit = at.find(z => same(z.l, p) || !simple(z.l) || per(p)); if (hit) continue;
-          P.push({ type: words(p.d), was: num(p.r), now: l ? Number(l.rate) : at.length ? Number(at[0].l.rate) : null }); }
-        if (P.length) say(!R ? 'gone' : !used ? 'old' : 'parts', { parts: P, by: words(r0.replacedByNo) }); continue;
+          const y = l || (at.length ? at[0].l : null); P.push({ type: words(p.d), was: num(p.r), now: y ? Number(y.rate) : null, p, unit: y ? words(y.uom) : '' }); }
+        for (const p of Array.isArray(q.off) ? q.off : []) { const y = lineOf(mine, p.d, p.r, 100); if (y && simple(y)) P.push({ type: words(p.d), was: null, now: Number(y.rate), p, unit: words(y.uom) }); }   // 1D84: deleted there, taken out here, and put back there
+        if (P.length) { const k = !R ? 'gone' : !used ? 'old' : 'parts'; say(k, { parts: P.map(({ type, was, now }) => ({ type, was, now })), by: words(r0.replacedByNo), ...(k === 'parts' ? whole(q, P, base.was) : {}) }); } continue;
       }
       const vague = q.lineId === '' || words(q.per) === '%' || q.quoted || q.min || q.fx || q.currency;      // (lineId '': several fees in one price, saved before each was kept with it)
       const l = vague ? null : lineOf(mine, q.vehicle, num(q.rate)), right = x => near(Number(x.rate), num(q.rate)) || near(Number(x.rate), base.was);
